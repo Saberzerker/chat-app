@@ -1,0 +1,14 @@
+# Secrets and personal settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Build output
+node_modules/
+dist/
+target/
+
+# Test output
+test-results/
+playwright-report/

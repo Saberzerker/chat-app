@@ -1,0 +1,9 @@
+services:
+  server:
+    build: ./server
+    ports:
+      # 127.0.0.1 only: Tailscale Funnel on the host is what exposes it.
+      - "127.0.0.1:8080:8080"
+    environment:
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+    restart: unless-stopped
