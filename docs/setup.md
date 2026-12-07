@@ -28,6 +28,19 @@ You need Docker Desktop (running) and Node.js 20 or newer. Nothing else.
 
 Tests: server `cd server && ./mvnw test`; website `cd web && npm test`.
 
+Browser tests (they start the website and the Docker container themselves, and stop the container when done):
+
+```
+cd web && npm ci
+cd ../tests && npm ci
+npx playwright install chromium   # first time only; add --with-deps on Linux
+npm test
+```
+
+On this laptop they use Edge. With `CI` set (as on GitHub) they use Playwright's bundled Chromium. Failures leave screenshots and traces in `tests/test-results`.
+
+GitHub runs all of these on every push (`.github/workflows/ci.yml`); a failed browser run uploads `tests/test-results` as the `test-results` artifact.
+
 ### Settings
 
 | Name | File | Used by | Meaning | Default |
