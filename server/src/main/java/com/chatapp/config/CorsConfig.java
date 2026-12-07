@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Only origins in ALLOWED_ORIGINS (comma-separated, wildcards like https://*.vercel.app allowed) may call the API. */
+/** Only origins in ALLOWED_ORIGINS (comma-separated, wildcards such as http://localhost:* allowed, but never list https://*.vercel.app) may call the API. */
 @Configuration
 class CorsConfig implements WebMvcConfigurer {
 
