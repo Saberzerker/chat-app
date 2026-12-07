@@ -11,7 +11,7 @@ test('shows connected while the server is running', async ({ page }) => {
   await startServer()
   await page.goto('/')
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Broken on purpose')
+  await expect(status).toHaveText('Connected')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   )
