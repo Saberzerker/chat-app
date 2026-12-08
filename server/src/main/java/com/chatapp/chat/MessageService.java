@@ -115,7 +115,16 @@ class MessageService {
         if (!forward) {
             Collections.reverse(page);
         }
-        return new Page(page, more);
+        return new Page(withStatus(me, chat, page), more);
+    }
+
+    /** Ticks for the caller's own messages on this page; costs one small query, and none when the page has none of theirs. */
+    private List<Message> withStatus(UUID me, UUID chat, List<Message> page) {
+        if (page.stream().noneMatch(m -> m.senderId().equals(me) && !"system".equals(m.kind()))) {
+            return page;
+        }
+        var others = members.othersStillIn(chat, me);
+        return page.stream().map(m -> m.senderId().equals(me) && !"system".equals(m.kind()) ? m.withStatus(ReceiptService.status(m.createdAt(), m.seq(), others)) : m).toList();
     }
 
     private static Message message(ResultSet rs, int i) throws SQLException {

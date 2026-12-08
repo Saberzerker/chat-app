@@ -87,12 +87,13 @@ class ConversationService {
         String type = (String) row[0];
         Long leftAt = (Long) row[3];
         List<Member> people = "group".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
-                select p.id, p.username, p.display_name, p.avatar_path, m.role
+                select p.id, p.username, p.display_name, p.avatar_path, m.role, m.delivered_seq, m.read_seq, m.joined_at
                 from public.conversation_members m join public.profiles p on p.id = m.user_id
                 where m.conversation_id = :id and (:direct or m.left_at_seq is null) order by m.joined_at, p.id""")
                 .param("id", id).param("direct", "direct".equals(type))
                 .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"),
-                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role")))
+                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role"),
+                        rs.getLong("delivered_seq"), rs.getLong("read_seq"), instant(rs, "joined_at")))
                 .list();
         return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt);
     }
@@ -119,7 +120,7 @@ class ConversationService {
         if (!roles.isEmpty()) {
             db.sql("select id, username, display_name, avatar_path from public.profiles where id in (:ids)").param("ids", roles.keySet())
                     .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"),
-                            rs.getString("avatar_path"), roles.get(rs.getObject("id", UUID.class))))
+                            rs.getString("avatar_path"), roles.get(rs.getObject("id", UUID.class)), null, null, null))
                     .list().forEach(m -> found.put(m.id(), m));
         }
         return roles.keySet().stream().filter(found::containsKey).map(found::get).toList();

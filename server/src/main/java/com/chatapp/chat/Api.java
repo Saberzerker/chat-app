@@ -10,7 +10,12 @@ final class Api {
 
     private Api() {}
 
-    record Member(UUID id, String username, String displayName, String avatarPath, String role) {}
+    /** The cursors and joined_at let a client work out ticks (see Receipts.status); null for someone listed from a leaver's snapshot. */
+    record Member(UUID id, String username, String displayName, String avatarPath, String role,
+            Long deliveredSeq, Long readSeq, Instant joinedAt) {}
+
+    /** What PUT /receipts answers: the caller's cursors as stored now. */
+    record Cursors(long deliveredSeq, long readSeq) {}
 
     /** name and history_open are null in a 1-1 (history_open too for someone who left); left_at_seq is null while you are in. */
     record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq) {}

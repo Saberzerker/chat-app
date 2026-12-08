@@ -2,6 +2,7 @@ package com.chatapp.realtime;
 
 import com.chatapp.chat.ChatChanged;
 import com.chatapp.chat.MessageCreated;
+import com.chatapp.chat.ReceiptsChanged;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
@@ -40,6 +41,8 @@ public class RealtimeAnnouncer {
     static final int QUEUE = 200;
     public static final String EVENT = "message.created";
     public static final String CHAT_EVENT = "chat.updated";
+    public static final String RECEIPT_EVENT = "receipt.updated";
+    public static final String MEMBER_RECEIPT_EVENT = "receipt.member_updated";
     /** Entries per broadcast call. */
     static final int BATCH = 100;
     private static final Logger log = LoggerFactory.getLogger(RealtimeAnnouncer.class);
@@ -76,6 +79,21 @@ public class RealtimeAnnouncer {
     @EventListener
     void on(ChatChanged e) {
         queue(e.updates().entrySet().stream().map(u -> entry(u.getKey(), CHAT_EVENT, u.getValue())).toList());
+    }
+
+    /**
+     * The person's own devices get {@code receipt.updated} (their cursors and unread count); each person in tickRecipients gets
+     * {@code receipt.member_updated} (this person's cursors: the client updates the ticks of its own messages from them).
+     */
+    @EventListener
+    void on(ReceiptsChanged e) {
+        List<Map<String, Object>> entries = new java.util.ArrayList<>();
+        entries.add(entry(e.userId(), RECEIPT_EVENT, Map.of("conversation_id", e.conversationId(), "delivered_seq", e.deliveredSeq(),
+                "read_seq", e.readSeq(), "unread_count", e.unreadCount())));
+        Map<String, Object> tick = Map.of("conversation_id", e.conversationId(), "user_id", e.userId(),
+                "delivered_seq", e.deliveredSeq(), "read_seq", e.readSeq());
+        e.tickRecipients().forEach(id -> entries.add(entry(id, MEMBER_RECEIPT_EVENT, tick)));
+        queue(entries);
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {

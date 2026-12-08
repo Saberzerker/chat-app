@@ -120,7 +120,7 @@ class ConversationTests extends ChatTestBase {
         assertThat(detail.get("type").asString()).isEqualTo("direct");
         assertThat(detail.get("members")).hasSize(2);
         for (JsonNode m : detail.get("members")) {
-            assertThat(m.propertyNames()).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "role");
+            assertThat(m.propertyNames()).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "role", "delivered_seq", "read_seq", "joined_at");
         }
         JsonNode list = body(getAs(a, "/api/v1/conversations")).get(0);
         assertThat(list.get("other_user").propertyNames()).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path");
