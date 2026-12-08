@@ -139,6 +139,20 @@ public final class LocalSupabase {
         }
     }
 
+    public static String query(String sql, Object... args) {
+        try (Connection c = db(); PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            try (var rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ---- Supabase Auth (admin calls use the secret key; sign-in uses the publishable key) ----
 
     /** Creates a confirmed email user. appMeta and userMeta are JSON objects as text. */

@@ -4,7 +4,9 @@ import static com.chatapp.support.LocalSupabase.API_URL;
 import static com.chatapp.support.LocalSupabase.DB_PASSWORD;
 import static com.chatapp.support.LocalSupabase.DB_URL;
 import static com.chatapp.support.LocalSupabase.DB_USER;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -61,6 +63,15 @@ abstract class ChatTestBase {
     ResultActions postAs(User u, String path, String json) throws Exception {
         return mvc.perform(post(path).header("Authorization", "Bearer " + u.token())
                 .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    ResultActions patchAs(User u, String path, String json) throws Exception {
+        return mvc.perform(patch(path).header("Authorization", "Bearer " + u.token())
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    ResultActions deleteAs(User u, String path) throws Exception {
+        return mvc.perform(delete(path).header("Authorization", "Bearer " + u.token()));
     }
 
     static String json(Object o) {

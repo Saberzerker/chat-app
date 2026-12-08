@@ -16,24 +16,58 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 1-1 chats and text messages. Access is checked inside the services, from the user in the login token. */
+/** 1-1 and group chats, and text messages. Access is checked inside the services, from the user in the login token. */
 @RestController
 @RequestMapping("/api/v1/conversations")
 class ChatController {
 
-    record StartRequest(@NotNull UUID userId, String type) {
+    /** type "direct" needs user_id; type "group" needs name and user_ids (up to MAX_ADD others; may be empty), history_open is optional. */
+    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen) {
         @AssertTrue
-        boolean isDirect() {
-            return "direct".equals(type);
+        boolean isUsable() {
+            return switch (type == null ? "" : type) {
+                case "direct" -> userId != null;
+                case "group" -> Text.usable(name, GroupService.MAX_NAME) && userIds != null && (userIds.isEmpty() || validIds(userIds));
+                default -> false;
+            };
+        }
+    }
+
+    static boolean validIds(List<UUID> ids) {
+        return ids != null && !ids.isEmpty() && ids.size() <= GroupService.MAX_ADD && !ids.contains(null);
+    }
+
+    /** At least one of the two. A name, when given, is checked like any text. */
+    record UpdateRequest(String name, Boolean historyOpen) {
+        @AssertTrue
+        boolean isUsable() {
+            return (name != null || historyOpen != null) && (name == null || Text.usable(name, GroupService.MAX_NAME));
+        }
+    }
+
+    record AddRequest(List<UUID> userIds) {
+        @AssertTrue
+        boolean isUsable() {
+            return validIds(userIds);
+        }
+    }
+
+    record RoleRequest(String role) {
+        @AssertTrue
+        boolean isUsable() {
+            return "admin".equals(role) || "member".equals(role);
         }
     }
 
@@ -46,10 +80,12 @@ class ChatController {
 
     private final ConversationService conversations;
     private final MessageService messages;
+    private final GroupService groups;
 
-    ChatController(ConversationService conversations, MessageService messages) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups) {
         this.conversations = conversations;
         this.messages = messages;
+        this.groups = groups;
     }
 
     @GetMapping
@@ -57,9 +93,13 @@ class ChatController {
         return conversations.list(me(jwt));
     }
 
-    /** 201 for a new chat, 200 when it already existed. */
+    /** A 1-1: 201 for a new chat, 200 when it already existed. A group: always 201 and always a new group. */
     @PostMapping
     ResponseEntity<Conversation> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody StartRequest body) {
+        if ("group".equals(body.type())) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen())));
+        }
         Started s = conversations.startDirect(me(jwt), body.userId());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.conversation());
     }
@@ -67,6 +107,31 @@ class ChatController {
     @GetMapping("/{id}")
     Conversation get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return conversations.get(me(jwt), id);
+    }
+
+    /** Admin only. Same values change nothing. */
+    @PatchMapping("/{id}")
+    Conversation update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody UpdateRequest body) {
+        return groups.update(me(jwt), id, body.name(), body.historyOpen());
+    }
+
+    /** Admin only. People already in are skipped; answers with the chat as it is now. */
+    @PostMapping("/{id}/members")
+    Conversation add(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody AddRequest body) {
+        return groups.add(me(jwt), id, body.userIds());
+    }
+
+    /** Admin only: make or remove an admin. */
+    @PatchMapping("/{id}/members/{userId}")
+    Conversation role(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID userId, @Valid @RequestBody RoleRequest body) {
+        return groups.setRole(me(jwt), id, userId, body.role());
+    }
+
+    /** Leave (your own id) or remove someone (admin). 204 also when they were already gone. */
+    @DeleteMapping("/{id}/members/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID userId) {
+        groups.remove(me(jwt), id, userId);
     }
 
     @GetMapping("/{id}/messages")

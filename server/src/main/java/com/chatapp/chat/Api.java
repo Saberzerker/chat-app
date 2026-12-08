@@ -12,14 +12,17 @@ final class Api {
 
     record Member(UUID id, String username, String displayName, String avatarPath, String role) {}
 
-    record Conversation(UUID id, String type, Instant createdAt, List<Member> members) {}
+    /** name and history_open are null in a 1-1 (history_open too for someone who left); left_at_seq is null while you are in. */
+    record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq) {}
 
-    /** One row of the chat list. lastMessage is null in a chat with nothing visible yet. */
-    record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount) {}
+    /** One row of the chat list. lastMessage is null in a chat with nothing visible yet; otherUser is null in a group. */
+    record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount,
+            String name, Long leftAtSeq) {}
 
     record Page(List<Message> messages, boolean hasMore) {}
 
     record Started(Conversation conversation, boolean created) {}
 
-    record Sent(Message message, boolean created) {}
+    /** memberIds: who is told about a new message, read in the transaction that saved it (empty for a retry). */
+    record Sent(Message message, boolean created, List<UUID> memberIds) {}
 }

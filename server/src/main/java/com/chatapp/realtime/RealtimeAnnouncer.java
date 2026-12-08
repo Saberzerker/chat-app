@@ -1,5 +1,6 @@
 package com.chatapp.realtime;
 
+import com.chatapp.chat.ChatChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
@@ -10,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -37,6 +39,9 @@ public class RealtimeAnnouncer {
     /** Announcements waiting for a free thread; the rest are dropped. At most about 16 KB each. */
     static final int QUEUE = 200;
     public static final String EVENT = "message.created";
+    public static final String CHAT_EVENT = "chat.updated";
+    /** Entries per broadcast call. */
+    static final int BATCH = 100;
     private static final Logger log = LoggerFactory.getLogger(RealtimeAnnouncer.class);
 
     private final HttpClient http;
@@ -64,15 +69,26 @@ public class RealtimeAnnouncer {
     /** Runs on the sender's request thread, after the commit: only builds the body and hands it over. */
     @EventListener
     void on(MessageCreated e) {
+        queue(e.memberIds().stream().map(id -> entry(id, EVENT, e.message())).toList());
+    }
+
+    /** A group changed: each person gets their own entry as {@code chat.updated} (a removed person's carries left_at_seq). */
+    @EventListener
+    void on(ChatChanged e) {
+        queue(e.updates().entrySet().stream().map(u -> entry(u.getKey(), CHAT_EVENT, u.getValue())).toList());
+    }
+
+    private static Map<String, Object> entry(UUID user, String event, Object payload) {
+        return Map.of("topic", "user:" + user, "event", event, "payload", payload, "private", true);
+    }
+
+    /** One call per BATCH entries, so a call stays small whatever the group size. */
+    private void queue(List<Map<String, Object>> entries) {
         try {
-            if (e.memberIds().isEmpty()) {
-                return;
+            for (int from = 0; from < entries.size(); from += BATCH) {
+                String body = json.writeValueAsString(Map.of("messages", entries.subList(from, Math.min(entries.size(), from + BATCH))));
+                pool.execute(() -> send(body));
             }
-            List<Map<String, Object>> entries = e.memberIds().stream()
-                    .<Map<String, Object>>map(id -> Map.of("topic", "user:" + id, "event", EVENT, "payload", e.message(), "private", true))
-                    .toList();
-            String body = json.writeValueAsString(Map.of("messages", entries));
-            pool.execute(() -> send(body));
         } catch (RejectedExecutionException full) {
             long n = dropped.incrementAndGet(), now = System.nanoTime(), last = lastDropLog.get();
             // One line per 30 seconds, so a flood cannot flood the log too.
