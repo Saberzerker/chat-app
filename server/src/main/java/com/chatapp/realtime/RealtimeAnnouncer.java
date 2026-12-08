@@ -4,6 +4,7 @@ import com.chatapp.chat.ChatChanged;
 import com.chatapp.chat.MessageChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.chat.ReceiptsChanged;
+import com.chatapp.chat.TypingChanged;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
@@ -43,6 +44,7 @@ public class RealtimeAnnouncer {
     public static final String EVENT = "message.created";
     public static final String UPDATED_EVENT = "message.updated";
     public static final String DELETED_EVENT = "message.deleted";
+    public static final String TYPING_EVENT = "typing";
     public static final String CHAT_EVENT = "chat.updated";
     public static final String RECEIPT_EVENT = "receipt.updated";
     public static final String MEMBER_RECEIPT_EVENT = "receipt.member_updated";
@@ -114,6 +116,13 @@ public class RealtimeAnnouncer {
                 "delivered_seq", e.deliveredSeq(), "read_seq", e.readSeq());
         e.tickRecipients().forEach(id -> entries.add(entry(id, MEMBER_RECEIPT_EVENT, tick)));
         queue(entries);
+    }
+
+    /** One entry on the chat's own channel: everyone who has the chat open (and may listen there) hears it, whoever typed included. */
+    @EventListener
+    void on(TypingChanged e) {
+        queue(List.of(Map.of("topic", "chat:" + e.conversationId(), "event", TYPING_EVENT, "private", true,
+                "payload", Map.of("conversation_id", e.conversationId(), "user_id", e.userId(), "is_typing", e.typing()))));
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {

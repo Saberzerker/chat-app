@@ -87,12 +87,16 @@ class ChatController {
         }
     }
 
+    record TypingRequest(@NotNull Boolean isTyping) {}
+
+    private final TypingService typing;
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
     private final ReceiptService receipts;
 
-    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing) {
+        this.typing = typing;
         this.receipts = receipts;
         this.conversations = conversations;
         this.messages = messages;
@@ -165,6 +169,13 @@ class ChatController {
     @PutMapping("/{id}/receipts")
     Api.Cursors receipts(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ReceiptRequest body) {
         return receipts.update(me(jwt), id, body.deliveredSeq(), body.readSeq());
+    }
+
+    /** Relays "is typing" to the chat's other members over Realtime. 204 also when a repeat was dropped. 404 not a member, 403 left. */
+    @PostMapping("/{id}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody TypingRequest body) {
+        typing.typing(me(jwt), id, body.isTyping());
     }
 
     private static UUID me(Jwt jwt) {

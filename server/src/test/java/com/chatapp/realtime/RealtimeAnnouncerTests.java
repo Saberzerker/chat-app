@@ -209,4 +209,21 @@ class RealtimeAnnouncerTests {
         Thread.sleep(300); // nothing may arrive, so a short wait is the only proof
         assertThat(reached.get()).isZero();
     }
+
+    @Test
+    void typingGoesOnTheChatChannelAsOnePrivateEntryWithTheTypersId() throws Exception {
+        announcerFor(start(), 3);
+        UUID chat = UUID.randomUUID(), who = UUID.randomUUID();
+        announcer.on(new com.chatapp.chat.TypingChanged(chat, who, true));
+        until(() -> hits.size() == 1);
+        JsonNode msgs = JSON.readTree(hits.get(0).body()).get("messages");
+        assertThat(msgs).hasSize(1);
+        JsonNode m = msgs.get(0);
+        assertThat(m.get("topic").asString()).isEqualTo("chat:" + chat);
+        assertThat(m.get("event").asString()).isEqualTo("typing");
+        assertThat(m.get("private").asBoolean()).isTrue();
+        assertThat(m.get("payload").get("user_id").asString()).isEqualTo(who.toString());
+        assertThat(m.get("payload").get("conversation_id").asString()).isEqualTo(chat.toString());
+        assertThat(m.get("payload").get("is_typing").asBoolean()).isTrue();
+    }
 }
