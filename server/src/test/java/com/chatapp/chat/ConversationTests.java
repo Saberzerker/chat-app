@@ -80,6 +80,19 @@ class ConversationTests extends ChatTestBase {
     }
 
     @Test
+    void usernameClashWhileMakingTheCallersProfileDoesNotBreakStartingAChat() throws Exception {
+        // GitHub name already taken by someone else: making the profile hits a unique clash inside the transaction.
+        String taken = "clash-" + UUID.randomUUID().toString().substring(0, 8);
+        users.createProfileOnly(taken, "Holder");
+        User fresh = users.create("{}");
+        com.chatapp.support.SupabaseTestUsers.addGithubIdentity(fresh.id(), taken, "Fresh");
+        User other = user();
+        var r = postAs(fresh, "/api/v1/conversations", json(Map.of("type", "direct", "user_id", other.id())));
+        r.andExpect(status().isCreated());
+        assertThat(LocalSupabase.count("select count(*) from public.profiles where id = ?", fresh.id())).isEqualTo(1);
+    }
+
+    @Test
     void outsiderGetsTheSameAnswerAsForAChatThatDoesNotExist() throws Exception {
         User a = user(), b = user(), outsider = user();
         UUID chat = startChat(a, b);

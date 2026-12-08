@@ -30,5 +30,9 @@ services:
       SUPABASE_URL: http://127.0.0.1:55321
       DATABASE_URL: jdbc:postgresql://127.0.0.1:55322/postgres
       DATABASE_USER: postgres
+      # The website the browser tests open; it is also the only Origin refresh and logout accept.
+      SITE_URL: http://localhost:5173
+      # Local Supabase's publishable key, passed in by tests/support/server.ts; compose fails if it is missing.
+      SUPABASE_PUBLISHABLE_KEY: ${E2E_PUBLISHABLE_KEY:?}
       # Passed in by tests/support/server.ts from `supabase status`; compose fails if it is missing.
       DATABASE_PASSWORD: ${E2E_DATABASE_PASSWORD:?}

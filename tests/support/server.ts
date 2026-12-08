@@ -31,10 +31,11 @@ function localSupabase(): Record<string, string> {
 
 function compose(...args: string[]): string {
   try {
-    const password = new URL(localSupabase().DB_URL).password
+    const local = localSupabase()
+    const password = new URL(local.DB_URL).password
     return execFileSync('docker', [...COMPOSE_ARGS, ...args], {
       cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, E2E_DATABASE_PASSWORD: password },
+      env: { ...process.env, E2E_DATABASE_PASSWORD: password, E2E_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY },
     })
   } catch (e) {
     throw new Error(`docker compose ${args.join(' ')} failed: ${(e as { stderr?: string }).stderr ?? (e as Error).message}`)

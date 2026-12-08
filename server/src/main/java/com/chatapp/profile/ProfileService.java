@@ -79,13 +79,13 @@ public class ProfileService {
             try {
                 db.sql("""
                         insert into public.profiles (id, username, github_username, display_name)
-                        values (:id, :username, :github, :name) on conflict (id) do nothing""")
+                        values (:id, :username, :github, :name) on conflict do nothing""")
                         .param("id", userId).param("username", username)
                         .param("github", github, java.sql.Types.VARCHAR)
                         .param("name", name.isEmpty() ? username : name)
                         .update();
             } catch (DuplicateKeyException e) {
-                // Another request made this profile, or the username is taken: look, then try another name.
+                // Kept for safety: `on conflict do nothing` already skips any unique clash without aborting the caller's transaction.
             } catch (DataIntegrityViolationException e) {
                 // Only a missing auth.users row (foreign key, 23503) means "unknown user"; any other constraint is our bug.
                 if (e.getRootCause() instanceof SQLException sql && "23503".equals(sql.getSQLState())) {

@@ -33,11 +33,13 @@ class SecurityConfig {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 .cors(withDefaults())
-                // No cookies authenticate these calls (the token is in the Authorization header), so no CSRF.
+                // API calls use the Authorization header, so no CSRF. The cookie calls (/auth/refresh, /auth/logout) check Origin instead.
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
+                        // Cookie calls: the callback needs this browser's own cookie, refresh and logout check Origin.
+                        .requestMatchers("/api/v1/auth/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(withDefaults()))
                 .build();

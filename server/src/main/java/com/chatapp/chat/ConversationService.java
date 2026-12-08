@@ -22,7 +22,6 @@ import org.springframework.web.server.ResponseStatusException;
 class ConversationService {
 
     static final int LIST_LIMIT = 200;
-    private static final ResponseStatusException NOT_FOUND = new ResponseStatusException(HttpStatus.NOT_FOUND);
 
     private final JdbcClient db;
     private final Members members;
@@ -63,7 +62,7 @@ class ConversationService {
 
     Conversation get(UUID me, UUID id) {
         if (members.find(id, me).isEmpty()) {
-            throw NOT_FOUND;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return detail(id);
     }
