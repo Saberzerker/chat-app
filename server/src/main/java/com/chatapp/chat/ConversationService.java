@@ -9,13 +9,18 @@ import com.chatapp.profile.PublicProfile;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -26,11 +31,13 @@ class ConversationService {
     private final JdbcClient db;
     private final Members members;
     private final ProfileService profiles;
+    private final JsonMapper json;
 
-    ConversationService(JdbcClient db, Members members, ProfileService profiles) {
+    ConversationService(JdbcClient db, Members members, ProfileService profiles, JsonMapper json) {
         this.db = db;
         this.members = members;
         this.profiles = profiles;
+        this.json = json;
     }
 
     /** Finds or makes the 1-1 between the caller and other. Safe when both start at once: direct_key is unique. */
@@ -57,28 +64,69 @@ class ConversationService {
         } else {
             id = db.sql("select id from public.conversations where direct_key = :key").param("key", key).query(UUID.class).single();
         }
-        return new Started(detail(id), made.isPresent());
+        return new Started(detail(id, me), made.isPresent());
     }
 
+    /** One snapshot for the whole answer, so a removal cannot land between the caller's row and the member list. */
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     Conversation get(UUID me, UUID id) {
-        if (members.find(id, me).isEmpty()) {
+        if (!members.exists(id, me)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return detail(id);
+        return detail(id, me);
     }
 
-    private Conversation detail(UUID id) {
-        var row = db.sql("select type, created_at from public.conversations where id = :id").param("id", id)
-                .query((rs, i) -> new Object[] {rs.getString("type"), instant(rs, "created_at")}).single();
-        List<Member> people = db.sql("""
+    /** The chat as `viewer` may know it: someone who left sees the name and members as they were at their last message. */
+    Conversation detail(UUID id, UUID viewer) {
+        var row = db.sql("select c.type, c.created_at, case when me.left_at_seq is null then c.history_open end as history_open, me.left_at_seq, "
+                        + Members.NAME_AS_SEEN + " as name from public.conversations c"
+                        + " join public.conversation_members me on me.conversation_id = c.id and me.user_id = :me where c.id = :id")
+                .param("id", id).param("me", viewer)
+                .query((rs, i) -> new Object[] {rs.getString("type"), instant(rs, "created_at"), rs.getObject("history_open", Boolean.class),
+                        rs.getObject("left_at_seq", Long.class), rs.getString("name")}).single();
+        String type = (String) row[0];
+        Long leftAt = (Long) row[3];
+        List<Member> people = "group".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
                 select p.id, p.username, p.display_name, p.avatar_path, m.role
                 from public.conversation_members m join public.profiles p on p.id = m.user_id
-                where m.conversation_id = :id order by m.joined_at, p.id""")
-                .param("id", id)
+                where m.conversation_id = :id and (:direct or m.left_at_seq is null) order by m.joined_at, p.id""")
+                .param("id", id).param("direct", "direct".equals(type))
                 .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"),
                         rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role")))
                 .list();
-        return new Conversation(id, (String) row[0], (Instant) row[1], people);
+        return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt);
+    }
+
+    /** Who was in the group just before `leftAt`, worked out from the system messages up to then (nothing newer is read). */
+    private List<Member> snapshot(UUID chat, long leftAt) {
+        Map<UUID, String> roles = new LinkedHashMap<>();
+        for (String content : db.sql("select content from public.messages where conversation_id = :c and kind = 'system' and seq < :s order by seq")
+                .param("c", chat).param("s", leftAt).query(String.class).list()) {
+            JsonNode e = json.readTree(content);
+            switch (e.get("event").asString()) {
+                case "created" -> {
+                    roles.put(id(e, "actor_id"), "admin");
+                    e.get("user_ids").forEach(u -> roles.put(UUID.fromString(u.asString()), "member"));
+                }
+                case "added" -> e.get("user_ids").forEach(u -> roles.put(UUID.fromString(u.asString()), "member"));
+                case "removed", "left" -> roles.remove(id(e, "user_id"));
+                case "made_admin" -> roles.put(id(e, "user_id"), "admin");
+                case "admin_removed" -> roles.put(id(e, "user_id"), "member");
+                default -> { }
+            }
+        }
+        Map<UUID, Member> found = new LinkedHashMap<>();
+        if (!roles.isEmpty()) {
+            db.sql("select id, username, display_name, avatar_path from public.profiles where id in (:ids)").param("ids", roles.keySet())
+                    .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"),
+                            rs.getString("avatar_path"), roles.get(rs.getObject("id", UUID.class))))
+                    .list().forEach(m -> found.put(m.id(), m));
+        }
+        return roles.keySet().stream().filter(found::containsKey).map(found::get).toList();
+    }
+
+    private static UUID id(JsonNode e, String field) {
+        return UUID.fromString(e.get(field).asString());
     }
 
     /**
@@ -87,25 +135,25 @@ class ConversationService {
      */
     List<ListItem> list(UUID me) {
         return db.sql("""
-                select c.id, c.type, c.created_at,
+                select c.id, c.type, c.created_at, me.left_at_seq, """ + " " + Members.NAME_AS_SEEN + " " + """
+                as name,
                        p.id as other_id, p.username, p.display_name, p.avatar_path,
                        lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at,
                        coalesce(u.n, 0) as unread
                 from public.conversation_members me
                 join public.conversations c on c.id = me.conversation_id
-                join public.conversation_members om on om.conversation_id = c.id and om.user_id <> me.user_id
-                join public.profiles p on p.id = om.user_id
+                left join public.profiles p on c.type = 'direct' and p.id =
+                    (select om.user_id from public.conversation_members om where om.conversation_id = c.id and om.user_id <> me.user_id limit 1)
                 left join lateral (
                     select x.* from public.messages x
-                    where x.conversation_id = c.id and x.seq >= me.history_from_seq
-                      and (me.left_at_seq is null or x.seq <= me.left_at_seq) and x.deleted_at is null
+                    where x.conversation_id = c.id and """ + " " + Members.sees("x.seq", "me") + " " + """
+                      and x.deleted_at is null
                     order by x.seq desc limit 1) lm on true
                 left join lateral (
                     select count(*) as n from public.messages x
-                    where x.conversation_id = c.id and x.seq > me.read_seq and x.seq >= me.history_from_seq
-                      and (me.left_at_seq is null or x.seq <= me.left_at_seq) and x.deleted_at is null
-                      and x.sender_id <> me.user_id) u on true
-                where me.user_id = :me and c.type = 'direct'
+                    where x.conversation_id = c.id and x.seq > me.read_seq and """ + " " + Members.sees("x.seq", "me") + " " + """
+                      and x.deleted_at is null and x.sender_id <> me.user_id and x.kind <> 'system') u on true
+                where me.user_id = :me and c.type in ('direct', 'group')
                 order by coalesce(lm.created_at, c.created_at) desc, c.id
                 limit :limit""")
                 .param("me", me).param("limit", LIST_LIMIT)
@@ -114,10 +162,10 @@ class ConversationService {
                             rs.getObject("id", UUID.class), rs.getObject("sender_id", UUID.class), rs.getLong("seq"),
                             rs.getObject("client_id", UUID.class), rs.getString("kind"), rs.getString("content"),
                             instant(rs, "m_created_at"));
-                    return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"),
-                            new PublicProfile(rs.getObject("other_id", UUID.class), rs.getString("username"),
-                                    rs.getString("display_name"), rs.getString("avatar_path")),
-                            last, rs.getLong("unread"));
+                    PublicProfile other = rs.getObject("other_id") == null ? null : new PublicProfile(rs.getObject("other_id", UUID.class),
+                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"));
+                    return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
+                            last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class));
                 })
                 .list();
     }

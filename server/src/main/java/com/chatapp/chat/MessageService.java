@@ -54,49 +54,42 @@ class MessageService {
             throw clientIdUsedElsewhere();
         }
         if (sent.created()) {
-            announce(sent.message());
+            publish(new MessageCreated(sent.message(), sent.memberIds()));
         }
         return sent;
     }
 
     private Sent saveInTransaction(UUID me, UUID chat, UUID clientId, String content) {
-        Optional<Boolean> left = db.sql("""
-                select m.left_at_seq is not null from public.conversations c
-                join public.conversation_members m on m.conversation_id = c.id
-                where c.id = :c and m.user_id = :u for update of c""")
-                .param("c", chat).param("u", me).query(Boolean.class).optional();
-        if (left.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        if (left.get()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You left this chat");
-        }
+        members.lock(chat, me).active();
         Optional<Message> existing = db.sql("select " + COLUMNS + " from public.messages where sender_id = :u and client_id = :id")
                 .param("u", me).param("id", clientId).query(MessageService::message).optional();
         if (existing.isPresent()) {
             if (existing.get().conversationId().equals(chat)) {
-                return new Sent(existing.get(), false);
+                return new Sent(existing.get(), false, List.of());
             }
             throw clientIdUsedElsewhere();
         }
-        long seq = db.sql("update public.conversations set last_seq = last_seq + 1, last_message_at = clock_timestamp() where id = :c returning last_seq")
-                .param("c", chat).query(Long.class).single();
-        Message saved = db.sql("""
-                insert into public.messages (conversation_id, sender_id, seq, client_id, kind, content, created_at)
-                values (:c, :u, :seq, :id, 'text', :content, clock_timestamp()) returning """ + " " + COLUMNS)
-                .param("c", chat).param("u", me).param("seq", seq).param("id", clientId).param("content", content)
-                .query(MessageService::message).single();
-        return new Sent(saved, true);
+        Message saved = append(chat, me, clientId, "text", content);
+        return new Sent(saved, true, members.recipients(chat, saved.seq()));
     }
 
-    /** Tells the RealtimeAnnouncer. Only members still in the chat: someone who left gets nothing. A failing listener must not turn a saved message into an error. */
-    private void announce(Message m) {
+    /** Takes the next seq and saves. The caller holds the conversation lock (Members.lock), so seqs have no gaps or repeats. */
+    Message append(UUID chat, UUID sender, UUID clientId, String kind, String content) {
+        long seq = db.sql("update public.conversations set last_seq = last_seq + 1, last_message_at = clock_timestamp() where id = :c returning last_seq")
+                .param("c", chat).query(Long.class).single();
+        return db.sql("""
+                insert into public.messages (conversation_id, sender_id, seq, client_id, kind, content, created_at)
+                values (:c, :u, :seq, :id, :kind, :content, clock_timestamp()) returning """ + " " + COLUMNS)
+                .param("c", chat).param("u", sender).param("seq", seq).param("id", clientId).param("kind", kind).param("content", content)
+                .query(MessageService::message).single();
+    }
+
+    /** Tells listeners (the RealtimeAnnouncer), after the commit. A failing listener must not turn a saved change into an error. */
+    void publish(Object event) {
         try {
-            List<UUID> ids = db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null")
-                    .param("c", m.conversationId()).query(UUID.class).list();
-            events.publishEvent(new MessageCreated(m, ids));
+            events.publishEvent(event);
         } catch (RuntimeException e) {
-            log.warn("Message {} is saved, but announcing it failed", m.id(), e);
+            log.warn("A change is saved, but announcing it failed", e);
         }
     }
 
@@ -105,15 +98,18 @@ class MessageService {
      * `before` (default: the newest). hasMore says whether more exist in the direction asked for.
      */
     Page page(UUID me, UUID chat, Long before, Long after) {
-        Members.Window w = members.find(chat, me).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         boolean forward = after != null;
-        List<Message> rows = db.sql("select " + COLUMNS + " from public.messages where conversation_id = :c and deleted_at is null"
-                        + " and seq >= :lo and seq <= :hi and "
-                        + (forward ? "seq > :cursor order by seq asc" : "seq < :cursor order by seq desc") + " limit :n")
-                .param("c", chat).param("lo", w.historyFromSeq()).param("hi", w.upper())
+        // One statement reads the member row and the messages, so a removal cannot slip in between.
+        List<Message> rows = db.sql("select x.* from public.messages x join public.conversation_members me on me.conversation_id = x.conversation_id"
+                        + " and me.user_id = :me where x.conversation_id = :c and x.deleted_at is null and " + Members.sees("x.seq", "me") + " and "
+                        + (forward ? "x.seq > :cursor order by x.seq asc" : "x.seq < :cursor order by x.seq desc") + " limit :n")
+                .param("me", me).param("c", chat)
                 .param("cursor", forward ? after : before == null ? Long.MAX_VALUE : before)
                 .param("n", PAGE_SIZE + 1)
                 .query(MessageService::message).list();
+        if (rows.isEmpty() && !members.exists(chat, me)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         boolean more = rows.size() > PAGE_SIZE;
         List<Message> page = new ArrayList<>(rows.subList(0, Math.min(rows.size(), PAGE_SIZE)));
         if (!forward) {

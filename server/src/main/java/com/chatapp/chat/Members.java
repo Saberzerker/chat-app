@@ -1,20 +1,19 @@
 package com.chatapp.chat;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
-/** The one place that answers "is this user in this chat, and which messages may they see". */
+/**
+ * The one place that answers "is this user in this chat, and which messages may they see". Every read and write of
+ * chat content goes through {@link #sees} or {@link #lock}; nothing else may decide it.
+ */
 @Component
 class Members {
-
-    /** Visible messages have seq between historyFromSeq and leftAtSeq (no upper end while null). */
-    record Window(long historyFromSeq, Long leftAtSeq) {
-        long upper() {
-            return leftAtSeq == null ? Long.MAX_VALUE : leftAtSeq;
-        }
-    }
 
     private final JdbcClient db;
 
@@ -22,10 +21,85 @@ class Members {
         this.db = db;
     }
 
-    Optional<Window> find(UUID conversationId, UUID userId) {
-        return db.sql("select history_from_seq, left_at_seq from public.conversation_members where conversation_id = :c and user_id = :u")
-                .param("c", conversationId).param("u", userId)
-                .query((rs, i) -> new Window(rs.getLong("history_from_seq"), rs.getObject("left_at_seq", Long.class)))
+    /**
+     * SQL: message seq {@code seq} is visible to the member row aliased {@code m}. Messages from history_from_seq on, up
+     * to left_at_seq once the person left. Use it inside the same statement that reads the messages, never from a stale copy.
+     */
+    static String sees(String seq, String m) {
+        return seq + " >= " + m + ".history_from_seq and (" + m + ".left_at_seq is null or " + seq + " <= " + m + ".left_at_seq)";
+    }
+
+    /** SQL: the chat's name as the member {@code me} (joined to chat {@code c}) may know it: frozen at the last message they could see. */
+    static final String NAME_AS_SEEN = """
+            case when me.left_at_seq is null then c.name else (
+                select s.content::jsonb ->> 'name' from public.messages s
+                where s.conversation_id = c.id and s.kind = 'system' and s.seq <= me.left_at_seq
+                  and (case when s.kind = 'system' then s.content::jsonb ->> 'event' end) in ('created', 'renamed')
+                order by s.seq desc limit 1) end""";
+
+    boolean exists(UUID chat, UUID user) {
+        return db.sql("select exists (select 1 from public.conversation_members where conversation_id = :c and user_id = :u)")
+                .param("c", chat).param("u", user).query(Boolean.class).single();
+    }
+
+    /** The chat as locked, with the caller's own row. leftAtSeq is non-null once they left or were removed. */
+    record Locked(String type, String name, boolean historyOpen, String role, Long leftAtSeq) {
+
+        boolean admin() {
+            return leftAtSeq == null && "admin".equals(role);
+        }
+
+        Locked active() {
+            if (leftAtSeq != null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You left this chat");
+            }
+            return this;
+        }
+
+        Locked group() {
+            if (!"group".equals(type)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only groups have this");
+            }
+            return this;
+        }
+
+        Locked requireAdmin() {
+            if (!admin()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can do this");
+            }
+            return this;
+        }
+    }
+
+    /**
+     * Must run inside a transaction. Locks the conversation row (message sends and every membership change take this
+     * same lock, one at a time), THEN reads the caller's row in a second statement: a row joined to a locked row
+     * would still be the old version if we had waited for the lock. 404 if the caller never belonged.
+     */
+    Locked lock(UUID chat, UUID me) {
+        var c = db.sql("select type, name, history_open from public.conversations where id = :c for update").param("c", chat)
+                .query((rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getBoolean(3)}).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var m = db.sql("select role, left_at_seq from public.conversation_members where conversation_id = :c and user_id = :u")
+                .param("c", chat).param("u", me)
+                .query((rs, i) -> new Locked((String) c[0], (String) c[1], (Boolean) c[2], rs.getString(1), rs.getObject(2, Long.class)))
                 .optional();
+        return m.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * Who is told about message {@code seq}: everyone whose window holds it, read in the transaction that saved it. Over
+     * FANOUT_MAX people the list is empty: big groups fetch instead.
+     */
+    List<UUID> recipients(UUID chat, long seq) {
+        List<UUID> ids = db.sql("select m.user_id from public.conversation_members m where m.conversation_id = :c and " + sees(":seq", "m")
+                        + " limit " + (GroupService.FANOUT_MAX + 1))
+                .param("c", chat).param("seq", seq).query(UUID.class).list();
+        return ids.size() > GroupService.FANOUT_MAX ? List.of() : ids;
+    }
+
+    Optional<UUID> longestStandingMember(UUID chat) {
+        return db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null order by joined_at, user_id limit 1")
+                .param("c", chat).query(UUID.class).optional();
     }
 }
