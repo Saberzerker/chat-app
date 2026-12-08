@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class BrowserAccessTests {
 
-    static final List<String> TABLES = List.of("profiles", "conversations", "conversation_members", "messages");
+    static final List<String> TABLES = List.of("profiles", "conversations", "conversation_members", "messages", "chat_folders", "chat_folder_items");
     static final SupabaseTestUsers users = new SupabaseTestUsers();
     static SupabaseTestUsers.User user;
 
@@ -56,7 +56,7 @@ class BrowserAccessTests {
     @ParameterizedTest(name = "{1} {0} with {2}")
     @MethodSource("attempts")
     void tablesAreClosed(String table, String method, String who, String apikey, String bearer) {
-        String query = method.equals("PATCH") || method.equals("DELETE") ? "?" + (table.equals("conversation_members") ? "user_id" : "id") + "=not.is.null" : "";
+        String query = method.equals("PATCH") || method.equals("DELETE") ? "?" + (table.equals("conversation_members") ? "user_id" : table.equals("chat_folder_items") ? "folder_id" : "id") + "=not.is.null" : "";
         String body = method.equals("GET") || method.equals("DELETE") ? null : "{}";
         HttpResponse<String> res = LocalSupabase.request(method, "/rest/v1/" + table + query, apikey, bearer, body);
         assertThat(res.statusCode()).as(res.body()).isIn(401, 403);

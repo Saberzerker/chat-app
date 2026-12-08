@@ -133,14 +133,30 @@ class ConversationService {
     /**
      * The chat list in one query: the other person, the newest message the caller may see, and how many
      * messages from others are past their read_seq. Newest first; a chat with no messages sorts by when it was made.
+     * Without filters the caller's archived chats are left out. {@code folder}: "unread", "groups", "repos" or the id of one
+     * of the caller's own folders (404 for anyone else's); {@code archived}: true lists only archived chats. Not both.
      */
-    List<ListItem> list(UUID me) {
+    List<ListItem> list(UUID me, String folder, Boolean archived) {
+        boolean onlyArchived = Boolean.TRUE.equals(archived);
+        if (onlyArchived && folder != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use folder or archived, not both");
+        }
+        String filter = switch (folder == null ? "" : folder) {
+            case "" -> "";
+            case "unread" -> " and coalesce(u.n, 0) > 0";
+            case "groups" -> " and c.type = 'group'";
+            case "repos" -> " and c.type = 'repo'";
+            default -> ownFolder(me, folder);
+        };
         return db.sql("""
                 select c.id, c.type, c.created_at, me.left_at_seq, """ + " " + Members.NAME_AS_SEEN + " " + """
                 as name,
                        p.id as other_id, p.username, p.display_name, p.avatar_path,
                        lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at, lm.edited_at as m_edited_at,
-                       coalesce(u.n, 0) as unread
+                       coalesce(u.n, 0) as unread, me.archived_at,
+                       (select coalesce(array_agg(fi.folder_id order by f.position), '{}') from public.chat_folder_items fi
+                        join public.chat_folders f on f.id = fi.folder_id
+                        where fi.conversation_id = c.id and f.user_id = me.user_id) as folder_ids
                 from public.conversation_members me
                 join public.conversations c on c.id = me.conversation_id
                 left join public.profiles p on c.type = 'direct' and p.id =
@@ -154,7 +170,7 @@ class ConversationService {
                     select count(*) as n from public.messages x
                     where x.conversation_id = c.id and x.seq > me.read_seq and """ + " " + Members.sees("x.seq", "me") + " " + """
                       and x.deleted_at is null and x.sender_id <> me.user_id and x.kind <> 'system') u on true
-                where me.user_id = :me and c.type in ('direct', 'group')
+                where me.user_id = :me and c.type in ('direct', 'group')""" + (onlyArchived ? " and me.archived_at is not null" : " and me.archived_at is null") + filter + " " + """
                 order by coalesce(lm.created_at, c.created_at) desc, c.id
                 limit :limit""")
                 .param("me", me).param("limit", LIST_LIMIT)
@@ -166,9 +182,24 @@ class ConversationService {
                     PublicProfile other = rs.getObject("other_id") == null ? null : new PublicProfile(rs.getObject("other_id", UUID.class),
                             rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"));
                     return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
-                            last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class));
+                            last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class),
+                            instant(rs, "archived_at"), List.of((UUID[]) rs.getArray("folder_ids").getArray()));
                 })
                 .list();
+    }
+
+    /** SQL for "in this folder"; 400 for an id that is not one, 404 unless it is the caller's own folder. */
+    private String ownFolder(UUID me, String folder) {
+        UUID id;
+        try {
+            id = UUID.fromString(folder);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown folder");
+        }
+        if (!db.sql("select exists (select 1 from public.chat_folders where id = :f and user_id = :me)").param("f", id).param("me", me).query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return " and exists (select 1 from public.chat_folder_items xi where xi.conversation_id = c.id and xi.folder_id = '" + id + "')";
     }
 
     static Instant instant(ResultSet rs, String column) throws java.sql.SQLException {

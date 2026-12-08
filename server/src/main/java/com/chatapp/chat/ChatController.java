@@ -104,8 +104,8 @@ class ChatController {
     }
 
     @GetMapping
-    List<ListItem> list(@AuthenticationPrincipal Jwt jwt) {
-        return conversations.list(me(jwt));
+    List<ListItem> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String folder, @RequestParam(required = false) Boolean archived) {
+        return conversations.list(me(jwt), folder, archived);
     }
 
     /** A 1-1: 201 for a new chat, 200 when it already existed. A group: always 201 and always a new group. */

@@ -20,9 +20,12 @@ final class Api {
     /** name and history_open are null in a 1-1 (history_open too for someone who left); left_at_seq is null while you are in. */
     record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq) {}
 
-    /** One row of the chat list. lastMessage is null in a chat with nothing visible yet; otherUser is null in a group. */
+    /**
+     * One row of the chat list. lastMessage is null in a chat with nothing visible yet; otherUser is null in a group.
+     * archivedAt: when the caller archived it (null if not); folderIds: the caller's own folders holding it, in folder order.
+     */
     record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount,
-            String name, Long leftAtSeq) {}
+            String name, Long leftAtSeq, Instant archivedAt, List<UUID> folderIds) {}
 
     /** changeSeq: the chat's change counter as it was before these messages were read; keep it and ask GET /changes?since= on reconnect. */
     record Page(List<Message> messages, boolean hasMore, long changeSeq) {}
