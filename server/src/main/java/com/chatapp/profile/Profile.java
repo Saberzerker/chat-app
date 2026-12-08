@@ -11,6 +11,7 @@ record Profile(
         String displayName,
         String avatarPath,
         String bio,
+        String status,
         String dndMessage,
         String appLanguage,
         String messageLanguage,
