@@ -1,41 +1,40 @@
 import { expect, test } from '@playwright/test'
-import { wipeChats, wipeDemoAccounts } from '../support/demo'
-import { bubbles, bubbleTexts, chatWith, closeAll, composer, demoToken, emptyDemoChat, openAs, openChatWith, rowFor, sayVia, seedMessages, write, ALICE_ID, BOB_ID } from '../support/chat'
-import { createPerson, deletePeople, type Person as Account } from '../support/realtime'
-import { startServer, stopServer } from '../support/server'
+import { bubbles, bubbleTexts, chatWith, closeAll, composer, openChatWith, rowFor, sayVia, seedMessages, write } from '../support/chat'
+import { makeMember, openMember, removeMembers, type Member } from '../support/people'
+import { startServer } from '../support/server'
 
 // Real Edge (two separate windows for two people), the Vite dev server, the real test server and the local Supabase:
-// messages travel through Realtime for real.
+// messages travel through Realtime for real. Each test makes its own people, so tests can run side by side.
 test.describe.configure({ timeout: 360_000 })
-const made: Account[] = []
+const made: Member[] = []
 test.afterEach(async () => {
-  await stopServer()
-  wipeChats()
-  if (made.length) deletePeople(made.splice(0))
-  wipeDemoAccounts()
+  removeMembers(made.splice(0))
 })
 
-test('Alice and Bob chat live: in order, each message once, and the list follows', async ({ browser }, testInfo) => {
+test('two people chat live: in order, each message once, and the list follows', async ({ browser }, testInfo) => {
   await startServer()
-  await emptyDemoChat()
-  const alice = await openAs(browser, testInfo, 'Alice')
-  const bob = await openAs(browser, testInfo, 'Bob')
+  const alice0 = await makeMember('Alice')
+  const bob0 = await makeMember('Bob')
+  made.push(alice0, bob0)
+  await chatWith(alice0.token, bob0.id)
+  const alice = await openMember(browser, testInfo, alice0)
+  const bob = await openMember(browser, testInfo, bob0)
   try {
-    await openChatWith(alice.page, 'Bob')
-    await expect(alice.page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
+    await openChatWith(alice.page, bob0.name)
+    await expect(alice.page.getByRole('heading', { name: bob0.name, level: 1 })).toBeVisible()
     await expect(alice.page.getByText('This is the start of your chat')).toBeVisible()
 
     // Alice writes. Bob is on his chat list: the chat shows the message, with one unread.
     await write(alice.page, 'hello from Alice')
     await expect(bubbles(alice.page)).toHaveText(['hello from Alice'])
     await expect(alice.page.getByText('Sending…')).toHaveCount(0) // saved
-    await expect(rowFor(bob.page, 'Alice')).toContainText('hello from Alice')
-    await expect(rowFor(bob.page, 'Alice').getByText('1 unread message')).toBeAttached()
+    await expect(rowFor(bob.page, alice0.name)).toContainText('hello from Alice')
+    await expect(rowFor(bob.page, alice0.name).getByText('1 unread message')).toBeAttached()
 
     // Bob opens the chat: the unread clears on his screen and the message is there.
-    await openChatWith(bob.page, 'Alice')
+    await openChatWith(bob.page, alice0.name)
     await expect(bubbles(bob.page)).toHaveText(['hello from Alice'])
-    if (testInfo.project.name === '1440px') await expect(rowFor(bob.page, 'Alice').getByText('unread')).toHaveCount(0)
+    if (testInfo.project.name === '1440px') await expect(rowFor(bob.page, alice0.name).getByText('unread')).toHaveCount(0)
 
     // Both write at once, several each. Everyone ends with the same order, each message once.
     await Promise.all([
@@ -61,7 +60,7 @@ test('Alice and Bob chat live: in order, each message once, and the list follows
     await expect(last.locator('a')).toHaveCount(0)
     expect(await alice.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     expect(await last.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await expect(alice.page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
+    await expect(alice.page.getByRole('heading', { name: bob0.name, level: 1 })).toBeVisible()
   } finally {
     await closeAll(alice, bob)
   }
@@ -69,11 +68,12 @@ test('Alice and Bob chat live: in order, each message once, and the list follows
 
 test('a long chat: older messages load as you scroll back, in order, and the view stays put', async ({ browser }, testInfo) => {
   await startServer()
-  await emptyDemoChat()
-  const [at, bt] = [await demoToken('alice'), await demoToken('bob')]
-  const chat = await chatWith(at, BOB_ID)
-  await seedMessages(chat, [at, bt], 130)
-  const alice = await openAs(browser, testInfo, 'Alice')
+  const at0 = await makeMember('Alice')
+  const bt0 = await makeMember('Bob')
+  made.push(at0, bt0)
+  const chat = await chatWith(at0.token, bt0.id)
+  await seedMessages(chat, [at0.token, bt0.token], 130)
+  const alice = await openMember(browser, testInfo, at0)
   try {
     await alice.page.goto(`/chats/${chat}`)
     await expect(bubbles(alice.page).last()).toHaveText('msg 130')
@@ -98,7 +98,7 @@ test('a long chat: older messages load as you scroll back, in order, and the vie
     // Reading old messages while a new one arrives: the view does not move, a Latest button appears; it takes you down.
     await msgs.evaluate((el) => (el.scrollTop = 200))
     const top = await msgs.evaluate((el) => el.scrollTop)
-    await sayVia(bt, chat, 'msg 131')
+    await sayVia(bt0.token, chat, 'msg 131')
     const latest = alice.page.getByRole('button', { name: /Latest/ })
     await expect(latest).toBeVisible()
     await expect(latest).toContainText('1')
@@ -114,14 +114,17 @@ test('a long chat: older messages load as you scroll back, in order, and the vie
 
 test('a message from someone new appears in the list at the top, with an unread count', async ({ browser }, testInfo) => {
   await startServer()
-  const alice = await openAs(browser, testInfo, 'Alice')
-  const stranger = await createPerson()
-  made.push(stranger)
+  const alice0 = await makeMember('Alice')
+  const bob0 = await makeMember('Bob')
+  const stranger = await makeMember('Stranger')
+  made.push(alice0, bob0, stranger)
+  // Bob already has a chat with Alice, with a message, so it is in her list before the stranger writes.
+  await sayVia(bob0.token, await chatWith(bob0.token, alice0.id), 'Hi Alice')
+  const alice = await openMember(browser, testInfo, alice0)
   try {
-    await expect(rowFor(alice.page, 'Bob')).toBeVisible()
-    // The newcomer's profile is made by their first call, then they write to Alice.
-    await fetch(`http://127.0.0.1:18080/api/v1/me`, { headers: { Authorization: `Bearer ${stranger.token}` } })
-    const chat = await chatWith(stranger.token, ALICE_ID)
+    await expect(rowFor(alice.page, bob0.name)).toBeVisible()
+    // The stranger's profile is made by their first call (in makeMember), then they write to Alice.
+    const chat = await chatWith(stranger.token, alice0.id)
     await sayVia(stranger.token, chat, 'Hi Alice, we have not met')
     const first = alice.page.getByRole('list').getByRole('listitem').first()
     await expect(first).toContainText('Hi Alice, we have not met')
@@ -129,8 +132,7 @@ test('a message from someone new appears in the list at the top, with an unread 
     await expect(alice.page.getByRole('list').getByRole('listitem')).toHaveCount(2) // the new chat and Bob's
 
     // Another message from Bob moves his chat to the top, the new one goes down.
-    const bobToken = await demoToken('bob')
-    await sayVia(bobToken, await chatWith(bobToken, ALICE_ID), 'Bob here')
+    await sayVia(bob0.token, await chatWith(bob0.token, alice0.id), 'Bob here')
     await expect(alice.page.getByRole('list').getByRole('listitem').first()).toContainText('Bob here')
   } finally {
     await closeAll(alice)
@@ -140,10 +142,13 @@ test('a message from someone new appears in the list at the top, with an unread 
 test('the box: Enter sends and Shift+Enter adds a line on a computer; too long is said, and not sent', async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== '1440px', 'a phone keyboard has its own Send key')
   await startServer()
-  await emptyDemoChat()
-  const alice = await openAs(browser, testInfo, 'Alice')
+  const alice0 = await makeMember('Alice')
+  const bob0 = await makeMember('Bob')
+  made.push(alice0, bob0)
+  await chatWith(alice0.token, bob0.id)
+  const alice = await openMember(browser, testInfo, alice0)
   try {
-    await openChatWith(alice.page, 'Bob')
+    await openChatWith(alice.page, bob0.name)
     const box = composer(alice.page)
     await box.fill('first')
     await box.press('Shift+Enter')

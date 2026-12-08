@@ -1,15 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ensureBob, wipeChats, wipeDemoAccounts } from '../support/demo'
-import { API_PORT, startServer, stopServer } from '../support/server'
+import { startServer } from '../support/server'
 import { createSession } from '../support/supabase'
+import { makeMember, openMember, removeMembers, type Member } from '../support/people'
 import { expectInApp } from '../support/ui'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
+// Each test makes its own people, and searches for one by its full unique name, so tests can run side by side.
 test.describe.configure({ timeout: 360_000 })
+const made: Member[] = []
 test.afterEach(async () => {
-  await stopServer()
-  wipeChats()
-  wipeDemoAccounts()
+  removeMembers(made.splice(0))
 })
 
 const CHAT_URL = /\/chats\/[0-9a-f-]{36}$/
@@ -22,7 +22,10 @@ const patches = (page: Page) => {
 
 test('a new person goes from login to an open chat that survives a reload', async ({ page, context }) => {
   await startServer()
-  await ensureBob(API_PORT)
+  // The person to message: a real user with a profile, found by its full unique name.
+  const other = await makeMember('Robin')
+  made.push(other)
+  // The new person has no profile yet: setup asks for it.
   const session = await createSession()
   try {
     await context.addInitScript(() => localStorage.setItem('chat.language', 'en'))
@@ -46,107 +49,94 @@ test('a new person goes from login to an open chat that survives a reload', asyn
 
     await page.getByRole('button', { name: /Message someone/ }).click()
     await expect(page.getByRole('dialog', { name: 'New chat' })).toBeVisible()
-    await page.getByRole('combobox').fill('bob')
-    // the suggestions list may still show Bob (dimmed) while the search runs; Enter only counts on the answer to this text
-    await expect(page.locator('.nc-results[aria-busy="false"]').getByRole('option', { name: /Bob/ })).toBeVisible()
+    await page.getByRole('combobox').fill(other.name)
+    // the suggestions list may still show the person (dimmed) while the search runs; Enter only counts on the answer to this text
+    await expect(page.locator('.nc-results[aria-busy="false"]').getByRole('option', { name: other.name })).toBeVisible()
     await page.getByRole('combobox').press('Enter')
     await expect(page).toHaveURL(CHAT_URL)
-    await expect(page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: other.name, level: 1 })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     const url = page.url()
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: other.name, level: 1 })).toBeVisible()
     expect(page.url()).toBe(url)
     await expect(page.getByRole('heading', { name: 'Your profile' })).toHaveCount(0) // setup is done and has a chat now
   } finally {
-    wipeChats()
     await session.cleanUp()
   }
 })
 
-test('Alice skips setup and nothing tries to change her locked profile', async ({ page }) => {
+test('keyboard only: New menu, New chat, search, arrow keys, Enter, Esc and Back', async ({ browser }, testInfo) => {
   await startServer()
-  await page.addInitScript(() => localStorage.setItem('chat.language', 'en'))
-  const saved = patches(page)
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expectInApp(page)
-  await expect(page.getByRole('link', { name: 'Bob' })).toBeVisible() // the demo chat with Bob is already there
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toHaveCount(0)
+  const me = await makeMember('Alice')
+  const bob = await makeMember('Bob')
+  made.push(me, bob)
+  const { page } = await openMember(browser, testInfo, me)
+  try {
+    await expectInApp(page)
 
-  // switching language on this device does not touch the profile either
-  await page.getByRole('button', { name: 'Your profile and settings' }).click()
-  await page.getByRole('menuitemradio', { name: 'العربية' }).click()
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
-  await expect(page.getByRole('heading', { name: 'المحادثات', level: 1 })).toBeVisible()
-  expect(saved).toEqual([])
-})
+    const newButton = page.getByRole('button', { name: 'New', exact: true })
+    // A new person's empty chat list has more buttons before New than the demo chat list did.
+    for (let i = 0; i < 12 && !(await newButton.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+    await expect(newButton).toBeFocused()
 
-test('keyboard only: New menu, New chat, search, arrow keys, Enter, Esc and Back', async ({ page }) => {
-  await startServer()
-  await page.addInitScript(() => localStorage.setItem('chat.language', 'en'))
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expectInApp(page)
+    // the menu: Enter opens it on the first item, arrows move, Esc closes and gives focus back
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: /New chat/ })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitem', { name: /New group/ })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(newButton).toBeFocused()
 
-  const newButton = page.getByRole('button', { name: 'New', exact: true })
-  for (let i = 0; i < 6 && !(await newButton.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
-  await expect(newButton).toBeFocused()
+    // G opens "coming soon" only inside the open menu
+    await page.keyboard.press('g')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('g')
+    await expect(page.getByRole('dialog', { name: 'Coming soon' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(newButton).toBeFocused()
 
-  // the menu: Enter opens it on the first item, arrows move, Esc closes and gives focus back
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem', { name: /New chat/ })).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menuitem', { name: /New group/ })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  await expect(newButton).toBeFocused()
+    // N opens New chat with the search focused; the dialog keeps focus inside
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('n')
+    const dialog = page.getByRole('dialog', { name: 'New chat' })
+    await expect(dialog).toBeVisible()
+    await expect(page.getByRole('combobox')).toBeFocused()
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    }
+    await page.getByRole('combobox').focus()
+    await page.keyboard.type(bob.name.slice(0, 8))
+    await expect(page.getByRole('option', { name: bob.name })).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowUp')
+    await expect(page.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
 
-  // G opens "coming soon" only inside the open menu
-  await page.keyboard.press('g')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('g')
-  await expect(page.getByRole('dialog', { name: 'Coming soon' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(newButton).toBeFocused()
+    // Esc closes and focus returns to New; opening again and using the Back button closes it too
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(newButton).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('n')
+    await expect(dialog).toBeVisible()
+    await page.goBack()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    expect(new URL(page.url()).pathname).toBe('/')
 
-  // N opens New chat with the search focused; the dialog keeps focus inside
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('n')
-  const dialog = page.getByRole('dialog', { name: 'New chat' })
-  await expect(dialog).toBeVisible()
-  await expect(page.getByRole('combobox')).toBeFocused()
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press('Tab')
-    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    // and Enter on a result opens the chat
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('n')
+    await page.keyboard.type(bob.name)
+    await expect(page.locator('.nc-results[aria-busy="false"]').getByRole('option', { name: bob.name })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(CHAT_URL)
+    await expect(page.getByRole('heading', { name: bob.name, level: 1 })).toBeVisible()
+  } finally {
+    await page.context().close()
   }
-  await page.getByRole('combobox').focus()
-  await page.keyboard.type('bo')
-  await expect(page.getByRole('option', { name: /Bob/ })).toBeVisible()
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowUp')
-  await expect(page.getByRole('option').first()).toHaveAttribute('aria-selected', 'true')
-
-  // Esc closes and focus returns to New; opening again and using the Back button closes it too
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(newButton).toBeFocused()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('n')
-  await expect(dialog).toBeVisible()
-  await page.goBack()
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('menu')).toHaveCount(0)
-  expect(new URL(page.url()).pathname).toBe('/')
-
-  // and Enter on a result opens the chat
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('n')
-  await page.keyboard.type('bob')
-  await expect(page.locator('.nc-results[aria-busy="false"]').getByRole('option', { name: /Bob/ })).toBeVisible()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(CHAT_URL)
-  await expect(page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
 })

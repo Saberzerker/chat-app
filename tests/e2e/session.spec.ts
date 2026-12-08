@@ -1,14 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { createSession } from '../support/supabase'
-import { startServer, stopServer } from '../support/server'
+import { startServer } from '../support/server'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
 // GitHub and Google cannot run here, so a real Supabase session stands in for the login: its refresh token is planted
 // once, and from then on every cookie in the browser is one the SERVER set.
 test.describe.configure({ timeout: 360_000 })
-test.afterEach(async () => {
-  await stopServer()
-})
 
 const post = (page: import('@playwright/test').Page, url: string) =>
   page.evaluate(async (u) => {
