@@ -89,10 +89,10 @@ class MessageService {
         return new Sent(saved, true);
     }
 
-    /** The hook for S2-4: a failing listener must not turn a saved message into an error. */
+    /** Tells the RealtimeAnnouncer. Only members still in the chat: someone who left gets nothing. A failing listener must not turn a saved message into an error. */
     private void announce(Message m) {
         try {
-            List<UUID> ids = db.sql("select user_id from public.conversation_members where conversation_id = :c")
+            List<UUID> ids = db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null")
                     .param("c", m.conversationId()).query(UUID.class).list();
             events.publishEvent(new MessageCreated(m, ids));
         } catch (RuntimeException e) {

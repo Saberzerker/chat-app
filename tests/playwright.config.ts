@@ -19,8 +19,10 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: '1440px', use: { viewport: { width: 1440, height: 900 } } },
-    { name: '390px', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    // Pages: run at both widths. Realtime specs have no page, so they run once, in their own project.
+    { name: '1440px', testIgnore: /realtime/, use: { viewport: { width: 1440, height: 900 } } },
+    { name: '390px', testIgnore: /realtime/, use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: 'realtime', testMatch: /realtime.*\.spec\.ts/ },
   ],
   webServer: {
     command: 'npm run dev',

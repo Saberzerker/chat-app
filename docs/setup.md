@@ -192,6 +192,17 @@ If the live project ever refuses the demo addresses (the server logs `Supabase A
 
 **Rate limits that apply (Supabase's defaults, Authentication > Rate Limits).** Every demo login is one call to `/auth/v1/verify`, limited to 30 per 5 minutes per IP address, and everyone shares this computer's address, so at most 30 demo logins in any 5 minutes (a busy minute gets 503 with `Retry-After`; the website should wait and try again). Page loads (refresh) use `/auth/v1/token`: 150 per 5 minutes per address. The admin call that makes the one-time login (`generate_link`) has no listed limit. Raise "Rate limit for token verifications" there if a demo day needs more. Your own project's numbers are shown on that page.
 
+### 9. Live updates (Realtime)
+
+New messages reach the browser through Supabase Realtime. The server announces them with the secret key from step 5 (nothing more to set on the server); browsers may only listen, and only on their own private channel `user:<their id>`. Both rules live in the migration `20261208020000_realtime_privacy.sql`, which step 3's `db push` applies. It only adds policies on `realtime.messages` (Supabase lets the `postgres` role do that; it never runs `ALTER TABLE` there, which would fail), so it works on the live project without extra rights. Docs: https://supabase.com/docs/guides/realtime/authorization.
+
+1. Do step 3 again so `db push` applies the new migration.
+2. Turn off public channels: **Realtime > Settings** (https://supabase.com/dashboard/project/_/realtime/settings) > **Allow public access to channels** off > **Save**. This is not needed for privacy (a test proves nothing sent on a public channel of the same name reaches a private one, and the migration refuses every browser send), but with it on, anyone holding the publishable key can open public channels and use up the free plan's 200 connections and 100 messages a second. Saving disconnects connected browsers once. (Not checked on the local Supabase, whose switch could not be flipped from outside.)
+3. Never switch on the per-table **Realtime** toggle for `profiles`, `conversations`, `conversation_members` or `messages` (Database > Tables). The migration removes them from the publication if they are there, but a toggle after that would undo it.
+4. The website needs the project address and the publishable key at build time. Frontend names them `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`: add both in Vercel (project > Settings > Environment Variables) with the **Project URL** and the **Publishable key** from step 5. The publishable key is meant to be public; never put the secret key there. The Content Security Policy in `web/vercel.json` must list `wss://<project-ref>.supabase.co` in `connect-src`, and nothing broader.
+
+Free plan limits (https://supabase.com/docs/guides/realtime/limits): 200 concurrent connections (one per open browser tab), 100 messages a second (one message to two people counts as 2), 100 channel joins a second, 100 channels per connection, 256 KB per message. A 1-to-1 chat uses one connection per open tab and one channel each.
+
 ### Where each value comes from (Supabase)
 
 | Name | Where you get it |

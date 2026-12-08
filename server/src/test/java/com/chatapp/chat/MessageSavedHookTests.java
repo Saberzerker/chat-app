@@ -41,4 +41,16 @@ class MessageSavedHookTests extends ChatTestBase {
         assertThat(seen.get(0).memberIds()).containsExactlyInAnyOrder(a.id(), b.id());
         assertThat(messageCount(chat)).isEqualTo(1);
     }
+
+    @Test
+    void aMemberWhoLeftIsNotToldAboutLaterMessages() throws Exception {
+        User a = user(), b = user();
+        UUID chat = startChat(a, b);
+        send(a, chat, "before").andExpect(status().isCreated());
+        com.chatapp.support.LocalSupabase.exec("update public.conversation_members set left_at_seq = 1 where conversation_id = ? and user_id = ?", chat, b.id());
+        seen.clear();
+        send(a, chat, "after").andExpect(status().isCreated());
+        assertThat(seen).hasSize(1);
+        assertThat(seen.get(0).memberIds()).containsExactly(a.id());
+    }
 }
