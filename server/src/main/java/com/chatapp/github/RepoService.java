@@ -14,6 +14,7 @@ import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Readme;
 import com.chatapp.github.Api.Release;
 import com.chatapp.github.Api.Result;
+import com.chatapp.github.Api.UserRepo;
 import com.chatapp.github.GitHubClient.Reply;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -114,6 +115,30 @@ public class RepoService {
         }
         Result<Meta> m = meta(Names.owner(p[0]), Names.repo(repo), user);
         return new Result<>(new Preview(kind, number, m.data()), m.fetchedAt(), m.ageSeconds(), m.stale());
+    }
+
+    /** For repo rooms: the repo's owner and name exactly as GitHub spells them. Throws repo_not_found unless the repo is public. */
+    public String[] publicRepo(String url, String user) {
+        return preview(url, user).data().repo().fullName().split("/", 2);
+    }
+
+    /** A GitHub user's own public repos, most recently pushed first: the first 100 (page.hasMore says there are more). */
+    public Result<Page<UserRepo>> userRepos(String login, String user) {
+        Names.owner(login);
+        String key = login.toLowerCase();
+        Loader l = rest("/users/" + Names.enc(login) + "/repos?type=owner&sort=pushed&per_page=100", JSON_MAX, false, r -> {
+            List<UserRepo> items = new ArrayList<>();
+            parse(r).forEach(j -> {
+                // Fail closed, as for every repo: only an answer that says "private": false is listed.
+                if (j.path("private").isBoolean() && !j.path("private").asBoolean(true) && j.path("full_name").isString()) {
+                    String full = j.path("full_name").asString();
+                    items.add(new UserRepo(full, text(j, "name"), text(j, "description"), "https://github.com/" + full, j.path("stargazers_count").asInt(0),
+                            j.path("archived").asBoolean(false), j.path("fork").asBoolean(false), text(j, "pushed_at")));
+                }
+            });
+            return new Page<>(items, 1, r.hasNext());
+        });
+        return result(fetch(key, key + "|userrepos", false, user, l), null);
     }
 
     public Result<Overview> overview(String owner, String repo, String user) {

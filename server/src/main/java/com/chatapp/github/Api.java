@@ -58,4 +58,7 @@ final class Api {
 
     /** kind: repo, tree, blob, pull or issue. number only for pull and issue. repo is the card's content. */
     record Preview(String kind, Integer number, Meta repo) {}
+
+    /** One of the caller's own public repos, to start a room from. */
+    record UserRepo(String fullName, String name, String description, String htmlUrl, int stars, boolean archived, boolean fork, String pushedAt) {}
 }

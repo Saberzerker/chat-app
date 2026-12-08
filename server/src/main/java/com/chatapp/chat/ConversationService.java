@@ -79,14 +79,16 @@ class ConversationService {
     /** The chat as `viewer` may know it: someone who left sees the name and members as they were at their last message. */
     Conversation detail(UUID id, UUID viewer) {
         var row = db.sql("select c.type, c.created_at, case when me.left_at_seq is null then c.history_open end as history_open, me.left_at_seq, "
-                        + Members.NAME_AS_SEEN + " as name from public.conversations c"
-                        + " join public.conversation_members me on me.conversation_id = c.id and me.user_id = :me where c.id = :id")
+                        + Members.NAME_AS_SEEN + " as name, rr.repo_owner, rr.repo_name, rr.owner_verified from public.conversations c"
+                        + " join public.conversation_members me on me.conversation_id = c.id and me.user_id = :me"
+                        + " left join public.repo_rooms rr on rr.conversation_id = c.id where c.id = :id")
                 .param("id", id).param("me", viewer)
                 .query((rs, i) -> new Object[] {rs.getString("type"), instant(rs, "created_at"), rs.getObject("history_open", Boolean.class),
-                        rs.getObject("left_at_seq", Long.class), rs.getString("name")}).single();
+                        rs.getObject("left_at_seq", Long.class), rs.getString("name"),
+                        rs.getString("repo_owner") == null ? null : new Api.Repo(rs.getString("repo_owner"), rs.getString("repo_name"), rs.getBoolean("owner_verified"))}).single();
         String type = (String) row[0];
         Long leftAt = (Long) row[3];
-        List<Member> people = "group".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
+        List<Member> people = !"direct".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
                 select p.id, p.username, p.display_name, p.avatar_path, m.role
                 from public.conversation_members m join public.profiles p on p.id = m.user_id
                 where m.conversation_id = :id and (:direct or m.left_at_seq is null) order by m.joined_at, p.id""")
@@ -94,7 +96,7 @@ class ConversationService {
                 .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"),
                         rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role")))
                 .list();
-        return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt);
+        return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt, (Api.Repo) row[5]);
     }
 
     /** Who was in the group just before `leftAt`, worked out from the system messages up to then (nothing newer is read). */
@@ -153,7 +155,7 @@ class ConversationService {
                     select count(*) as n from public.messages x
                     where x.conversation_id = c.id and x.seq > me.read_seq and """ + " " + Members.sees("x.seq", "me") + " " + """
                       and x.deleted_at is null and x.sender_id <> me.user_id and x.kind <> 'system') u on true
-                where me.user_id = :me and c.type in ('direct', 'group')
+                where me.user_id = :me and c.type in ('direct', 'group', 'repo')
                 order by coalesce(lm.created_at, c.created_at) desc, c.id
                 limit :limit""")
                 .param("me", me).param("limit", LIST_LIMIT)

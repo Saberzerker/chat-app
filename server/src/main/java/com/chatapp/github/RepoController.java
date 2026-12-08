@@ -9,9 +9,13 @@ import com.chatapp.github.Api.Page;
 import com.chatapp.github.Api.Preview;
 import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Result;
-import java.util.LinkedHashMap;
+import com.chatapp.github.Api.UserRepo;
+import com.chatapp.profile.ProfileService;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.Map;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,9 +33,28 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 class RepoController {
 
     private final RepoService service;
+    private final JdbcClient db;
+    private final ProfileService profiles;
 
-    RepoController(RepoService service) {
+    RepoController(RepoService service, JdbcClient db, ProfileService profiles) {
         this.service = service;
+        this.db = db;
+        this.profiles = profiles;
+    }
+
+    /**
+     * The caller's own public repos. The GitHub login comes from the profile (set from the GitHub identity Supabase
+     * stores, never editable), so nobody can list someone else's. A Google user has none: an empty list, GitHub not asked.
+     */
+    @GetMapping("/me/repos")
+    Result<Page<UserRepo>> mine(@AuthenticationPrincipal Jwt jwt) {
+        UUID me = UUID.fromString(jwt.getSubject());
+        profiles.ensureExists(me);
+        String login = db.sql("select github_username from public.profiles where id = :id").param("id", me).query(String.class).optional().orElse(null);
+        if (login == null) {
+            return new Result<>(new Page<>(List.of(), 1, false), Instant.now(), 0, false);
+        }
+        return service.userRepos(login, jwt.getSubject());
     }
 
     @GetMapping("/github/preview")
@@ -74,22 +97,9 @@ class RepoController {
         return service.builds(owner, repo, page, jwt.getSubject());
     }
 
-    /** {"code": ...} with the status; 429 and 503 also say how long to wait. Never GitHub's own message. */
-    @ExceptionHandler(GitHubFailure.class)
-    ResponseEntity<Map<String, Object>> failed(GitHubFailure f) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", f.code());
-        var res = ResponseEntity.status(f.status());
-        if (f.retryAfter() > 0) {
-            body.put("retry_after_seconds", f.retryAfter());
-            res = res.header(HttpHeaders.RETRY_AFTER, String.valueOf(f.retryAfter()));
-        }
-        return res.body(body);
-    }
-
     /** A page number that is not a number. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ResponseEntity<Map<String, Object>> badParameter() {
-        return failed(GitHubFailure.invalid());
+        return FailureAdvice.respond(GitHubFailure.invalid());
     }
 }

@@ -33,13 +33,17 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/conversations")
 class ChatController {
 
-    /** type "direct" needs user_id; type "group" needs name and user_ids (up to MAX_ADD others; may be empty), history_open is optional. */
-    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen) {
+    /**
+     * type "direct" needs user_id; type "group" needs name and user_ids (up to MAX_ADD others; may be empty), history_open is optional.
+     * type "repo" needs repo_url (a github.com link to a public repo); history_open is optional.
+     */
+    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen, String repoUrl) {
         @AssertTrue
         boolean isUsable() {
             return switch (type == null ? "" : type) {
                 case "direct" -> userId != null;
                 case "group" -> Text.usable(name, GroupService.MAX_NAME) && userIds != null && (userIds.isEmpty() || validIds(userIds));
+                case "repo" -> repoUrl != null && !repoUrl.isBlank() && repoUrl.length() <= 2048;
                 default -> false;
             };
         }
@@ -81,8 +85,10 @@ class ChatController {
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
+    private final RepoRoomService repoRooms;
 
-    ChatController(ConversationService conversations, MessageService messages, GroupService groups) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups, RepoRoomService repoRooms) {
+        this.repoRooms = repoRooms;
         this.conversations = conversations;
         this.messages = messages;
         this.groups = groups;
@@ -93,12 +99,15 @@ class ChatController {
         return conversations.list(me(jwt));
     }
 
-    /** A 1-1: 201 for a new chat, 200 when it already existed. A group: always 201 and always a new group. */
+    /** A 1-1: 201 for a new chat, 200 when it already existed. A group or a repo room: always 201 and always a new one. */
     @PostMapping
     ResponseEntity<Conversation> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody StartRequest body) {
         if ("group".equals(body.type())) {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen())));
+        }
+        if ("repo".equals(body.type())) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(repoRooms.create(me(jwt), body.repoUrl(), Boolean.TRUE.equals(body.historyOpen())));
         }
         Started s = conversations.startDirect(me(jwt), body.userId());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.conversation());

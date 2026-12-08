@@ -46,7 +46,7 @@ public class GitHubClient {
     }
 
     /** For tests: forget "wait" instructions so one test's rate limit does not leak into the next. */
-    void clearWait() {
+    public void clearWait() {
         waitUntil.set(0);
     }
 

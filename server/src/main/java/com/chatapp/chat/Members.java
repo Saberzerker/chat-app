@@ -56,8 +56,9 @@ class Members {
             return this;
         }
 
+        /** Groups and repo rooms share their member rules. */
         Locked group() {
-            if (!"group".equals(type)) {
+            if (!"group".equals(type) && !"repo".equals(type)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only groups have this");
             }
             return this;

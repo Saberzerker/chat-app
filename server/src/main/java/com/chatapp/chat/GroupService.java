@@ -54,7 +54,7 @@ class GroupService {
     }
 
     /** Runs the change in a transaction, then publishes what it collected. A failure rolls everything back and publishes nothing. */
-    private void run(Function<List<Object>, Void> change) {
+    void run(Function<List<Object>, Void> change) {
         List<Object> events = new ArrayList<>();
         tx.execute(s -> change.apply(events));
         events.forEach(messages::publish);
@@ -108,40 +108,43 @@ class GroupService {
     /** People already in are skipped, so adding twice is harmless. Nobody is added unless every id has a profile. */
     Conversation add(UUID me, UUID chat, List<UUID> userIds) {
         run(events -> {
-            Locked l = members.lock(chat, me).group().requireAdmin();
-            Set<UUID> wanted = new LinkedHashSet<>(userIds);
-            requireProfiles(wanted);
-            List<UUID> active = db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null and user_id in (:ids)")
-                    .param("c", chat).param("ids", wanted).query(UUID.class).list();
-            wanted.removeAll(active);
-            if (wanted.isEmpty()) {
-                return null;
-            }
-            long now = db.sql("select count(*) from public.conversation_members where conversation_id = :c and left_at_seq is null")
-                    .param("c", chat).query(Long.class).single();
-            if (now + wanted.size() > MAX_MEMBERS) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "A group has at most " + MAX_MEMBERS + " members");
-            }
-            Message m = save(chat, me, "added", Map.of("actor_id", me, "user_ids", wanted));
-            // Closed history: they see from this message on. Open: new people from the start; someone coming back keeps the
-            // window they had (one window cannot also hide just the time they were away, so a returner under closed
-            // history starts again at this message). Nothing older counts as unread.
-            for (UUID u : wanted) {
-                db.sql("""
-                        insert into public.conversation_members (conversation_id, user_id, history_from_seq, read_seq, delivered_seq, joined_at)
-                        values (:c, :u, case when :open then 1 else :s end, :s, :s, clock_timestamp())
-                        on conflict (conversation_id, user_id) do update set role = 'member', left_at_seq = null, joined_at = clock_timestamp(),
-                            read_seq = :s, delivered_seq = :s,
-                            history_from_seq = case when :open then conversation_members.history_from_seq else :s end""")
-                        .param("c", chat).param("u", u).param("open", l.historyOpen()).param("s", m.seq()).update();
-            }
-            tell(events, m);
-            Set<UUID> affected = new LinkedHashSet<>(wanted);
-            affected.add(me);
-            changed(events, chat, "added", affected);
+            addLocked(events, chat, me, members.lock(chat, me).group().requireAdmin(), new LinkedHashSet<>(userIds));
             return null;
         });
         return conversations.get(me, chat);
+    }
+
+    /** The adding itself, for a caller that holds the conversation lock as an active admin (an admin's add, or approving a join request). */
+    void addLocked(List<Object> events, UUID chat, UUID me, Locked l, Set<UUID> wanted) {
+        requireProfiles(wanted);
+        List<UUID> active = db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null and user_id in (:ids)")
+                .param("c", chat).param("ids", wanted).query(UUID.class).list();
+        wanted.removeAll(active);
+        if (wanted.isEmpty()) {
+            return;
+        }
+        long now = db.sql("select count(*) from public.conversation_members where conversation_id = :c and left_at_seq is null")
+                .param("c", chat).query(Long.class).single();
+        if (now + wanted.size() > MAX_MEMBERS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A group has at most " + MAX_MEMBERS + " members");
+        }
+        Message m = save(chat, me, "added", Map.of("actor_id", me, "user_ids", wanted));
+        // Closed history: they see from this message on. Open: new people from the start; someone coming back keeps the
+        // window they had (one window cannot also hide just the time they were away, so a returner under closed
+        // history starts again at this message). Nothing older counts as unread.
+        for (UUID u : wanted) {
+            db.sql("""
+                    insert into public.conversation_members (conversation_id, user_id, history_from_seq, read_seq, delivered_seq, joined_at)
+                    values (:c, :u, case when :open then 1 else :s end, :s, :s, clock_timestamp())
+                    on conflict (conversation_id, user_id) do update set role = 'member', left_at_seq = null, joined_at = clock_timestamp(),
+                        read_seq = :s, delivered_seq = :s,
+                        history_from_seq = case when :open then conversation_members.history_from_seq else :s end""")
+                    .param("c", chat).param("u", u).param("open", l.historyOpen()).param("s", m.seq()).update();
+        }
+        tell(events, m);
+        Set<UUID> affected = new LinkedHashSet<>(wanted);
+        affected.add(me);
+        changed(events, chat, "added", affected);
     }
 
     Conversation setRole(UUID me, UUID chat, UUID target, String role) {
@@ -235,7 +238,7 @@ class GroupService {
         events.add(new MessageCreated(m, members.recipients(m.conversationId(), m.seq())));
     }
 
-    private void post(List<Object> events, UUID chat, UUID actor, String event, Map<String, Object> details) {
+    void post(List<Object> events, UUID chat, UUID actor, String event, Map<String, Object> details) {
         tell(events, save(chat, actor, event, details));
     }
 
@@ -243,7 +246,7 @@ class GroupService {
      * Queues the chat.updated event: everyone still in, plus the directly affected (a removed person is told, with
      * left_at_seq). Over FANOUT_MAX members only the affected are told.
      */
-    private void changed(List<Object> events, UUID chat, String reason, Set<UUID> affected) {
+    void changed(List<Object> events, UUID chat, String reason, Set<UUID> affected) {
         var c = db.sql("select type, name, history_open from public.conversations where id = :c").param("c", chat)
                 .query((rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getBoolean(3)}).single();
         record Row(UUID id, Long leftAt) {}

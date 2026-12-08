@@ -1,6 +1,7 @@
 package com.chatapp.realtime;
 
 import com.chatapp.chat.ChatChanged;
+import com.chatapp.chat.JoinRequestChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
@@ -40,6 +41,7 @@ public class RealtimeAnnouncer {
     static final int QUEUE = 200;
     public static final String EVENT = "message.created";
     public static final String CHAT_EVENT = "chat.updated";
+    public static final String JOIN_EVENT = "join_request.updated";
     /** Entries per broadcast call. */
     static final int BATCH = 100;
     private static final Logger log = LoggerFactory.getLogger(RealtimeAnnouncer.class);
@@ -76,6 +78,12 @@ public class RealtimeAnnouncer {
     @EventListener
     void on(ChatChanged e) {
         queue(e.updates().entrySet().stream().map(u -> entry(u.getKey(), CHAT_EVENT, u.getValue())).toList());
+    }
+
+    /** A join request changed: the people listed in `to` each get the same small payload (ids and status, no text). */
+    @EventListener
+    void on(JoinRequestChanged e) {
+        queue(e.to().stream().map(id -> entry(id, JOIN_EVENT, e.payload())).toList());
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {
