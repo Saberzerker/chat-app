@@ -11,7 +11,8 @@ import { NewMenuSheet } from '../newchat/NewMenu'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
 import { ComingSoon } from '../shared/ComingSoon'
-import { ChatIcon, RepoIcon, Spinner } from '../shared/icons'
+import { ChatIcon, RepoIcon } from '../shared/icons'
+import { Splash } from '../shared/Splash'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -31,17 +32,11 @@ export function Frame() {
   const meId = data.status === 'ready' ? data.me.id : null
   useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats
 
-  if (data.status !== 'ready') {
+  if (data.status === 'loading') return <Splash />
+  if (data.status === 'error') {
     return (
-      <div className="center" role={data.status === 'error' ? undefined : 'status'}>
-        {data.status === 'loading' ? (
-          <>
-            <Spinner size={24} />
-            <span className="visually-hidden">{t('loading')}</span>
-          </>
-        ) : (
-          <LoadAlert text={t('loadFailed')} onRetry={load} />
-        )}
+      <div className="center">
+        <LoadAlert text={t('loadFailed')} onRetry={load} />
       </div>
     )
   }
