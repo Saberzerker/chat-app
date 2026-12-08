@@ -1,0 +1,19 @@
+package com.chatapp.profile;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** The caller's own profile. Never holds an email: Supabase keeps that in auth.users. */
+record Profile(
+        UUID id,
+        String username,
+        String githubUsername,
+        String displayName,
+        String avatarPath,
+        String bio,
+        String dndMessage,
+        String appLanguage,
+        String messageLanguage,
+        boolean dnd,
+        Instant lastSeenAt,
+        Instant createdAt) {}

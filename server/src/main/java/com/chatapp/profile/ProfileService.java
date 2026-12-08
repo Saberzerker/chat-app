@@ -1,0 +1,155 @@
+package com.chatapp.profile;
+
+import com.chatapp.config.AppProperties;
+import java.security.SecureRandom;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class ProfileService {
+
+    static final int USER_SEARCH_LIMIT = 20;
+    private static final int USERNAME_MAX = 39;
+    private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static final String COLUMNS = """
+            id, username, github_username, display_name, avatar_path, bio, dnd_message,
+            app_language, message_language, dnd, last_seen_at, created_at""";
+    private static final RowMapper<Profile> PROFILE = (rs, i) -> new Profile(
+            rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("github_username"),
+            rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("bio"),
+            rs.getString("dnd_message"), rs.getString("app_language"), rs.getString("message_language"),
+            rs.getBoolean("dnd"),
+            rs.getTimestamp("last_seen_at") == null ? null : rs.getTimestamp("last_seen_at").toInstant(),
+            rs.getTimestamp("created_at").toInstant());
+
+    private final JdbcClient db;
+    private final String featuredUsername;
+
+    ProfileService(JdbcClient db, AppProperties props) {
+        this.db = db;
+        this.featuredUsername = props.featuredUsername() == null ? "" : props.featuredUsername().trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** The caller's profile, created on first login. Safe when two first logins arrive at once. */
+    Profile getOrCreate(UUID userId) {
+        Optional<Profile> existing = find(userId);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        // Trusted data only: auth.identities is written by Supabase after the provider login.
+        // user_metadata is editable by the user, so it is never read here.
+        var identity = db.sql("""
+                select provider, identity_data ->> 'user_name' as login,
+                       coalesce(identity_data ->> 'full_name', identity_data ->> 'name') as name
+                from auth.identities where user_id = :id
+                order by (provider = 'github') desc, created_at limit 1""")
+                .param("id", userId)
+                .query((ResultSet rs, int i) -> new String[] {rs.getString("provider"), rs.getString("login"), rs.getString("name")})
+                .optional().orElse(new String[3]);
+        String github = "github".equals(identity[0]) ? cleanLogin(identity[1]) : null;
+        String name = identity[2] == null ? "" : identity[2].strip();
+        if (name.length() > 50) {
+            name = name.substring(0, 50);
+        }
+
+        for (int attempt = 0; attempt < 10; attempt++) {
+            String username = github == null ? "user-" + random(8)
+                    : attempt == 0 ? github
+                    : github.substring(0, Math.min(github.length(), USERNAME_MAX - 5)) + "-" + random(4);
+            try {
+                db.sql("""
+                        insert into public.profiles (id, username, github_username, display_name)
+                        values (:id, :username, :github, :name) on conflict (id) do nothing""")
+                        .param("id", userId).param("username", username)
+                        .param("github", github, java.sql.Types.VARCHAR)
+                        .param("name", name.isEmpty() ? username : name)
+                        .update();
+            } catch (DuplicateKeyException e) {
+                // Another request made this profile, or the username is taken: look, then try another name.
+            } catch (DataIntegrityViolationException e) {
+                // The token is valid but the user no longer exists in Supabase.
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown user");
+            }
+            Optional<Profile> created = find(userId);
+            if (created.isPresent()) {
+                return created.get();
+            }
+        }
+        throw new IllegalStateException("Could not pick a free username");
+    }
+
+    /** Null or absent fields stay as they are; an empty bio, dnd_message or message_language clears it. */
+    Profile update(UUID userId, PatchRequest p) {
+        getOrCreate(userId);
+        db.sql("""
+                update public.profiles set
+                  display_name = coalesce(cast(:displayName as text), display_name),
+                  bio = case when cast(:bio as text) is null then bio else nullif(cast(:bio as text), '') end,
+                  dnd_message = case when cast(:dndMessage as text) is null then dnd_message else nullif(cast(:dndMessage as text), '') end,
+                  app_language = coalesce(cast(:appLanguage as text), app_language),
+                  message_language = case when cast(:messageLanguage as text) is null then message_language else nullif(cast(:messageLanguage as text), '') end,
+                  dnd = coalesce(cast(:dnd as boolean), dnd)
+                where id = :id""")
+                .param("id", userId)
+                .param("displayName", p.displayName() == null ? null : p.displayName().strip(), java.sql.Types.VARCHAR)
+                .param("bio", p.bio(), java.sql.Types.VARCHAR)
+                .param("dndMessage", p.dndMessage(), java.sql.Types.VARCHAR)
+                .param("appLanguage", p.appLanguage(), java.sql.Types.VARCHAR)
+                .param("messageLanguage", p.messageLanguage(), java.sql.Types.VARCHAR)
+                .param("dnd", p.dnd(), java.sql.Types.BOOLEAN)
+                .update();
+        return find(userId).orElseThrow();
+    }
+
+    /** Other users matching q (username or display name); an empty q lists the featured account first. */
+    List<PublicProfile> search(UUID caller, String q) {
+        String term = q.strip().toLowerCase(Locale.ROOT);
+        String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return db.sql("""
+                select id, username, display_name, avatar_path from public.profiles
+                where id <> :caller
+                  and (:q = '' or username like :contains escape '\\' or lower(display_name) like :contains escape '\\')
+                order by (:q = '' and username = :featured) desc, (username like :prefix escape '\\') desc, username
+                limit :limit""")
+                .param("caller", caller).param("q", term)
+                .param("contains", "%" + escaped + "%").param("prefix", escaped + "%")
+                .param("featured", featuredUsername).param("limit", USER_SEARCH_LIMIT)
+                .query((ResultSet rs, int i) -> new PublicProfile(rs.getObject("id", UUID.class),
+                        rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path")))
+                .list();
+    }
+
+    private Optional<Profile> find(UUID id) {
+        return db.sql("select " + COLUMNS + " from public.profiles where id = :id").param("id", id).query(PROFILE).optional();
+    }
+
+    /** GitHub logins are letters, digits and hyphens. Anything else is ignored and a name is generated. */
+    private static String cleanLogin(String login) {
+        if (login == null) {
+            return null;
+        }
+        String lower = login.toLowerCase(Locale.ROOT);
+        return lower.matches("[a-z0-9][a-z0-9-]{0,38}") ? lower : null;
+    }
+
+    private static String random(int n) {
+        var sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            sb.append(ALPHABET.charAt(RANDOM.nextInt(ALPHABET.length())));
+        }
+        return sb.toString();
+    }
+}

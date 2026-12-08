@@ -1,0 +1,11 @@
+# Supabase
+.branches
+.temp
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local
+
+# Private test signing key, generated per machine: npx supabase@2.122.0 gen signing-key --algorithm ES256
+signing_keys.json

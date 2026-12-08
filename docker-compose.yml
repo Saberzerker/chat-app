@@ -6,4 +6,10 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      # Required: the server stops at start if SUPABASE_URL or the DATABASE_* settings are empty.
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_USER: ${DATABASE_USER:-}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
+      FEATURED_USERNAME: ${FEATURED_USERNAME:-}
     restart: unless-stopped
