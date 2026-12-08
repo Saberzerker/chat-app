@@ -1,6 +1,7 @@
 package com.chatapp.profile;
 
 import com.chatapp.config.AppProperties;
+import com.chatapp.text.Text;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class ProfileService {
+public class ProfileService {
 
     static final int USER_SEARCH_LIMIT = 20;
     private static final int USERNAME_MAX = 39;
@@ -43,6 +44,11 @@ class ProfileService {
         this.featuredUsername = props.featuredUsername() == null ? "" : props.featuredUsername().trim().toLowerCase(Locale.ROOT);
     }
 
+    /** For other features: makes sure the caller has a profile, so a call before GET /me still works. */
+    public void ensureExists(UUID userId) {
+        getOrCreate(userId);
+    }
+
     /** The caller's profile, created on first login. Safe when two first logins arrive at once. */
     Profile getOrCreate(UUID userId) {
         Optional<Profile> existing = find(userId);
@@ -60,9 +66,10 @@ class ProfileService {
                 .query((ResultSet rs, int i) -> new String[] {rs.getString("provider"), rs.getString("login"), rs.getString("name")})
                 .optional().orElse(new String[3]);
         String github = "github".equals(identity[0]) ? cleanLogin(identity[1]) : null;
-        String name = identity[2] == null ? "" : identity[2].strip();
-        if (name.length() > 50) {
-            name = name.substring(0, 50);
+        // Cut by characters (an emoji is one), then strip again in case the cut left a trailing space.
+        String name = identity[2] == null ? "" : Text.cut(identity[2].strip(), 50).strip();
+        if (!Text.usable(name, 50)) {
+            name = "";
         }
 
         for (int attempt = 0; attempt < 10; attempt++) {
@@ -80,8 +87,11 @@ class ProfileService {
             } catch (DuplicateKeyException e) {
                 // Another request made this profile, or the username is taken: look, then try another name.
             } catch (DataIntegrityViolationException e) {
-                // The token is valid but the user no longer exists in Supabase.
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown user");
+                // Only a missing auth.users row (foreign key, 23503) means "unknown user"; any other constraint is our bug.
+                if (e.getRootCause() instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+                    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown user");
+                }
+                throw e;
             }
             Optional<Profile> created = find(userId);
             if (created.isPresent()) {

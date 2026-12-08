@@ -37,6 +37,11 @@ public final class SupabaseTestUsers {
     }
 
     public void deleteAll() {
+        // conversations.created_by and messages.sender_id have no cascade, so chats go first.
+        for (UUID id : created) {
+            LocalSupabase.exec("delete from public.conversations where id in "
+                    + "(select conversation_id from public.conversation_members where user_id = ?)", id);
+        }
         LocalSupabase.deleteUsers(created);
     }
 }

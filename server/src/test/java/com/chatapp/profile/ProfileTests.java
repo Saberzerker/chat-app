@@ -188,6 +188,33 @@ class ProfileTests {
     }
 
     @Test
+    void patchRefusesUnusualWhitespaceAndNul() throws Exception {
+        User u = users.create("{}");
+        for (String bad : List.of("{\"display_name\":\"\\u2003\\u00a0\"}", "{\"display_name\":\"\\u200b\"}", "{\"display_name\":\"\\u3164\"}",
+                "{\"display_name\":\"a\\u0000b\"}", "{\"bio\":\"a\\u0000b\"}", "{\"dnd_message\":\"\\u0000\"}")) {
+            mvc.perform(patch("/api/v1/me").header("Authorization", "Bearer " + u.token()).contentType(MediaType.APPLICATION_JSON).content(bad))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void aProviderNameIsCutAtFiftyCharactersWithoutSplittingAnEmoji() throws Exception {
+        User u = users.create("{}");
+        String name = "a".repeat(49) + "\uD83D\uDE00\uD83D\uDE00";
+        SupabaseTestUsers.addGithubIdentity(u.id(), "emoji-" + UUID.randomUUID().toString().substring(0, 8), name);
+        String shown = LocalSupabase.JSON.readTree(me(u).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("display_name").asString();
+        assertThat(shown).isEqualTo("a".repeat(49) + "\uD83D\uDE00");
+    }
+
+    @Test
+    void aBlankProviderNameFallsBackToTheUsername() throws Exception {
+        User u = users.create("{}");
+        SupabaseTestUsers.addGithubIdentity(u.id(), "blank-" + UUID.randomUUID().toString().substring(0, 8), "\u2003\u200b");
+        var json = LocalSupabase.JSON.readTree(me(u).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(json.get("display_name").asString()).isEqualTo(json.get("username").asString());
+    }
+
+    @Test
     void patchWithoutLoginIsRefused() throws Exception {
         mvc.perform(patch("/api/v1/me").contentType(MediaType.APPLICATION_JSON).content("{\"bio\":\"x\"}"))
                 .andExpect(status().isUnauthorized());

@@ -9,7 +9,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Settings from the environment. The server refuses to start if a required one is blank.
  *
- * @param supabaseUrl      project URL, e.g. https://abcd.supabase.co (local: http://127.0.0.1:54321)
+ * @param supabaseUrl      project URL, e.g. https://abcd.supabase.co (local: http://127.0.0.1:55321)
  * @param featuredUsername account suggested first in an empty user search; empty means none
  * @param allowedOrigins   websites allowed to call the API from a browser (wildcards such as http://localhost:* ok)
  */
