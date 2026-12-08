@@ -136,7 +136,7 @@ class UserSearchTests {
         JsonNode first = LocalSupabase.JSON.readTree(body).get(0);
         Set<String> keys = new java.util.TreeSet<>();
         first.propertyNames().forEach(keys::add);
-        assertThat(keys).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path");
+        assertThat(keys).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username");
         assertThat(body).doesNotContain("@").doesNotContain("email");
     }
 

@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listConversations, type ListItem, type Message } from '../api/api'
+import { getConversation, listConversations, type ListItem, type Message } from '../api/api'
 import { applyMessage, mergeList } from '../chats/listState'
+import { isKnown, remember } from '../chats/people'
 import { loadMe, type Me } from '../session/session'
 import { createCatchUp } from '../chats/recover'
 import { adoptProfileLanguage } from '../setup/setupState'
+
+// Group and writer pairs already asked for: a writer who has left is in no member list, so asking again would never help.
+const asked = new Set<string>()
+
+/** The list names only the other person of a 1-1. For a group's newest line (who wrote it), fetch the members of the few groups whose writer we do not know yet. */
+export async function learnGroups(chats: ListItem[]) {
+  const key = (c: ListItem) => `${c.id} ${c.last_message?.sender_id}`
+  const todo = chats.filter((c) => c.type === 'group' && c.last_message && !isKnown(c.last_message.sender_id) && !asked.has(key(c))).slice(0, 10)
+  const got = await Promise.allSettled(todo.map((c) => getConversation(c.id)))
+  got.forEach((g, i) => {
+    if (g.status !== 'fulfilled') return // no answer: asked again next time
+    asked.add(key(todo[i]))
+    remember(g.value.members)
+  })
+  return got.length > 0
+}
 
 export type AppData = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; chats: ListItem[] }
 
@@ -27,7 +44,9 @@ export function useAppData() {
     const c = (catchUp.current = createCatchUp(async () => {
       if (!ready.current) return
       const chats = await listConversations()
+      remember(chats.flatMap((c) => c.other_user ?? []))
       if (live.current) put(mergeList(chats, chatsRef.current, seen.current))
+      if ((await learnGroups(chats)) && live.current) put([...chatsRef.current]) // new array: the rows read the names again
     }))
     return () => {
       c.stop()
@@ -38,14 +57,16 @@ export function useAppData() {
     Promise.all([loadMe(), listConversations()]).then(
       ([me, chats]) => {
         if (!live.current) return
+        remember(chats.flatMap((c) => c.other_user ?? []))
         adoptProfileLanguage(me)
         chatsRef.current = chats
         ready.current = true
         setData({ status: 'ready', me, chats })
+        void learnGroups(chats).then((any) => (any && live.current ? put([...chatsRef.current]) : undefined))
       },
       () => live.current && setData({ status: 'error' }),
     )
-  }, [])
+  }, [put])
   useEffect(fetchAll, [fetchAll])
   const load = useCallback(() => {
     setData({ status: 'loading' })
@@ -62,6 +83,7 @@ export function useAppData() {
       if (!next) return reloadChats()
       if (openId === m.conversation_id) seen.current.set(m.conversation_id, m.seq)
       if (next !== chatsRef.current) put(next)
+      if (m.kind === 'system') reloadChats() // a rename or a new member changes the row itself
     },
     [put, reloadChats],
   )

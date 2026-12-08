@@ -87,12 +87,12 @@ class ConversationService {
         String type = (String) row[0];
         Long leftAt = (Long) row[3];
         List<Member> people = "group".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
-                select p.id, p.username, p.display_name, p.avatar_path, m.role, m.delivered_seq, m.read_seq, m.joined_at
+                select p.id, p.username, p.display_name, p.avatar_path, p.github_username, m.role, m.delivered_seq, m.read_seq, m.joined_at
                 from public.conversation_members m join public.profiles p on p.id = m.user_id
                 where m.conversation_id = :id and (:direct or m.left_at_seq is null) order by m.joined_at, p.id""")
                 .param("id", id).param("direct", "direct".equals(type))
                 .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"),
-                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role"),
+                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("role"),
                         rs.getLong("delivered_seq"), rs.getLong("read_seq"), instant(rs, "joined_at")))
                 .list();
         return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt);
@@ -118,9 +118,9 @@ class ConversationService {
         }
         Map<UUID, Member> found = new LinkedHashMap<>();
         if (!roles.isEmpty()) {
-            db.sql("select id, username, display_name, avatar_path from public.profiles where id in (:ids)").param("ids", roles.keySet())
+            db.sql("select id, username, display_name, avatar_path, github_username from public.profiles where id in (:ids)").param("ids", roles.keySet())
                     .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"),
-                            rs.getString("avatar_path"), roles.get(rs.getObject("id", UUID.class)), null, null, null))
+                            rs.getString("avatar_path"), rs.getString("github_username"), roles.get(rs.getObject("id", UUID.class)), null, null, null))
                     .list().forEach(m -> found.put(m.id(), m));
         }
         return roles.keySet().stream().filter(found::containsKey).map(found::get).toList();
@@ -151,7 +151,7 @@ class ConversationService {
         return db.sql("""
                 select c.id, c.type, c.created_at, me.left_at_seq, """ + " " + Members.NAME_AS_SEEN + " " + """
                 as name,
-                       p.id as other_id, p.username, p.display_name, p.avatar_path,
+                       p.id as other_id, p.username, p.display_name, p.avatar_path, p.github_username,
                        lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at, lm.edited_at as m_edited_at,
                        coalesce(u.n, 0) as unread, me.archived_at,
                        (select coalesce(array_agg(fi.folder_id order by f.position), '{}') from public.chat_folder_items fi
@@ -180,7 +180,7 @@ class ConversationService {
                             rs.getObject("client_id", UUID.class), rs.getString("kind"), rs.getString("content"),
                             instant(rs, "m_created_at"), null, instant(rs, "m_edited_at"), null, null);
                     PublicProfile other = rs.getObject("other_id") == null ? null : new PublicProfile(rs.getObject("other_id", UUID.class),
-                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"));
+                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"));
                     return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
                             last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class),
                             instant(rs, "archived_at"), List.of((UUID[]) rs.getArray("folder_ids").getArray()));

@@ -88,6 +88,89 @@ class ProfileTests {
     }
 
     @Test
+    void statusSavesClearsAndIsCapped() throws Exception {
+        User u = users.create("{}");
+        patchMe(u, "{\"status\":\"  In a meeting \"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("  In a meeting "));
+        patchMe(u, "{\"bio\":\"x\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("  In a meeting "));
+        patchMe(u, "{\"status\":\"\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").doesNotExist());
+        patchMe(u, "{\"status\":\"" + "x".repeat(81) + "\"}").andExpect(status().isBadRequest());
+        patchMe(u, "{\"status\":\"a\u0000b\"}").andExpect(status().isBadRequest());
+        patchMe(u, "{\"status\":\"" + "x".repeat(80) + "\"}").andExpect(status().isOk());
+    }
+
+    ResultActions patchMe(User u, String json) throws Exception {
+        return mvc.perform(patch("/api/v1/me").header("Authorization", "Bearer " + u.token())
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    ResultActions card(String bearer, Object id) throws Exception {
+        var req = get("/api/v1/users/" + id);
+        return mvc.perform(bearer == null ? req : req.header("Authorization", "Bearer " + bearer));
+    }
+
+    @Test
+    void publicCardNeedsLoginAndHasOnlyPublicFields() throws Exception {
+        User viewer = users.create("{}"), target = users.create("{}");
+        me(viewer).andExpect(status().isOk());
+        me(target).andExpect(status().isOk());
+        patchMe(target, "{\"bio\":\"my bio\",\"status\":\"busy\",\"dnd\":true,\"dnd_message\":\"secret\",\"app_language\":\"de\"}").andExpect(status().isOk());
+        card(null, target.id()).andExpect(status().isUnauthorized());
+        String json = card(viewer.token(), target.id()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.bio").value("my bio")).andExpect(jsonPath("$.status").value("busy"))
+                .andExpect(jsonPath("$.avatar_path").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(LocalSupabase.JSON.readTree(json).propertyNames())
+                .containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username", "bio", "status");
+        assertThat(json).doesNotContain("@").doesNotContain("secret");
+        card(viewer.token(), UUID.randomUUID()).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onlyGithubPhotoAddressesAreStoredAndTheyShowInSearchAndCard() throws Exception {
+        String good = "https://avatars.githubusercontent.com/u/12345?v=4";
+        User viewer = users.create("{}");
+        User gh = users.create("{\"avatar_url\":\"https://evil.example/x.png\"}");
+        String login = "pic-" + UUID.randomUUID().toString().substring(0, 8);
+        SupabaseTestUsers.addGithubIdentity(gh.id(), login, "Pic", good);
+        me(gh).andExpect(status().isOk()).andExpect(jsonPath("$.avatar_path").value(good));
+        card(viewer.token(), gh.id()).andExpect(status().isOk()).andExpect(jsonPath("$.avatar_path").value(good))
+                .andExpect(jsonPath("$.github_username").value(login));
+        mvc.perform(get("/api/v1/users").param("q", "pic-").header("Authorization", "Bearer " + viewer.token()))
+                .andExpect(jsonPath("$[0].avatar_path").value(good));
+        for (String bad : new String[] {"https://evil.example/x.png", "http://avatars.githubusercontent.com/u/1",
+                "https://avatars.githubusercontent.com.evil.example/u/1", "javascript:alert(1)", "https://avatars.githubusercontent.com/u/1\"onerror=x"}) {
+            User u = users.create("{\"avatar_url\":\"" + good + "\"}");
+            SupabaseTestUsers.addGithubIdentity(u.id(), "bad-" + UUID.randomUUID().toString().substring(0, 8), "Bad", bad.replace("\"", "\\\""));
+            me(u).andExpect(status().isOk()).andExpect(jsonPath("$.avatar_path").doesNotExist());
+        }
+        User google = users.create("{\"avatar_url\":\"" + good + "\"}");
+        me(google).andExpect(status().isOk()).andExpect(jsonPath("$.avatar_path").doesNotExist());
+        card(viewer.token(), google.id()).andExpect(jsonPath("$.github_username").doesNotExist());
+        // The database refuses a foreign address even if code were wrong.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LocalSupabase.exec(
+                "update public.profiles set avatar_path = 'https://evil.example/x.png' where id = ?", gh.id()))
+                .hasMessageContaining("profiles_avatar_github_only");
+    }
+
+    @Test
+    void aNonGithubPhotoIsNotOverwrittenByTheGithubSync() throws Exception {
+        String good = "https://avatars.githubusercontent.com/u/777?v=4", upload = "uploads/me.png";
+        User u = users.create("{}");
+        SupabaseTestUsers.addGithubIdentity(u.id(), "keep-" + UUID.randomUUID().toString().substring(0, 8), "Keep", good);
+        me(u).andExpect(jsonPath("$.avatar_path").value(good));
+        // The check allows only GitHub addresses today (stage 4 relaxes it), so lift it for this one row.
+        LocalSupabase.exec("alter table public.profiles drop constraint profiles_avatar_github_only");
+        try {
+            LocalSupabase.exec("update public.profiles set avatar_path = ? where id = ?", upload, u.id());
+            me(u).andExpect(status().isOk()).andExpect(jsonPath("$.avatar_path").value(upload));
+        } finally {
+            LocalSupabase.exec("update public.profiles set avatar_path = null where id = ?", u.id());
+            LocalSupabase.exec("alter table public.profiles add constraint profiles_avatar_github_only check (avatar_path is null or (char_length(avatar_path) <= 300 and avatar_path ~ '^https://avatars[.]githubusercontent[.]com/[A-Za-z0-9._~/%-]+([?][A-Za-z0-9._~%=&-]*)?$'))");
+        }
+        me(u).andExpect(jsonPath("$.avatar_path").value(good));
+    }
+
+    @Test
     void withoutGithubTheUsernameIsGeneratedAndUserMetadataIsIgnored() throws Exception {
         User u = users.create("{\"user_name\":\"spoofed-name\",\"github_username\":\"spoofed-name\"}");
         me(u).andExpect(status().isOk())

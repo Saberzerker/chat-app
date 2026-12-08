@@ -11,7 +11,7 @@ final class Api {
     private Api() {}
 
     /** The cursors and joined_at let a client work out ticks (see Receipts.status); null for someone listed from a leaver's snapshot. */
-    record Member(UUID id, String username, String displayName, String avatarPath, String role,
+    record Member(UUID id, String username, String displayName, String avatarPath, String githubUsername, String role,
             Long deliveredSeq, Long readSeq, Instant joinedAt) {}
 
     /** What PUT /receipts answers: the caller's cursors as stored now. */

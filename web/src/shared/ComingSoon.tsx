@@ -6,7 +6,6 @@ import { Modal } from './Modal'
 const NAMES = {
   inviteLink: 'openInviteLink',
   startRepoRoom: 'startRepoRoom',
-  newGroup: 'newGroup',
   newRepoRoom: 'newRepoRoom',
   repoRooms: 'repoRooms',
 } as const

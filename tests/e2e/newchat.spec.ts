@@ -90,12 +90,12 @@ test('keyboard only: New menu, New chat, search, arrow keys, Enter, Esc and Back
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(newButton).toBeFocused()
 
-    // G opens "coming soon" only inside the open menu
+    // G opens New group only inside the open menu
     await page.keyboard.press('g')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.keyboard.press('Enter')
     await page.keyboard.press('g')
-    await expect(page.getByRole('dialog', { name: 'Coming soon' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'New group' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(newButton).toBeFocused()
 

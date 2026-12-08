@@ -8,6 +8,8 @@ import { Link } from '../shared/Link'
 import { ChatMenu } from '../folders/ChatMenu'
 import { MoreIcon } from '../folders/icons'
 import { rowTime } from './format'
+import { chatName, isKnown, nameOf } from './people'
+import { systemText } from './system'
 
 /** The chat list (screen 13): who, the newest message, when, and how many are unread. The list arrives newest first. */
 export function ChatRows({ wide, items, own = [], archived = false, onChanged }: { wide: boolean; items?: ListItem[]; own?: Folder[]; archived?: boolean; onChanged: () => void }) {
@@ -22,7 +24,7 @@ export function ChatRows({ wide, items, own = [], archived = false, onChanged }:
       {chats.map((c) => (
         <li key={c.id} className="chat-item">
           <ChatRow archived={archived} chat={c} meId={me.id} current={c.id === open} size={wide ? 38 : 40} />
-          <button type="button" className="chat-more" aria-haspopup="menu" aria-label={t('chatOptions', { name: nameOf(c) })} onClick={() => setMenuFor(c.id)}>
+          <button type="button" className="chat-more" aria-haspopup="menu" aria-label={t('chatOptions', { name: chatName(c) })} onClick={() => setMenuFor(c.id)}>
             <MoreIcon />
           </button>
         </li>
@@ -30,7 +32,7 @@ export function ChatRows({ wide, items, own = [], archived = false, onChanged }:
       {menuChat && (
         <ChatMenu
           chat={archived ? { ...menuChat, archived_at: menuChat.archived_at ?? 'archived' } : menuChat}
-          name={nameOf(menuChat)}
+          name={chatName(menuChat)}
           own={own}
           onClose={() => setMenuFor(null)}
           onChanged={() => {
@@ -43,15 +45,15 @@ export function ChatRows({ wide, items, own = [], archived = false, onChanged }:
   )
 }
 
-const nameOf = (c: ListItem) => c.other_user?.display_name || t('someone')
-
 function ChatRow({ chat, meId, current, size, archived }: { archived: boolean; chat: ListItem; meId: string; current: boolean; size: 38 | 40 }) {
-  const name = nameOf(chat)
+  const group = chat.type === 'group'
+  const name = chatName(chat)
   const last = chat.last_message?.kind === 'text' ? chat.last_message : null
+  const line = chat.last_message?.kind === 'system' ? systemText(chat.last_message, meId) : null
   const unread = chat.unread_count
   return (
     <Link to={`/${archived ? 'archived' : 'chats'}/${encodeURIComponent(chat.id)}`} className="row chat-link" aria-current={current ? 'page' : undefined}>
-      <Avatar name={name} size={size} className="avatar-other" />
+      <Avatar name={name} size={size} group={group} className="avatar-other" />
       <span className="chat-main">
         <span className="chat-line">
           <bdi className="chat-link-name">{name}</bdi>
@@ -63,9 +65,11 @@ function ChatRow({ chat, meId, current, size, archived }: { archived: boolean; c
               t('noMessagesYet')
             ) : last ? (
               <>
-                {last.sender_id === meId && `${t('youPrefix')} `}
+                {last.sender_id === meId ? `${t('youPrefix')} ` : group && isKnown(last.sender_id) ? `${nameOf(last.sender_id)}: ` : ''}
                 <bdi>{last.content}</bdi>
               </>
+            ) : line ? (
+              <bdi>{line}</bdi>
             ) : null}
           </span>
           {unread > 0 && (

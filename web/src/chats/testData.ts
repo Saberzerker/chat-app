@@ -13,4 +13,4 @@ export const msg = (seq: number, over: Partial<Message> = {}): Message => ({
   ...over,
 })
 export const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i))
-export const item = (id: string, over: Partial<ListItem> = {}): ListItem => ({ id, type: 'direct', created_at: new Date(2026, 11, 1).toISOString(), other_user: { id: `u-${id}`, username: id, display_name: id }, last_message: null, unread_count: 0, ...over })
+export const item = (id: string, over: Partial<ListItem> = {}): ListItem => ({ id, type: 'direct', created_at: new Date(2026, 11, 1).toISOString(), other_user: { id: `u-${id}`, username: id, display_name: id }, last_message: null, unread_count: 0, name: null, ...over })

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ApiError, createFolder, setInFolder, type ListItem } from '../api/api'
+import { chatName } from '../chats/people'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
@@ -55,13 +56,13 @@ export function NewFolder({ chats, onClose, onDone }: { chats: ListItem[]; onClo
           <legend className="nf-label">{t('folderChats')}</legend>
           <ul className="nf-list">
             {chats.map((c) => {
-              const who = c.other_user?.display_name || t('someone')
+              const who = chatName(c)
               const on = picked.has(c.id)
               return (
                 <li key={c.id}>
                   <label className="row nf-row">
                     <input type="checkbox" className="visually-hidden" checked={on} onChange={() => toggle(c.id)} />
-                    <Avatar name={who} size={38} className="avatar-other" />
+                    <Avatar name={who} size={38} group={c.type === 'group'} className="avatar-other" />
                     <bdi className="nf-who">{who}</bdi>
                     <span aria-hidden="true" className={on ? 'nf-box is-on' : 'nf-box'}>
                       {on && <CheckIcon />}

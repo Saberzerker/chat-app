@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../lang/i18n'
-import { CloseIcon } from './icons'
+import { BackIcon, CloseIcon } from './icons'
 import { handoff, leave } from './focusReturn'
 import { lastInputWasKeyboard } from './inputMode'
 
@@ -77,7 +77,7 @@ function useSheetDrag(panel: React.RefObject<HTMLElement | null>, close: () => v
  * A dialog (desktop), a bottom sheet (phone) or a small centered notice. Focus goes in, stays in, and returns to
  * where it came from; Esc closes; everything behind is inert.
  */
-export function Modal({ title, variant, onClose, tall = false, children }: { title: string; variant: Variant; onClose: () => void; tall?: boolean; children: ReactNode }) {
+export function Modal({ title, variant, onClose, onBack, tall = false, narrow = false, children }: { title: string; variant: Variant; onClose: () => void; onBack?: () => void; tall?: boolean; narrow?: boolean; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const [firstOpener] = useState(() => document.activeElement as HTMLElement | null) // read in render: child effects move focus first
@@ -130,7 +130,7 @@ export function Modal({ title, variant, onClose, tall = false, children }: { tit
         aria-labelledby={titleId}
         tabIndex={-1}
         data-opened-by={keyboard ? 'keyboard' : 'pointer'}
-        className={sheet ? (tall ? 'sheet-panel sheet modal-sheet modal-sheet--tall' : 'sheet-panel sheet modal-sheet') : variant === 'small' ? 'dialog pop modal-small' : 'dialog pop modal-dialog'}
+        className={sheet ? (tall ? 'sheet-panel sheet modal-sheet modal-sheet--tall' : 'sheet-panel sheet modal-sheet') : variant === 'small' ? 'dialog pop modal-small' : narrow ? 'dialog pop modal-dialog modal-dialog--narrow' : 'dialog pop modal-dialog'}
         onKeyDown={onKeyDown}
       >
         {sheet && (
@@ -139,6 +139,11 @@ export function Modal({ title, variant, onClose, tall = false, children }: { tit
           </div>
         )}
         <div className="modal-head" {...(sheet ? drag : {})}>
+          {sheet && onBack && (
+            <button type="button" aria-label={t('backLabel')} className="avatar avatar-36 icon-btn" onClick={onBack}>
+              <BackIcon size={18} />
+            </button>
+          )}
           <h2 id={titleId} className="modal-title">
             {title}
           </h2>

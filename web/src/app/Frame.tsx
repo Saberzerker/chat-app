@@ -6,6 +6,7 @@ import { useLive } from '../chats/useLive'
 import { ReconnectingBanner } from '../connection/ReconnectingBanner'
 import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
+import { NewGroup } from '../newchat/NewGroup'
 import { NewMenuSheet } from '../newchat/NewMenu'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
@@ -106,6 +107,7 @@ export function Frame() {
         />
       )}
       {modal?.kind === 'new-chat' && <NewChat />}
+      {modal?.kind === 'new-group' && <NewGroup />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
       {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
     </AppCtx.Provider>
