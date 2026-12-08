@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { rich, t } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { useFocusOnMount } from '../shared/focus'
+import { Link } from '../shared/Link'
 import { AlertIcon, GithubIcon } from '../shared/icons'
 import { Shell } from './Shell'
 import { providerName } from './providerName'
@@ -70,6 +71,10 @@ export function SignIn({ login, failed }: { login: Login; failed: { provider: Pr
       {waiting && (
         <WaitingNote provider={waiting} cancelRef={cancel} onCancel={login.cancel} />
       )}
+      <p className="legal-links">
+        <Link to="/terms">{t('termsLink')}</Link>
+        <Link to="/privacy">{t('privacyLink')}</Link>
+      </p>
     </Shell>
   )
 }

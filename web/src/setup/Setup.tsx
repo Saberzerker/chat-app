@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, patchMe } from '../api/api'
-import { APP_NAME } from '../app-name'
 import { openModal, type SoonTopic } from '../app/route'
 import { openNewChat } from '../newchat/open'
 import { t, useLanguage } from '../lang/i18n'
@@ -10,6 +9,7 @@ import { Button } from '../shared/Button'
 import { useFocusOnMount } from '../shared/focus'
 import { AlertIcon, GithubIcon, LinkIcon, RepoIcon, SearchIcon } from '../shared/icons'
 import { markSetupDone } from './setupState'
+import { StepCard } from '../shared/StepCard'
 
 export type SetupStep = 'profile' | 'started'
 
@@ -17,10 +17,9 @@ export type SetupStep = 'profile' | 'started'
 export function Setup({ me, step, onSaved, onFinish }: { me: Me; step: SetupStep; onSaved: (me: Me) => void; onFinish: () => void }) {
   return (
     <div className="stage stage--over" data-step={step}>
-      <main className="card card--roomy card--setup">
-        <div className="brand">{APP_NAME}</div>
+      <StepCard key={step} className="card--roomy card--setup">
         {step === 'profile' ? <ProfileStep me={me} onSaved={onSaved} /> : <GetStarted me={me} onFinish={onFinish} />}
-      </main>
+      </StepCard>
     </div>
   )
 }

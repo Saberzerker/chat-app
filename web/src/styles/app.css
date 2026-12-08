@@ -65,7 +65,21 @@ h1,p{margin:0}
 .offline-text{color:var(--color-muted);text-wrap:pretty}
 .offline-count{font-size:var(--font-size-14);color:var(--color-muted);font-variant-numeric:tabular-nums}
 .offline-actions{display:flex;flex-direction:column}
-.splash-spin{color:var(--color-muted)}
+.splash-name{font-weight:var(--font-weight-600);font-size:var(--font-size-34);letter-spacing:var(--tracking-n0p035);animation:fade-in var(--duration-menu) var(--ease-out) both}
+@keyframes fade-in{from{opacity:0}}
+.legal-links{display:flex;justify-content:center;gap:var(--space-20);font-size:var(--font-size-13);margin-block-start:auto}
+.legal-links a,.legal-back{color:var(--color-muted);text-decoration:underline}
+.legal-links a,.legal-back{display:inline-flex;align-items:center;gap:var(--space-6);min-height:var(--size-44)}
+.legal-back{align-self:flex-start;text-decoration:none}
+.legal-section{display:flex;flex-direction:column;gap:var(--space-6);margin-block-start:var(--space-8)}
+.legal-head{margin:0;font-size:var(--font-size-16);font-weight:var(--font-weight-600)}
+.legal-section p,.legal-contact{text-wrap:pretty}
+.legal-contact{color:var(--color-muted);margin-block-start:var(--space-12)}
+/* Phones: each sign-in and setup step slides up (no blur; desktop keeps the blur steps). Reduced motion zeroes the duration token. */
+@media (max-width:759.98px){
+  .card:not(.card--still){animation:step-up var(--duration-sheet) var(--ease-drawer) backwards}
+}
+@keyframes step-up{from{opacity:0;transform:translateY(var(--space-40))}}
 .home{min-height:100dvh;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:var(--space-16);padding:var(--space-24);box-sizing:border-box;max-width:var(--size-460);margin-inline:auto}
 
 @media (min-width:760px){
