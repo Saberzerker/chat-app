@@ -296,9 +296,14 @@ public class RepoService {
 
     /** A user may cause only so many calls to GitHub per minute; the shared limit is not theirs alone. */
     private void charge(String user) {
+        charge(user, 1);
+    }
+
+    /** For callers that make several GitHub calls for one user action (a repo room's refresh): slowDown (429) when the minute's budget is spent. */
+    public void charge(String user, int calls) {
         long now = System.currentTimeMillis();
         long minute = now / 60_000;
-        long[] w = budget.compute(user, (k, v) -> v == null || v[0] != minute ? new long[] {minute, 1} : new long[] {minute, v[1] + 1});
+        long[] w = budget.compute(user, (k, v) -> v == null || v[0] != minute ? new long[] {minute, calls} : new long[] {minute, v[1] + calls});
         if (w[1] > props.userFetchesPerMinute()) {
             throw GitHubFailure.slowDown(60 - now / 1000 % 60);
         }

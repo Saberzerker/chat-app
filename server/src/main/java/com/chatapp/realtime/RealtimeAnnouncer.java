@@ -3,6 +3,7 @@ package com.chatapp.realtime;
 import com.chatapp.chat.ChatChanged;
 import com.chatapp.chat.JoinRequestChanged;
 import com.chatapp.chat.MessageCreated;
+import com.chatapp.chat.RepoActivityChanged;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
@@ -42,6 +43,7 @@ public class RealtimeAnnouncer {
     public static final String EVENT = "message.created";
     public static final String CHAT_EVENT = "chat.updated";
     public static final String JOIN_EVENT = "join_request.updated";
+    public static final String ACTIVITY_EVENT = "repo_activity";
     /** Entries per broadcast call. */
     static final int BATCH = 100;
     private static final Logger log = LoggerFactory.getLogger(RealtimeAnnouncer.class);
@@ -84,6 +86,12 @@ public class RealtimeAnnouncer {
     @EventListener
     void on(JoinRequestChanged e) {
         queue(e.to().stream().map(id -> entry(id, JOIN_EVENT, e.payload())).toList());
+    }
+
+    /** New repo activity: the members listed (nobody in a big room) each get the same payload of at most 10 rows. */
+    @EventListener
+    void on(RepoActivityChanged e) {
+        queue(e.to().stream().map(id -> entry(id, ACTIVITY_EVENT, e.payload())).toList());
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {
