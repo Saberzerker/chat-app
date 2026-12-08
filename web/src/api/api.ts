@@ -12,7 +12,10 @@ export class ApiError extends Error {
 export type User = { id: string; username: string; display_name: string }
 export type Member = User & { role: string }
 export type Conversation = { id: string; type: string; members: Member[] }
-export type ListItem = { id: string; type: string; other_user: User | null }
+/** A saved text message. `seq` is the order inside its chat; time never decides order. */
+export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
+export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number }
+export type MessagePage = { messages: Message[]; has_more: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
@@ -34,3 +37,12 @@ export const getConversation = (id: string, signal?: AbortSignal) => call<Conver
 export const listConversations = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations', { signal })
 export const patchMe = (body: { display_name?: string; bio?: string; app_language?: string }) =>
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+/** 50 messages, oldest first: the newest ones, or those before / after a seq. has_more says whether more exist in that direction. */
+export const getMessages = (id: string, from: { before?: number; after?: number } = {}, signal?: AbortSignal) => {
+  const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : ''
+  return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
+}
+/** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
+export const sendMessage = (id: string, clientId: string, content: string) =>
+  call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content }))

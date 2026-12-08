@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listConversations, type ListItem } from '../api/api'
+import { listConversations, type ListItem, type Message } from '../api/api'
+import { applyMessage, mergeList } from '../chats/listState'
 import { loadMe, type Me } from '../session/session'
 import { adoptProfileLanguage } from '../setup/setupState'
 
 export type AppData = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; chats: ListItem[] }
 
-/** The signed-in person's profile and chat list, loaded together. */
+/** The signed-in person's profile and chat list, loaded together, and kept current by live messages. */
 export function useAppData() {
   const [data, setData] = useState<AppData>({ status: 'loading' })
   const live = useRef(true)
+  const chatsRef = useRef<ListItem[]>([])
+  // Chats opened on this screen: the newest seq they had then. Read receipts come in stage 3; until then only this screen knows.
+  const seen = useRef(new Map<string, number>())
   useEffect(() => {
     live.current = true
     return () => void (live.current = false)
+  }, [])
+  const put = useCallback((chats: ListItem[]) => {
+    chatsRef.current = chats
+    setData((d) => (d.status === 'ready' ? { ...d, chats } : d))
   }, [])
 
   const fetchAll = useCallback(() => {
@@ -19,6 +27,7 @@ export function useAppData() {
       ([me, chats]) => {
         if (!live.current) return
         adoptProfileLanguage(me)
+        chatsRef.current = chats
         setData({ status: 'ready', me, chats })
       },
       () => live.current && setData({ status: 'error' }),
@@ -32,10 +41,30 @@ export function useAppData() {
 
   const reloadChats = useCallback(() => {
     listConversations().then(
-      (chats) => live.current && setData((d) => (d.status === 'ready' ? { ...d, chats } : d)),
+      (chats) => live.current && put(mergeList(chats, chatsRef.current, seen.current)),
       () => {}, // the old list stays
     )
-  }, [])
+  }, [put])
   const setMe = useCallback((me: Me) => setData((d) => (d.status === 'ready' ? { ...d, me } : d)), [])
-  return { data, load, reloadChats, setMe }
+
+  /** A live message: its chat moves to the top. A chat we do not have yet (someone new wrote first) is fetched. */
+  const onMessage = useCallback(
+    (m: Message, meId: string, openId: string | null) => {
+      const next = applyMessage(chatsRef.current, m, meId, openId)
+      if (!next) return reloadChats()
+      if (openId === m.conversation_id) seen.current.set(m.conversation_id, m.seq)
+      if (next !== chatsRef.current) put(next)
+    },
+    [put, reloadChats],
+  )
+  /** The person opened this chat: no unread count on this screen. */
+  const markRead = useCallback(
+    (id: string) => {
+      const c = chatsRef.current.find((x) => x.id === id)
+      seen.current.set(id, c?.last_message?.seq ?? 0)
+      if (c?.unread_count) put(chatsRef.current.map((x) => (x.id === id ? { ...x, unread_count: 0 } : x)))
+    },
+    [put],
+  )
+  return { data, load, reloadChats, setMe, onMessage, markRead }
 }

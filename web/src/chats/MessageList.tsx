@@ -1,0 +1,167 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Message } from '../api/api'
+import { t, useLanguage } from '../lang/i18n'
+import { Button } from '../shared/Button'
+import { ClockIcon, Spinner } from '../shared/icons'
+import { buildItems, type RowState } from './items'
+import { MAX_KEPT, type Pending } from './messages'
+import { isAtBottom, scrollTopAfterPrepend } from './scroll'
+
+const Row = memo(function Row({ content, mine, gap, time, state }: { content: string; mine: boolean; gap: boolean; time: string | null; state?: RowState }) {
+  return (
+    <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
+      <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state ? ' is-pending' : ''}`} dir="auto">
+        {content}
+      </div>
+      {time && <div className="msg-meta">{time}</div>}
+      {state === 'sending' && (
+        <div className="msg-meta">
+          <ClockIcon size={14} />
+          {t('sending')}
+        </div>
+      )}
+      {state === 'failed' && <div className="msg-meta msg-meta--failed">{t('notSent')}</div>}
+    </li>
+  )
+})
+
+type Props = {
+  messages: Message[]
+  pending: Pending[]
+  hasMore: boolean
+  older: 'idle' | 'busy' | 'error'
+  meId: string
+  name: string
+  onOlder: (beforeApply: () => void) => void
+  onRetryOlder: () => void
+  onTrim: () => void
+}
+
+/**
+ * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
+ * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
+ */
+export function MessageList({ messages, pending, hasMore, older, meId, name, onOlder, onRetryOlder, onTrim }: Props) {
+  const lang = useLanguage()
+  const box = useRef<HTMLDivElement>(null)
+  const topRow = useRef<HTMLLIElement>(null)
+  const stick = useRef(true) // at the bottom at the last look
+  const snap = useRef<{ scrollTop: number; scrollHeight: number } | null>(null) // taken just as older messages are added
+  const seen = useRef<{ last: number; pending: number } | null>(null)
+  const [away, setAway] = useState(false)
+  const [unseen, setUnseen] = useState(0)
+  const [heard, setHeard] = useState('')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
+  const items = useMemo(() => buildItems(messages, pending, meId), [messages, pending, meId, lang])
+  const first = messages[0]?.seq
+  const last = messages.at(-1)?.seq ?? 0
+
+  useLayoutEffect(() => {
+    const el = box.current!
+    const before = seen.current
+    seen.current = { last, pending: pending.length }
+    if (snap.current) {
+      el.scrollTop = scrollTopAfterPrepend(snap.current, el.scrollHeight)
+      snap.current = null
+      return
+    }
+    const added = before && last > before.last ? messages.filter((m) => m.seq > before.last && m.sender_id !== meId && m.kind === 'text') : []
+    if (added.length) setHeard(`${name}: ${added.at(-1)!.content}`)
+    if (!before || stick.current || pending.length > before.pending) {
+      el.scrollTop = el.scrollHeight
+      stick.current = true
+      setAway(false)
+      setUnseen(0)
+    } else if (added.length) {
+      setUnseen((n) => n + added.length)
+    }
+    if (stick.current && messages.length > MAX_KEPT) onTrim()
+  }, [first, last, pending.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
+
+  // The box shrinks when the composer grows or the phone keyboard opens: stay at the bottom if we were there.
+  useEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => stick.current && (el.scrollTop = el.scrollHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // The next older page, when the top row comes within a screen's reach.
+  useEffect(() => {
+    if (!hasMore || older !== 'idle' || !topRow.current) return
+    const io = new IntersectionObserver(
+      ([e]) => e.isIntersecting && onOlder(() => (snap.current = { scrollTop: box.current!.scrollTop, scrollHeight: box.current!.scrollHeight })),
+      { root: box.current, rootMargin: '400px 0px 0px 0px' },
+    )
+    io.observe(topRow.current)
+    return () => io.disconnect()
+  }, [hasMore, older, first]) // eslint-disable-line react-hooks/exhaustive-deps -- onOlder changes with every render; the latest is read when it fires
+
+  return (
+    <div className="msgs-wrap">
+      <div
+        ref={box}
+        className="msgs"
+        role="region"
+        aria-label={t('messagesLabel')}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll area needs the keyboard
+        tabIndex={0}
+        onScroll={(e) => {
+          const at = isAtBottom(e.currentTarget)
+          stick.current = at
+          setAway(!at)
+          if (at) setUnseen(0)
+          if (at && messages.length > MAX_KEPT) onTrim()
+        }}
+      >
+        <ul className="msg-list">
+          {hasMore && (
+            <li ref={topRow} className="msg-older">
+              {older === 'busy' && (
+                <span role="status">
+                  <Spinner size={16} />
+                  {t('loadingOlder')}
+                </span>
+              )}
+              {older === 'error' && (
+                <>
+                  <span>{t('olderFailed')}</span>
+                  <Button variant="secondary" size="md" onClick={onRetryOlder}>
+                    {t('retry')}
+                  </Button>
+                </>
+              )}
+            </li>
+          )}
+          {items.map((it) =>
+            'day' in it ? (
+              <li key={it.key} className="msg-day">
+                {it.day}
+              </li>
+            ) : (
+              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} state={it.state} />
+            ),
+          )}
+        </ul>
+      </div>
+      {away && (
+        <button
+          type="button"
+          className="chip btn-secondary jump"
+          onClick={() => box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+        >
+          {t('jumpToLatest')}
+          {unseen > 0 && (
+            <span className="badge">
+              <span aria-hidden="true">{unseen > 99 ? '99+' : unseen}</span>
+              <span className="visually-hidden">{t('newMessages', { n: unseen })}</span>
+            </span>
+          )}
+        </button>
+      )}
+      <div className="visually-hidden" role="status">
+        {heard}
+      </div>
+    </div>
+  )
+}

@@ -1,5 +1,6 @@
 import { ChatPage } from '../chats/ChatPage'
 import { ChatsPane } from '../chats/ChatsPane'
+import { useLive } from '../chats/useLive'
 import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
 import { NewMenuSheet } from '../newchat/NewMenu'
@@ -17,10 +18,11 @@ import { useAppData } from './useAppData'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
 export function Frame() {
-  const { data, load, reloadChats, setMe } = useAppData()
+  const { data, load, reloadChats, setMe, onMessage, markRead } = useAppData()
   const [step, setSetup] = useSetupStep(data.status === 'ready' ? { me: data.me, chatCount: data.chats.length } : null)
   const route = useRoute()
   const wide = useWide()
+  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats)
 
   if (data.status !== 'ready') {
     return (
@@ -51,7 +53,7 @@ export function Frame() {
   const modal = route.modal
 
   return (
-    <AppCtx.Provider value={{ me, chats, reloadChats }}>
+    <AppCtx.Provider value={{ me, chats, reloadChats, markRead }}>
       <div className={wide ? 'app app--wide' : 'app'} data-blur={step === 'done' ? undefined : step} inert={step !== 'done' || undefined}>
         {wide ? (
           <>

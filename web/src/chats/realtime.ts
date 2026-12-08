@@ -1,0 +1,79 @@
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import type { Message } from '../api/api'
+import { getToken, subscribe as onSession } from '../session/session'
+
+// Live delivery: Supabase Realtime, the private channel user:{my id}, event message.created (the message as payload).
+// Browsers only listen; the server announces. The address and publishable key are baked in at build time; without them
+// the site works as before, just not live (people see new messages on reload).
+const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+export const liveConfigured = Boolean(URL && KEY)
+
+const messageFns = new Set<(m: Message) => void>()
+const upFns = new Set<() => void>()
+const add = <T>(set: Set<T>, fn: T) => (set.add(fn), () => void set.delete(fn))
+/** Every live message, for every chat of this person. */
+export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
+/** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
+export const onUp = (fn: () => void) => add(upFns, fn)
+
+const isMessage = (p: unknown): p is Message => {
+  const m = p as Message | null
+  return !!m && typeof m.seq === 'number' && typeof m.conversation_id === 'string' && typeof m.sender_id === 'string' && typeof m.client_id === 'string'
+}
+
+/** Opens the connection for this person; the returned function closes everything (logout, or another person). */
+export function connectLive(userId: string): () => void {
+  if (!liveConfigured) return () => {}
+  let stopped = false
+  let client: SupabaseClient | null = null
+  let channel: RealtimeChannel | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+
+  async function join() {
+    if (!client) return
+    await client.realtime.setAuth() // before subscribing, or the private channel is refused
+    if (stopped) return
+    const ch = client.channel(`user:${userId}`, { config: { private: true } })
+    ch.on('broadcast', { event: 'message.created' }, (e) => isMessage(e.payload) && messageFns.forEach((f) => f(e.payload as Message)))
+    channel = ch
+    ch.subscribe((status) => {
+      if (stopped || ch !== channel) return
+      if (status === 'SUBSCRIBED') {
+        failures = 0
+        upFns.forEach((f) => f())
+      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        // Start over on a fresh channel after a pause that grows to half a minute.
+        channel = null
+        void client?.removeChannel(ch)
+        retry = setTimeout(() => void join(), Math.min(30_000, 1000 * 2 ** failures++))
+      }
+    })
+  }
+
+  import('@supabase/supabase-js').then(({ createClient }) => {
+    if (stopped) return
+    client = createClient(URL!, KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      accessToken: async () => getToken(), // our own session is the only login; never a second one inside supabase-js
+    })
+    void join()
+  })
+
+  let token = getToken()
+  const unSession = onSession(() => {
+    const now = getToken()
+    if (now && now !== token) void client?.realtime.setAuth() // a renewed token reaches the open channel
+    token = now
+  })
+
+  return () => {
+    stopped = true
+    clearTimeout(retry)
+    unSession()
+    const c = client
+    client = null
+    void c?.removeAllChannels().then(() => c.realtime.disconnect()) // logout does not close the socket by itself
+  }
+}

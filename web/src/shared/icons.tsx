@@ -91,3 +91,9 @@ export const BackIcon = (p: IconProps) => (
     </Svg>
   </span>
 )
+export const ClockIcon = ({ size = 14 }: IconProps) => (
+  <Svg size={size}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Svg>
+)

@@ -1,15 +1,14 @@
 import { useApp } from '../app/context'
 import { ProfileMenu } from '../app/ProfileMenu'
-import { chatIdOf, closeModal, openModal, useRoute } from '../app/route'
+import { closeModal, openModal, useRoute } from '../app/route'
 import { t } from '../lang/i18n'
 import { NewMenuItems } from '../newchat/NewMenu'
 import { openNewChat, openNewMenu } from '../newchat/open'
-import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { Link } from '../shared/Link'
 import { Popover } from '../shared/Menu'
+import { ChatRows } from './ChatRows'
 
-/** The chat list column: title, New, and the chats (screens 12 and 14). S2-8 builds the real rows in ChatRows. */
+/** The chat list column: title, New, and the chats (screens 12, 13 and 14). */
 export function ChatsPane({ wide }: { wide: boolean }) {
   const { me, chats } = useApp()
   const route = useRoute()
@@ -30,7 +29,7 @@ export function ChatsPane({ wide }: { wide: boolean }) {
           </Popover>
         )}
       </div>
-      {chats.length === 0 ? <EmptyChats /> : <ChatRows />}
+      {chats.length === 0 ? <EmptyChats /> : <ChatRows wide={wide} />}
     </section>
   )
 }
@@ -53,26 +52,5 @@ function EmptyChats() {
         </Button>
       </div>
     </div>
-  )
-}
-
-/** Plain rows: the other person's name, linking to the chat. S2-8 replaces this with the designed rows (preview, time, unread). */
-function ChatRows() {
-  const { chats } = useApp()
-  const open = chatIdOf(useRoute().path)
-  return (
-    <ul className="chat-rows">
-      {chats.map((c) => {
-        const name = c.other_user?.display_name || t('someone')
-        return (
-          <li key={c.id}>
-            <Link to={`/chats/${encodeURIComponent(c.id)}`} className="row chat-link" aria-current={c.id === open ? 'page' : undefined} title={name}>
-              <Avatar name={name} size={38} className="avatar-other" />
-              <bdi className="chat-link-name">{name}</bdi>
-            </Link>
-          </li>
-        )
-      })}
-    </ul>
   )
 }
