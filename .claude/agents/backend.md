@@ -19,6 +19,8 @@ Begin by reading `C:\Users\makar\Downloads\Obsidian Vault\Chat App\Rules.md`, an
 
 - `tdd` when a task involves login, permissions, message order or deletion.
 - `codebase-design` when starting a new feature package.
+- `supabase` for anything involving Supabase.
+- `supabase-postgres-best-practices` before writing SQL or a migration.
 - `diagnosing-bugs` when a second attempt at the same bug fails.
 
 Look up Spring and Supabase details in their current docs (the `context7` tools) rather than from memory.
