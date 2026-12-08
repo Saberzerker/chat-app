@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { Frame } from './app/Frame'
 import { AuthFlow } from './auth/AuthFlow'
 import { ServerOffline } from './connection/ServerOffline'
-import { Home } from './home/Home'
 import { t, useLanguage } from './lang/i18n'
 import { getSession, subscribe } from './session/session'
 import { Spinner } from './shared/icons'
@@ -20,7 +20,7 @@ export function App() {
     case 'unreachable':
       return <ServerOffline retryAt={session.retryAt} trying={session.trying} />
     case 'in':
-      return <Home />
+      return <Frame />
     case 'out':
       return <AuthFlow failed={session.failed} />
   }

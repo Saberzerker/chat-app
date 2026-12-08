@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { cspFromVercelJson, serveDist } from '../support/dist'
 import { wipeDemoAccounts } from '../support/demo'
 import { startServer, stopServer } from '../support/server'
+import { expectInApp, logOut } from '../support/ui'
 
 // The BUILT site, served with the exact headers from web/vercel.json (see support/dist.ts), in real Edge: every screen of the
 // login flow must run with no console errors and no Content Security Policy violation.
@@ -68,9 +69,17 @@ test('the document carries the policy from vercel.json, and every sign-in screen
 
   // Alice, then the placeholder, then log out
   await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expect(page.getByRole('heading', { name: 'Signed in as Alice' })).toBeVisible()
+  await expectInApp(page)
   expect(new URL(page.url()).pathname).toBe('/chat/deep/address')
-  await page.getByRole('button', { name: 'Log out' }).click()
+  // the New menu and the New chat dialog/sheet (sheet position and drag use CSSOM styles, which the CSP allows)
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: /New chat/ }).click()
+  await expect(page.getByRole('dialog', { name: 'New chat' })).toBeVisible()
+  await expect(page.getByRole('combobox')).toBeFocused()
+  await expect(page.locator('.nc-results[aria-busy="false"]')).toBeVisible() // let the suggestions finish: closing cancels a request in flight
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await logOut(page)
   await expect(page.getByRole('heading', { name: 'Chat with the people you build with' })).toBeVisible()
   expect(problems).toEqual([])
 })

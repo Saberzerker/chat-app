@@ -33,3 +33,61 @@ export function ServerIcon() {
     </svg>
   )
 }
+
+type IconProps = { size?: number; strokeWidth?: number }
+const Svg = ({ size = 20, strokeWidth = 2, children }: IconProps & { children: React.ReactNode }) => (
+  <svg aria-hidden="true" fill="none" height={size} stroke="currentColor" strokeLinecap="round" strokeWidth={strokeWidth} viewBox="0 0 24 24" width={size}>
+    {children}
+  </svg>
+)
+export const ChatIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 5h16v11H9l-5 4z" />
+  </Svg>
+)
+export const RepoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="6" cy="6" r="2.5" />
+    <circle cx="6" cy="18" r="2.5" />
+    <circle cx="18" cy="12" r="2.5" />
+    <path d="M6 8.5v7M8.5 6h4a3 3 0 0 1 3 3v.5" />
+  </Svg>
+)
+export const SearchIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="6" />
+    <path d="M20 20l-4.5-4.5" />
+  </Svg>
+)
+export const NoResultsIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="6" />
+    <path d="M20 20l-4.5-4.5M9 9l4 4M13 9l-4 4" />
+  </Svg>
+)
+export const LinkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </Svg>
+)
+export const GroupIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="9" cy="9" r="3.2" />
+    <path d="M3 19c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
+    <path d="M16 6.2a3 3 0 0 1 0 5.6M18 14.6c1.6.6 2.7 2 3 4.4" />
+  </Svg>
+)
+export const CloseIcon = ({ size = 16 }: IconProps) => (
+  <Svg size={size} strokeWidth={2.2}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Svg>
+)
+/** Points to the start side; flipped in right to left. */
+export const BackIcon = (p: IconProps) => (
+  <span className="mirror-rtl icon-box">
+    <Svg {...p}>
+      <path d="M15 5l-7 7 7 7" />
+    </Svg>
+  </span>
+)
