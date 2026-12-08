@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class BrowserAccessTests {
 
-    static final List<String> TABLES = List.of("profiles", "conversations", "conversation_members", "messages");
+    static final List<String> TABLES = List.of("profiles", "conversations", "conversation_members", "messages", "outbox_events");
     static final SupabaseTestUsers users = new SupabaseTestUsers();
     static SupabaseTestUsers.User user;
 
