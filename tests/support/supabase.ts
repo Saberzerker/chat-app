@@ -1,23 +1,12 @@
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { local } from './local'
 
-// Talks to the LOCAL Supabase only (its values come from `supabase status`, never stored or printed).
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-
-function status(): Record<string, string> {
-  const out = execFileSync('npx', ['--yes', 'supabase@2.122.0', 'status', '-o', 'env'], {
-    cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32',
-  })
-  const env: Record<string, string> = {}
-  for (const m of out.matchAll(/^(\w+)="?(.*?)"?\r?$/gm)) env[m[1]] = m[2]
-  return env
-}
+// Talks to the LOCAL Supabase only (its values come from support/local.ts, asked once per run; never stored or printed).
 
 // A real email user with a real session, standing in for a GitHub/Google login (those cannot run locally).
 // Returns the session's first refresh token and a cleanup function.
 export async function createSession(): Promise<{ refreshToken: string; cleanUp: () => Promise<void> }> {
-  const env = status()
+  const l = local()
+  const env = { API_URL: l.apiUrl, PUBLISHABLE_KEY: l.publishableKey, SECRET_KEY: l.secretKey }
   const email = `e2e-${crypto.randomUUID()}@example.test`
   const password = `Pw-${crypto.randomUUID()}`
   const admin = { apikey: env.SECRET_KEY, 'content-type': 'application/json' }

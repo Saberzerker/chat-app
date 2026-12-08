@@ -38,7 +38,7 @@ npx supabase@2.122.0 gen signing-key --algorithm ES256 --append
 npx supabase@2.122.0 start
 ```
 
-The first two lines make a private signing key once (the file is git-ignored; without it local tokens use the weaker shared-secret kind and the server refuses them). Only login, the Data API, Postgres and Realtime run (`supabase/config.toml` turns off the rest). `npx supabase@2.122.0 stop` stops it. The server tests read its addresses and keys from `npx supabase@2.122.0 status -o env` each time; nothing is stored. A migration you add under `supabase/migrations/` is applied by `npx supabase@2.122.0 db reset`.
+The first two lines make a private signing key once (the file is git-ignored; without it local tokens use the weaker shared-secret kind and the server refuses them). Only login, the Data API, Postgres and Realtime run (`supabase/config.toml` turns off the rest). `npx supabase@2.122.0 stop` stops it. The server tests read its addresses and keys from `npx supabase@2.122.0 status -o env`; nothing is stored. A migration you add under `supabase/migrations/` is applied to a running local Supabase by `npx supabase@2.122.0 migration up` (`db reset` also does it, but empties the database first).
 
 ### Browser tests
 
@@ -48,12 +48,12 @@ cd ../tests && npm ci
 npm test
 ```
 
-The local Supabase must be running. The tests start the website and their own server container, and remove nothing of yours:
+The local Supabase must be running. Before the first test, `tests/support/setup.ts` asks it for its values once (kept only in memory, never written or printed) and builds the test server's image once, so each test only starts and stops the container. The tests start the website and their own server container, and remove nothing of yours:
 
 - The test server is a separate Compose project, `chat-app-e2e` (`tests/docker-compose.yml`), on `http://127.0.0.1:18080`. It uses only local Supabase values, never reads the repo's `.env`, and never touches the live `chat-app-server-1` or port 8080. The live site keeps running while they run.
 - The website for the tests is started with `API_PROXY_TARGET=http://127.0.0.1:18080`. (`web/vite.config.ts` forwards `/api` to `API_PROXY_TARGET`, default `http://localhost:8080`.) They never reuse a dev server that is already running, so stop yours first: the test run fails at once if port 5173 is taken.
 - Inside the container, `127.0.0.1:55321` (Supabase) and `:55322` (Postgres) are forwarded to your computer by a small `alpine/socat` helper container. The server insists a token's issuer equals `SUPABASE_URL`, and local tokens say `http://127.0.0.1:55321/auth/v1`, so the server must see Supabase at exactly that address.
-- To use this server by hand: `docker compose -p chat-app-e2e -f tests/docker-compose.yml --env-file tests/support/compose.env up -d --build` with `E2E_DATABASE_PASSWORD` set to the local database password from `supabase status -o env`, then `API_PROXY_TARGET=http://127.0.0.1:18080 npm run dev` in `web/`. Remove it with the same command ending in `down`. Always keep the `-p` and `-f` flags: a plain `docker compose down` would stop the live server.
+- To use this server by hand: `docker compose -p chat-app-e2e -f tests/docker-compose.yml --env-file tests/support/compose.env up -d --build` with `E2E_DATABASE_PASSWORD`, `E2E_PUBLISHABLE_KEY` and `E2E_SECRET_KEY` set to the local values from `supabase status -o env` (`DATABASE_URL`'s password, `PUBLISHABLE_KEY`, `SECRET_KEY`), then `API_PROXY_TARGET=http://127.0.0.1:18080 npm run dev` in `web/`. Remove it with the same command ending in `down`. Always keep the `-p` and `-f` flags: a plain `docker compose down` would stop the live server.
 
 Locally they use Microsoft Edge, so nothing else needs installing. Only with `CI` set (as on GitHub) do they use Playwright's bundled Chromium; then run `npx playwright install --with-deps chromium` first. Failures leave screenshots and traces in `tests/test-results`.
 
@@ -67,7 +67,7 @@ GitHub runs all of these on every push (`.github/workflows/ci.yml`). The server 
 
 The website calls the relative path `/api/v1/...`, so it needs no address setting. Locally, `npm run dev` and `npm run preview` (in `web/`) forward `/api` to `http://localhost:8080`. On Vercel, `web/vercel.json` forwards `/api` to the server's Funnel address. Forwarded requests still carry the website's address as their Origin, so `ALLOWED_ORIGINS` is still required.
 
-`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`, `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and `FEATURED_USERNAME` are explained in `.env.example` and in Part 3. `SITE_URL` is the website's address: the server builds every address it gives out from it (never from the request) and accepts refresh and logout calls only when their Origin is exactly that address. For local use it is `http://localhost:5173`. `SUPABASE_SECRET_KEY` is not read yet (S2-2 will use it). `SUPABASE_TIMEOUT_SECONDS` is optional (default 5).
+`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL`, `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and `FEATURED_USERNAME` are explained in `.env.example` and in Part 3. `SITE_URL` is the website's address: the server builds every address it gives out from it (never from the request) and accepts refresh and logout calls only when their Origin is exactly that address. For local use it is `http://localhost:5173`. `SUPABASE_SECRET_KEY` is required: the demo login (`POST /auth/demo`) uses it, and it goes only to Supabase's admin API, never into logs, errors or answers. `SUPABASE_TIMEOUT_SECONDS` is optional (default 5). `DEMO_EMAIL_DOMAIN` is optional (default `demo.chat-app.invalid`): the demo accounts get addresses like `alice@<that domain>`, and no email is ever sent to them.
 
 ## Part 2: go live (S1-6)
 
@@ -135,7 +135,7 @@ You need your website's address below, written `<website>` (for example `https:/
 
 ### 3. Apply the database tables
 
-The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added:
+The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added (stage 2's second file, `20261208010000_demo_accounts.sql`, reserves the usernames `alice` and `bob` for the demo accounts and renames anyone who already has them):
 
 ```
 npx supabase@2.122.0 login
@@ -158,11 +158,11 @@ Click **Connect** at the top of the project. Under **Connection string**, set **
 The server uses the new key kinds only. **Project Settings > API Keys**:
 
 - `SUPABASE_PUBLISHABLE_KEY`: the **Publishable key** tab, the key starting `sb_publishable_`.
-- `SUPABASE_SECRET_KEY`: the **Secret keys** tab > **New secret key** > copy the value (starts `sb_secret_`; shown in full only when you reveal it). It can do anything in the project, so it goes only in `.env`. The server does not read it yet (S2-2, the demo login, will), so you may leave it empty for now.
+- `SUPABASE_SECRET_KEY`: the **Secret keys** tab > **New secret key** > copy the value (starts `sb_secret_`; shown in full only when you reveal it). It can do anything in the project, so it goes only in `.env`. The server uses it for the demo login (Alice and Bob), only to ask Supabase's admin API for a one-time login, and stops at start if it is empty.
 - Never use the **Legacy API Keys** tab (`anon`, `service_role`). They are the old kind, are tied to the shared-secret signing key, and the server does not accept them.
 - `SITE_URL` is `<website>` with no trailing slash.
 
-The server stops at start if `SUPABASE_PUBLISHABLE_KEY` or `SITE_URL` is empty. Restart it (`docker compose up --build -d`) after changing `.env`.
+The server stops at start if `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` or `SITE_URL` is empty. Restart it (`docker compose up --build -d`) after changing `.env`.
 
 ### 6. Login redirect addresses
 
@@ -186,7 +186,11 @@ People log in only with GitHub or Google. Still on **Authentication > Sign In / 
 
 Know what this does before you do it: it turns the whole email login method off, not just sign-up. Tried on the local Supabase: a new sign-up is refused ("Email signups are disabled") and an existing user's email-and-password login is refused too ("Email logins are disabled"). Accounts that log in through GitHub or Google are not affected. Do not use **Allow new users to sign up** instead: it also refuses first-time GitHub and Google logins, so nobody new could join.
 
-So if the demo accounts Alice and Bob are email-and-password users in Supabase, they can no longer log in through Supabase's password login once this is off. Their login is built in S2-2 (the demo login); until that is done, leave Email on.
+The demo accounts Alice and Bob are not affected either, because they do not log in by email or password. The server creates them itself the first time someone presses their button (nothing for you to run), and logs in by asking Supabase's admin API for a one-time login with the secret key. This was tried on the local Supabase with the Email provider switched off: the one-time login still works, a visitor's own email, password or sign-up call is refused. So switching Email off is safe, and it is what stops strangers signing up by email. If you do it before anyone has pressed a demo button, that still works: the accounts are created by the admin API, which ignores the switch.
+
+If the live project ever refuses the demo addresses (the server logs `Supabase Auth answered 422 ... email_address_invalid`, or `invalid_email_dns`), set `DEMO_EMAIL_DOMAIN` in `.env` to a domain that has an A or MX record, such as your website's host name, and restart the server. The accounts are put right automatically at the next login.
+
+**Rate limits that apply (Supabase's defaults, Authentication > Rate Limits).** Every demo login is one call to `/auth/v1/verify`, limited to 30 per 5 minutes per IP address, and everyone shares this computer's address, so at most 30 demo logins in any 5 minutes (a busy minute gets 503 with `Retry-After`; the website should wait and try again). Page loads (refresh) use `/auth/v1/token`: 150 per 5 minutes per address. The admin call that makes the one-time login (`generate_link`) has no listed limit. Raise "Rate limit for token verifications" there if a demo day needs more. Your own project's numbers are shown on that page.
 
 ### Where each value comes from (Supabase)
 
@@ -196,6 +200,6 @@ So if the demo accounts Alice and Bob are email-and-password users in Supabase, 
 | `DATABASE_URL`, `DATABASE_USER` | Connect > Connection string > Method: Session pooler |
 | `DATABASE_PASSWORD` | The password you set when creating the project (Project Settings > Database to reset it) |
 | `SUPABASE_PUBLISHABLE_KEY` | Project Settings > API Keys > Publishable key |
-| `SUPABASE_SECRET_KEY` (not read yet) | Project Settings > API Keys > Secret keys |
+| `SUPABASE_SECRET_KEY` | Project Settings > API Keys > Secret keys |
 | `SITE_URL` | Your Vercel project's production address |
 | GitHub and Google client ID and secret | GitHub OAuth App and Google Cloud client (step 7); pasted into Supabase only |

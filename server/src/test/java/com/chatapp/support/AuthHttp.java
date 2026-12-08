@@ -19,9 +19,17 @@ public final class AuthHttp {
 
     /** headers are name, value pairs. */
     public static HttpResponse<String> call(int port, String method, String path, String... headers) {
+        return callWithBody(port, method, path, null, headers);
+    }
+
+    /** Like call, with a JSON body (null means none). */
+    public static HttpResponse<String> callWithBody(int port, String method, String path, String body, String... headers) {
         try {
             var b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                    .method(method, HttpRequest.BodyPublishers.noBody());
+                    .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+            if (body != null) {
+                b.header("Content-Type", "application/json");
+            }
             for (int i = 0; i < headers.length; i += 2) {
                 b.header(headers[i], headers[i + 1]);
             }

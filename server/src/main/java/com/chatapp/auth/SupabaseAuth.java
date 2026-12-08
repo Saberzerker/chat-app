@@ -25,10 +25,28 @@ public class SupabaseAuth {
     /** Why a call failed. sessionOver is true only when Supabase definitely says this session cannot continue. */
     public static class Failure extends Exception {
         private final boolean sessionOver;
+        private final int status;
+        private final String code;
 
         Failure(String message, boolean sessionOver) {
+            this(message, sessionOver, 0, "");
+        }
+
+        Failure(String message, boolean sessionOver, int status, String code) {
             super(message);
             this.sessionOver = sessionOver;
+            this.status = status;
+            this.code = code;
+        }
+
+        /** Supabase's HTTP status, or 0 when there was no answer. */
+        public int status() {
+            return status;
+        }
+
+        /** Supabase's error_code, or empty. */
+        String code() {
+            return code;
         }
 
         public boolean sessionOver() {
@@ -46,12 +64,14 @@ public class SupabaseAuth {
     private final Duration timeout;
     private final String base;
     private final String apikey;
+    private final String secretKey;
 
     SupabaseAuth(AppProperties props) {
         this.timeout = Duration.ofSeconds(props.supabaseTimeoutSeconds());
         this.http = HttpClient.newBuilder().connectTimeout(timeout).build();
         this.base = props.supabaseUrl().replaceAll("/+$", "") + "/auth/v1";
         this.apikey = props.supabasePublishableKey();
+        this.secretKey = props.supabaseSecretKey();
     }
 
     /** The address that sends the browser to GitHub or Google (through Supabase). */
@@ -77,13 +97,73 @@ public class SupabaseAuth {
         }
     }
 
+    /** A one-time login for one account: who it is for (as Supabase says), what to hand back, and the account as Supabase shows it. */
+    record Link(String userId, String hashedToken, JsonNode user) {}
+
+    /** Asks Supabase for a one-time login for this address. No email is sent. 1 admin call. */
+    Link generateLink(String email) throws Failure {
+        Reply r = admin("POST", "/generate_link", Map.of("type", "magiclink", "email", email));
+        String token = r.body.path("hashed_token").asString("");
+        if (r.status != 200 || token.isEmpty() || !r.body.path("id").isString()) {
+            throw failed(r);
+        }
+        return new Link(r.body.path("id").asString(), token, r.body);
+    }
+
+    /** Uses the one-time login. Fails unless the session really is for expectedUser. 1 call (30 per 5 minutes per address on Supabase). */
+    Session verifyLink(String hashedToken, String expectedUser) throws Failure {
+        Reply r = post("/verify", null, Map.of("type", "magiclink", "token_hash", hashedToken));
+        Session s = toSession(r);
+        if (!expectedUser.equals(r.body.path("user").path("id").asString(""))) {
+            log.warn("Supabase gave a session for a different account than asked for");
+            throw new Failure("Wrong account", false);
+        }
+        return s;
+    }
+
+    /** Sets the address of an existing account (and marks it confirmed). False if there is no such account. */
+    boolean repairAccount(String id, String email) throws Failure {
+        Reply r = admin("PUT", "/users/" + id, Map.of("email", email, "email_confirm", true));
+        if (r.status == 404) {
+            return false;
+        }
+        if (r.status != 200) {
+            throw failed(r);
+        }
+        return true;
+    }
+
+    /** Makes an account with this fixed id. */
+    void createAccount(String id, String email) throws Failure {
+        Reply r = admin("POST", "/users", Map.of("id", id, "email", email, "email_confirm", true, "app_metadata", Map.of("demo", true)));
+        if (r.status != 200) {
+            throw failed(r);
+        }
+    }
+
+    void deleteAccount(String id) throws Failure {
+        Reply r = admin("DELETE", "/users/" + id, null);
+        if (r.status != 200 && r.status != 404) {
+            throw failed(r);
+        }
+    }
+
     private record Reply(int status, JsonNode body) {}
 
     private Reply post(String path, String bearer, Map<String, String> json) throws Failure {
+        return send("POST", path, apikey, bearer, json);
+    }
+
+    /** The secret key goes only through here, only to /admin/ paths, and is never logged or put in an exception. */
+    private Reply admin(String method, String path, Object json) throws Failure {
+        return send(method, "/admin" + path, secretKey, null, json);
+    }
+
+    private Reply send(String method, String path, String key, String bearer, Object json) throws Failure {
         try {
             var b = HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
-                    .header("apikey", apikey).header("Content-Type", "application/json")
-                    .POST(json == null ? HttpRequest.BodyPublishers.noBody()
+                    .header("apikey", key).header("Content-Type", "application/json")
+                    .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
                             : HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(json)));
             if (bearer != null) {
                 b.header("Authorization", "Bearer " + bearer);
@@ -110,7 +190,7 @@ public class SupabaseAuth {
         String code = r.body.path("error_code").asString("");
         boolean over = r.status >= 400 && r.status < 500 && r.status != 408 && r.status != 429 && SESSION_OVER.contains(code);
         log.warn("Supabase Auth answered {} {}", r.status, code);
-        return new Failure("Supabase answered " + r.status, over);
+        return new Failure("Supabase answered " + r.status, over, r.status, code);
     }
 
     private Session toSession(Reply r) throws Failure {

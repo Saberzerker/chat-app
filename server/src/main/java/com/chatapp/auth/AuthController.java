@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,15 +42,18 @@ class AuthController {
     private static final Set<String> PROVIDERS = Set.of("github", "google");
     private static final Pattern VERIFIER = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern REFRESH_TOKEN = Pattern.compile("[^\\s]{1,512}");
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final SupabaseAuth supabase;
     private final AuthSessions sessions;
+    private final DemoLogin demo;
     private final String siteOrigin;
 
-    AuthController(SupabaseAuth supabase, AuthSessions sessions, AppProperties props) {
+    AuthController(SupabaseAuth supabase, AuthSessions sessions, DemoLogin demo, AppProperties props) {
         this.supabase = supabase;
         this.sessions = sessions;
+        this.demo = demo;
         this.siteOrigin = props.siteOrigin(); // also stops the server at start if SITE_URL is malformed
     }
 
@@ -126,6 +130,28 @@ class AuthController {
     }
 
     /**
+     * Logs in as the demo account Alice or Bob, with no password. Answers and cookie are the same as refresh.
+     * 400 for any other name, 403 for another website, 503 + Retry-After when Supabase is struggling.
+     */
+    @PostMapping("/demo")
+    ResponseEntity<?> demoLogin(@RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin,
+            @RequestBody(required = false) String body) {
+        if (!siteOrigin.equals(origin)) {
+            return noStore(ResponseEntity.status(HttpStatus.FORBIDDEN)).build();
+        }
+        String name = demoName(body);
+        if (!DemoLogin.isDemoName(name)) {
+            return noStore(ResponseEntity.status(HttpStatus.BAD_REQUEST)).build();
+        }
+        try {
+            return sessions.start(demo.login(name));
+        } catch (SupabaseAuth.Failure e) {
+            return noStore(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE))
+                    .header(HttpHeaders.RETRY_AFTER, e.status() == 429 ? "30" : "2").build();
+        }
+    }
+
+    /**
      * Ends this device's session (other devices stay logged in) and clears the cookie, even when Supabase is down.
      * Needs only the cookie: it is swapped for an access token, which Supabase wants to find the session.
      */
@@ -143,6 +169,16 @@ class AuthController {
             }
         }
         return noStore(ResponseEntity.status(HttpStatus.NO_CONTENT)).header(HttpHeaders.SET_COOKIE, AuthSessions.clearRefreshCookie()).build();
+    }
+
+    /** The "username" text of a {"username": ...} body, or null for anything else (parsed here so a bad body is a plain 400). */
+    private static String demoName(String body) {
+        try {
+            var name = body == null ? null : JSON.readTree(body).path("username");
+            return name != null && name.isString() ? name.asString() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static ResponseEntity<Void> over(boolean clear) {

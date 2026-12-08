@@ -34,5 +34,7 @@ services:
       SITE_URL: http://localhost:5173
       # Local Supabase's publishable key, passed in by tests/support/server.ts; compose fails if it is missing.
       SUPABASE_PUBLISHABLE_KEY: ${E2E_PUBLISHABLE_KEY:?}
+      # Local Supabase's secret key (demo login), passed in the same way. Only the local one: never a live key.
+      SUPABASE_SECRET_KEY: ${E2E_SECRET_KEY:?}
       # Passed in by tests/support/server.ts from `supabase status`; compose fails if it is missing.
       DATABASE_PASSWORD: ${E2E_DATABASE_PASSWORD:?}

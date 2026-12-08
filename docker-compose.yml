@@ -12,7 +12,10 @@ services:
       DATABASE_USER: ${DATABASE_USER:-}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
       FEATURED_USERNAME: ${FEATURED_USERNAME:-}
-      # Required: login. The server stops at start if either is empty.
+      # Required: login. The server stops at start if SITE_URL or either key is empty.
       SITE_URL: ${SITE_URL:-}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      # Required: demo login (Alice and Bob). Only ever sent to Supabase's admin API.
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      DEMO_EMAIL_DOMAIN: ${DEMO_EMAIL_DOMAIN:-demo.chat-app.invalid}
     restart: unless-stopped

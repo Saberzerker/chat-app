@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { local } from './local'
 
 // Starts and stops a SEPARATE server container for the tests (tests/docker-compose.yml, project chat-app-e2e,
 // port 18080, local Supabase only). It never uses the live docker-compose.yml, the repo's .env or port 8080.
@@ -8,38 +9,24 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const COMPOSE_ARGS = ['compose', '-p', 'chat-app-e2e', '-f', 'tests/docker-compose.yml', '--env-file', 'tests/support/compose.env']
 export const API_PORT = 18080
 const HEALTH_URL = `http://127.0.0.1:${API_PORT}/api/v1/health`
-// Must equal SUPABASE_URL in tests/docker-compose.yml: local tokens carry this issuer.
-const LOCAL_API_URL = 'http://127.0.0.1:55321'
 const WAIT_MS = 300_000
 
-// Asks the running local Supabase for its values (never printed or stored).
-function localSupabase(): Record<string, string> {
-  const hint = 'Local Supabase is not running. From the repo root: npx supabase@2.122.0 start'
-  let out: string
-  try {
-    out = execFileSync('npx', ['--yes', 'supabase@2.122.0', 'status', '-o', 'env'], {
-      cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32',
-    })
-  } catch {
-    throw new Error(hint)
-  }
-  const env: Record<string, string> = {}
-  for (const m of out.matchAll(/^(\w+)="?(.*?)"?\r?$/gm)) env[m[1]] = m[2]
-  if (env.API_URL !== LOCAL_API_URL || !env.DB_URL) throw new Error(`${hint} (and its API must be at ${LOCAL_API_URL})`)
-  return env
-}
-
+// The local Supabase values come from support/local.ts (asked once per run); they reach Compose only as environment.
 function compose(...args: string[]): string {
   try {
-    const local = localSupabase()
-    const password = new URL(local.DB_URL).password
+    const l = local()
     return execFileSync('docker', [...COMPOSE_ARGS, ...args], {
       cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, E2E_DATABASE_PASSWORD: password, E2E_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY },
+      env: { ...process.env, E2E_DATABASE_PASSWORD: l.databasePassword, E2E_PUBLISHABLE_KEY: l.publishableKey, E2E_SECRET_KEY: l.secretKey },
     })
   } catch (e) {
     throw new Error(`docker compose ${args.join(' ')} failed: ${(e as { stderr?: string }).stderr ?? (e as Error).message}`)
   }
+}
+
+// Once per run (support/setup.ts): every later start reuses this image.
+export function buildServerImage(): void {
+  compose('build', 'server')
 }
 
 async function isHealthy(): Promise<boolean> {
@@ -60,7 +47,7 @@ async function waitFor(healthy: boolean): Promise<void> {
 }
 
 export async function startServer(): Promise<void> {
-  compose('up', '-d', '--build')
+  compose('up', '-d')
   if (!compose('ps', '--status', 'running', '-q', 'server').trim()) throw new Error('server container is not running')
   await waitFor(true)
 }

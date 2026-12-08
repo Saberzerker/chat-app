@@ -9,6 +9,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   reporter: [['list']],
+  globalSetup: './support/setup.ts',
   globalTeardown: './support/teardown.ts',
   use: {
     baseURL: 'http://localhost:5173',

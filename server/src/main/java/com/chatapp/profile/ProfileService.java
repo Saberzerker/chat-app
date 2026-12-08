@@ -23,6 +23,8 @@ public class ProfileService {
     static final int USER_SEARCH_LIMIT = 20;
     private static final int USERNAME_MAX = 39;
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+    /** The demo accounts' names: nobody else may have them (the database refuses too), whatever their GitHub login. */
+    private static final java.util.Set<String> RESERVED = java.util.Set.of("alice", "bob");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private static final String COLUMNS = """
@@ -74,7 +76,7 @@ public class ProfileService {
 
         for (int attempt = 0; attempt < 10; attempt++) {
             String username = github == null ? "user-" + random(8)
-                    : attempt == 0 ? github
+                    : attempt == 0 && !RESERVED.contains(github) ? github
                     : github.substring(0, Math.min(github.length(), USERNAME_MAX - 5)) + "-" + random(4);
             try {
                 db.sql("""

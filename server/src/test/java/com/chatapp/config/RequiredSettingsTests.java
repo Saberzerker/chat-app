@@ -13,7 +13,7 @@ import org.springframework.boot.SpringApplication;
 class RequiredSettingsTests {
 
     private static final String[] OK = {"--server.port=0", "--app.supabase-url=http://127.0.0.1:1", "--app.site-url=http://localhost:5173",
-            "--app.supabase-publishable-key=sb_publishable_x", "--spring.datasource.url=jdbc:postgresql://127.0.0.1:1/none",
+            "--app.supabase-publishable-key=sb_publishable_x", "--app.supabase-secret-key=sb_secret_x", "--spring.datasource.url=jdbc:postgresql://127.0.0.1:1/none",
             "--spring.datasource.username=n", "--spring.datasource.password=n"};
 
     private static void start(String... overrides) {
@@ -35,7 +35,7 @@ class RequiredSettingsTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"app.site-url,siteUrl", "app.supabase-publishable-key,supabasePublishableKey", "app.supabase-url,supabaseUrl"})
+    @CsvSource({"app.site-url,siteUrl", "app.supabase-publishable-key,supabasePublishableKey", "app.supabase-secret-key,supabaseSecretKey", "app.supabase-url,supabaseUrl"})
     void blankSettingStopsTheServer(String property, String field) {
         assertThatThrownBy(() -> start("--" + property + "=")).hasStackTraceContaining(field);
     }
