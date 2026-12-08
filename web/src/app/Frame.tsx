@@ -9,10 +9,10 @@ import { NewChat } from '../newchat/NewChat'
 import { NewMenuSheet } from '../newchat/NewMenu'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
-import { Button } from '../shared/Button'
 import { ComingSoon } from '../shared/ComingSoon'
-import { AlertIcon, ChatIcon, RepoIcon, Spinner } from '../shared/icons'
+import { ChatIcon, RepoIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
+import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
@@ -39,15 +39,7 @@ export function Frame() {
             <span className="visually-hidden">{t('loading')}</span>
           </>
         ) : (
-          <div role="alert" className="alert">
-            <AlertIcon />
-            <div className="alert-body">
-              <div className="alert-text">{t('loadFailed')}</div>
-              <Button variant="secondary" size="md" className="nc-btn" onClick={load}>
-                {t('retry')}
-              </Button>
-            </div>
-          </div>
+          <LoadAlert text={t('loadFailed')} onRetry={load} />
         )}
       </div>
     )

@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Message } from '../api/api'
-import { t, useLanguage } from '../lang/i18n'
+import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
 import { buildItems, type RowState } from './items'
@@ -173,7 +173,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
           {t('jumpToLatest')}
           {unseen > 0 && (
             <span className="badge">
-              <span aria-hidden="true">{unseen > 99 ? '99+' : unseen}</span>
+              <span aria-hidden="true">{badge(unseen)}</span>
               <span className="visually-hidden">{t('newMessages', { n: unseen })}</span>
             </span>
           )}
