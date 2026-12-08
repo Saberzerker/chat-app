@@ -23,7 +23,7 @@ You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the lock
    npm run dev
    ```
 
-   Open `http://localhost:5173`. The page should say connected. The page checks the server only when it loads and when you press Retry, so after stopping or starting the server, reload or press Retry.
+   Open `http://localhost:5173`. The sign-in screen should appear. If the server is off, the page says it can't reach the server, tries again every 12 seconds by itself, and has a Try now button.
 5. Stop everything with `Ctrl+C`, then `docker compose down`.
 
 Tests: server `cd server && ./mvnw test`; website `cd web && npm test`.
@@ -105,7 +105,7 @@ Docs: https://vercel.com/docs/git and https://vercel.com/docs/deployment-protect
    ```
 
    Use your project's own address (and any custom domain you add). Do not use `https://*.vercel.app`: it would let anyone's Vercel site call your server. Restart with `docker compose up -d` so it takes effect. List only exact addresses, never a pattern: anyone can register a Vercel name that matches one. Preview links change on every deploy, so leave them out.
-6. Open `https://<project>.vercel.app` on your phone off home Wi-Fi. It should say connected. If it says offline: check the laptop is awake, Funnel is on (`tailscale funnel status`), the address in `web/vercel.json` (the `destination` under `rewrites`) matches the Funnel address (changing it needs a new deploy), and `ALLOWED_ORIGINS` matches the website's address exactly.
+6. Open `https://<project>.vercel.app` on your phone off home Wi-Fi. The sign-in screen should appear. If it says it can't reach the server: check the laptop is awake, Funnel is on (`tailscale funnel status`), the address in `web/vercel.json` (the `destination` under `rewrites`) matches the Funnel address (changing it needs a new deploy), and `ALLOWED_ORIGINS` matches the website's address exactly.
 
 ### If the Tailscale address changes
 

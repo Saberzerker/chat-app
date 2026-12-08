@@ -7,42 +7,66 @@ test.afterEach(async () => {
   await stopServer()
 })
 
-test('shows connected while the server is running', async ({ page }) => {
-  await startServer()
-  await page.goto('/')
-  const status = page.getByRole('status')
-  await expect(status).toHaveText('Connected')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    page.viewportSize()!.width,
-  )
+// The language step is a first-visit screen; these tests are about the connection, so the language is already chosen.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => localStorage.setItem('chat.language', 'en'))
 })
 
-test('shows server offline with a Retry button, and Retry works from the mouse', async ({ page }) => {
+const signIn = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'Chat with the people you build with' })
+const offline = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'We can’t reach our server' })
+
+test('reaches the server: the page loads and asks to sign in, with no sideways scroll', async ({ page }) => {
+  await startServer()
+  await page.goto('/')
+  await expect(signIn(page)).toBeVisible()
+  await expect(offline(page)).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
+test('shows server offline with Try now, which works from the mouse and asks the server again', async ({ page }) => {
   await startServer()
   await stopServer()
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('Server offline')
+  await expect(offline(page)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 
-  const retry = page.getByRole('button', { name: 'Retry' })
-  await expect(retry).toBeVisible()
+  const tryNow = page.getByRole('button', { name: 'Try now' })
+  await expect(tryNow).toBeVisible()
+  await expect(page.getByText(/Trying again in \d+ seconds?/)).toBeVisible()
   await page.keyboard.press('Tab')
-  await expect(retry).toBeFocused()
+  await expect(tryNow).toBeFocused()
 
-  const retried = page.waitForRequest((r) => r.url().endsWith('/api/v1/health'))
-  await retry.click()
+  const retried = page.waitForRequest((r) => r.url().endsWith('/api/v1/auth/refresh'))
+  await tryNow.click()
   await retried
-  await expect(page.getByRole('status')).toHaveText('Server offline')
+  await expect(offline(page)).toBeVisible()
 })
 
-test('recovers when the server comes back and Retry is pressed with the keyboard', async ({ page }) => {
+test('recovers when the server comes back and Try now is pressed with the keyboard', async ({ page }) => {
   await startServer()
   await stopServer()
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('Server offline')
+  await expect(offline(page)).toBeVisible()
 
   await startServer()
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Try now' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status')).toHaveText('Connected')
+  await expect(signIn(page)).toBeVisible()
+})
+
+test('recovers by itself, without any click, when the server comes back', async ({ page }) => {
+  await startServer()
+  await stopServer()
+  await page.goto('/')
+  await expect(offline(page)).toBeVisible()
+
+  await startServer()
+  await expect(signIn(page)).toBeVisible({ timeout: 40_000 }) // it retries every 12 seconds
+})
+
+test('a server that accepts the request but never answers also ends in the offline screen', async ({ page }) => {
+  await page.route('**/api/v1/auth/refresh', () => {}) // never answered, never closed
+  await page.goto('/')
+  await expect(offline(page)).toBeVisible({ timeout: 40_000 }) // the request gives up after 20 seconds
 })

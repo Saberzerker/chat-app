@@ -1,10 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Health } from './health/Health'
-import './index.css'
+import { App } from './App'
+import { APP_NAME } from './app-name'
+import { chosenLanguage, deviceLanguage, setLanguage } from './lang/i18n'
+import { startSession } from './session/session'
+import './styles/fonts.css'
+import './styles/tokens.css'
+import './styles/components.css'
+import './styles/app.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Health />
-  </StrictMode>,
+document.title = APP_NAME
+startSession()
+// <html lang> and <html dir> are set before the first React render, so the first paint is already right.
+void setLanguage(chosenLanguage() ?? deviceLanguage()).then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 )

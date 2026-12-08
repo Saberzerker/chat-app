@@ -4,6 +4,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://speedomak04.tail02ee13.ts.net/api/:path*"
+    },
+    {
+      "source": "/((?!api/|assets/).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [

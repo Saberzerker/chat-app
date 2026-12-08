@@ -7,6 +7,8 @@ const proxy = { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:8080' 
 
 export default defineConfig({
   plugins: [react()],
+  // The site's CSP has no data: in font-src, so nothing (fonts included) may be inlined into the CSS.
+  build: { assetsInlineLimit: 0 },
   server: { port: 5173, strictPort: true, proxy },
   preview: { proxy },
   test: { environment: 'jsdom', setupFiles: './src/setupTests.ts' },

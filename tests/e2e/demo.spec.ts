@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { wipeDemoAccounts } from '../support/demo'
 import { startServer, stopServer } from '../support/server'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
@@ -7,13 +7,6 @@ test.describe.configure({ timeout: 360_000 })
 test.afterEach(async () => {
   await stopServer()
 })
-
-// Removes the demo accounts, their profiles and their chat from the LOCAL database, so other tests find it as before.
-function wipeDemoAccounts() {
-  const sql = `delete from public.conversations where direct_key = 'a11ce000-0000-4000-8000-000000000001:b0b00000-0000-4000-8000-000000000002';
-    delete from auth.users where id in ('a11ce000-0000-4000-8000-000000000001', 'b0b00000-0000-4000-8000-000000000002');`
-  execFileSync('docker', ['exec', 'supabase_db_chat-app', 'psql', '-U', 'postgres', '-c', sql], { stdio: 'ignore' })
-}
 
 test('Alice and Bob log in with one click: same cookie and answer as refresh, and the right account', async ({ page, context }) => {
   await startServer()

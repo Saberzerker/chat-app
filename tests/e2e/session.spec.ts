@@ -90,7 +90,8 @@ test('starting a login stores the short Lax cookie, and a cancelled login lands 
 
   // Pressing Cancel: the provider sends the browser back with an error.
   await page.goto('/api/v1/auth/callback?error=access_denied&error_description=do-not-show-this')
-  await expect(page).toHaveURL('http://localhost:5173/?login=failed')
+  // The website takes the marker out of the address at once (and shows the failed-login notice if refresh also says 401).
+  await expect(page).toHaveURL('http://localhost:5173/')
   expect((await context.cookies('http://localhost:5173')).some((c) => c.name === '__Host-login')).toBe(false)
   expect(await page.content()).not.toContain('do-not-show-this')
 })
