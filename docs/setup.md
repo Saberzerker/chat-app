@@ -45,7 +45,8 @@ GitHub runs all of these on every push (`.github/workflows/ci.yml`); a failed br
 | Name | File | Used by | Meaning | Default |
 |---|---|---|---|---|
 | `ALLOWED_ORIGINS` | `.env` (repo root) | server | Websites allowed to call the API. Comma-separated, wildcards allowed. | `http://localhost:5173` |
-| `VITE_API_URL` | `web/.env` (on Vercel: Environment Variables) | website, at build time | Where the website finds the server. | `http://localhost:8080` |
+
+The website calls the relative path `/api/v1/...`, so it needs no address setting. Locally, `npm run dev` and `npm run preview` (in `web/`) forward `/api` to `http://localhost:8080`. On Vercel, `web/vercel.json` forwards `/api` to the server's Funnel address. Forwarded requests still carry the website's address as their Origin, so `ALLOWED_ORIGINS` is still required.
 
 Supabase and other services are not used yet (stage 2), so there are no keys for them.
 
@@ -76,7 +77,7 @@ Docs: https://vercel.com/docs/git and https://vercel.com/docs/deployment-protect
 
 1. In Vercel, click **Add New > Project**, choose the GitHub repo (install the Vercel GitHub app for it if asked, allowing this one private repo), and click **Import**.
 2. Before you click Deploy, on the configure page set **Root Directory** to `web` and **Framework Preset** to **Vite**. Without this Vercel publishes the repo's own files and the site shows 404.
-3. Open **Environment Variables** and add `VITE_API_URL` = the Funnel address from step A.3 (no trailing slash). Make it a plain (Config) variable, not Secret: Vercel rejects Secret for names that are public to the browser, and the value is baked into the website anyway. Click **Deploy**. The Production Branch is `main`, the default.
+3. Click **Deploy**. No environment variables are needed: `web/vercel.json` forwards `/api/*` to the Funnel address and sets the Content Security Policy. The Production Branch is `main`, the default.
 4. So a phone is never sent to a Vercel login page (preview links are protected by default), also go to **Settings > Deployment Protection**, turn **Vercel Authentication** off, and Save. Test on the phone with Wi-Fi off, in a private tab.
 5. Tell the server which website may call it. In the repo-root `.env` (copy `.env.example` if you have none) set:
 
@@ -85,15 +86,15 @@ Docs: https://vercel.com/docs/git and https://vercel.com/docs/deployment-protect
    ```
 
    Use your project's own address (and any custom domain you add). Do not use `https://*.vercel.app`: it would let anyone's Vercel site call your server. Restart with `docker compose up -d` so it takes effect. List only exact addresses, never a pattern: anyone can register a Vercel name that matches one. Preview links change on every deploy, so leave them out.
-6. Open `https://<project>.vercel.app` on your phone off home Wi-Fi. It should say connected. If it says offline: check the laptop is awake, Funnel is on (`tailscale funnel status`), `VITE_API_URL` matches the Funnel address (changing it needs a redeploy, since it is baked in at build time), and `ALLOWED_ORIGINS` matches the website's address exactly.
+6. Open `https://<project>.vercel.app` on your phone off home Wi-Fi. It should say connected. If it says offline: check the laptop is awake, Funnel is on (`tailscale funnel status`), the address in `web/vercel.json` (the `destination` under `rewrites`) matches the Funnel address (changing it needs a new deploy), and `ALLOWED_ORIGINS` matches the website's address exactly.
 
-### Troubleshooting
+### If the Tailscale address changes
 
-A device that is signed in to your own Tailscale can falsely show offline. The Funnel name resolves there to a private `100.x` address, and the browser blocks a public site from calling a private address. Allow local network access for the site in the browser's site settings, or turn Tailscale off on that device.
+Edit `web/vercel.json`: replace the host in `destination` (currently `https://speedomak04.tail02ee13.ts.net/api/:path*`) with the new Funnel address, keep `/api/:path*` at the end, commit and push so Vercel redeploys.
 
 ### Where each value comes from
 
 | Name | Where you get it |
 |---|---|
-| `VITE_API_URL` | The address `tailscale funnel` prints (or Tailscale Admin console > Machines, your device's name plus the tailnet name under DNS). |
+| Funnel address in `web/vercel.json` | The address `tailscale funnel` prints (or Tailscale Admin console > Machines, your device's name plus the tailnet name under DNS). |
 | `ALLOWED_ORIGINS` | Your Vercel project's production address (Vercel project > Domains). |
