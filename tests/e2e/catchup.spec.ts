@@ -1,28 +1,30 @@
 import { expect, test } from '@playwright/test'
 import type { WebSocketRoute } from '@playwright/test'
-import { wipeChats, wipeDemoAccounts } from '../support/demo'
-import { bubbleTexts, bubbles, closeAll, emptyDemoChat, openAs, openChatWith, write } from '../support/chat'
-import { startServer, stopServer } from '../support/server'
+import { bubbleTexts, bubbles, chatWith, closeAll, openChatWith, write } from '../support/chat'
+import { makeMember, openMember, removeMembers, type Member } from '../support/people'
+import { startServer } from '../support/server'
 
 // Realtime (Supabase) and the API (our server) fail separately: a message missed while Realtime was down must still arrive
-// when Realtime is back but the API still refuses the catch-up.
+// when Realtime is back but the API still refuses the catch-up. Each run makes its own two people, so it runs side by side.
 test.describe.configure({ timeout: 360_000 })
+const made: Member[] = []
 test.afterEach(async () => {
-  await stopServer()
-  wipeChats()
-  wipeDemoAccounts()
+  removeMembers(made.splice(0))
 })
 
 test('Realtime reconnects while the API is failing: the banner stays, the catch-up is retried, the missed message arrives', async ({ browser }, testInfo) => {
   await startServer()
-  await emptyDemoChat()
-  const alice = await openAs(browser, testInfo, 'Alice')
-  const bob = await openAs(browser, testInfo, 'Bob')
+  const a = await makeMember('Alice')
+  const b = await makeMember('Bob')
+  made.push(a, b)
+  await chatWith(a.token, b.id)
+  const alice = await openMember(browser, testInfo, a)
+  const bob = await openMember(browser, testInfo, b)
   try {
-    await openChatWith(alice.page, 'Bob')
-    await expect(alice.page.getByRole('heading', { name: 'Bob', level: 1 })).toBeVisible()
-    await openChatWith(bob.page, 'Alice')
-    await expect(bob.page.getByRole('heading', { name: 'Alice', level: 1 })).toBeVisible()
+    await openChatWith(alice.page, b.name)
+    await expect(alice.page.getByRole('heading', { name: b.name, level: 1 })).toBeVisible()
+    await openChatWith(bob.page, a.name)
+    await expect(bob.page.getByRole('heading', { name: a.name, level: 1 })).toBeVisible()
     await write(bob.page, 'first')
     await expect(bubbles(alice.page)).toHaveText(['first'])
 
