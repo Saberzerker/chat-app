@@ -1,17 +1,21 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Message } from '../api/api'
+import type { Member, Message } from '../api/api'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
 import { buildItems, type RowState } from './items'
 import { MAX_KEPT, type Pending } from './messages'
+import { nameOf } from './people'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
+import { systemText } from './system'
 
-const Row = memo(function Row({ content, mine, gap, time, state, onRetry, onDelete }: { content: string; mine: boolean; gap: boolean; time: string | null; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+const Row = memo(function Row({ content, mine, gap, time, sender, you, state, onRetry, onDelete }: { content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
+      {you && <span className="visually-hidden">{t('you')}</span>}
       <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
+        {sender && <bdi className="msg-sender">{sender}</bdi>}
         {content}
       </div>
       {time && <div className="msg-meta">{time}</div>}
@@ -44,6 +48,9 @@ type Props = {
   older: 'idle' | 'busy' | 'error'
   meId: string
   name: string
+  /** A group: others' messages carry their sender's name. `members` is only here so the names are looked up again when it changes. */
+  group: boolean
+  members: Member[]
   onOlder: (beforeApply: () => void) => void
   onRetryOlder: () => void
   onRetryUnsent: (clientId: string) => void
@@ -55,7 +62,7 @@ type Props = {
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -66,7 +73,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
   const [unseen, setUnseen] = useState(0)
   const [heard, setHeard] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
-  const items = useMemo(() => buildItems(messages, pending, meId), [messages, pending, meId, lang])
+  const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf), [messages, pending, meId, group, members, lang])
   const first = messages[0]?.seq
   const last = messages.at(-1)?.seq ?? 0
 
@@ -80,7 +87,8 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
       return
     }
     const added = before && last > before.last ? messages.filter((m) => m.seq > before.last && m.sender_id !== meId && m.kind === 'text') : []
-    if (added.length) setHeard(`${name}: ${added.at(-1)!.content}`)
+    const news = before && last > before.last ? messages.findLast((m) => m.seq > before.last && (m.kind === 'system' || added.includes(m))) : undefined
+    if (news) setHeard(news.kind === 'system' ? (systemText(news, meId) ?? '') : `${group ? nameOf(news.sender_id) : name}: ${news.content}`)
     if (!before || stick.current || pending.length > before.pending) {
       el.scrollTop = el.scrollHeight
       stick.current = true
@@ -158,8 +166,12 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
               <li key={it.key} className="msg-day">
                 {it.day}
               </li>
+            ) : 'system' in it ? (
+              <li key={it.key} className="msg-day msg-system">
+                {it.system}
+              </li>
             ) : (
-              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
+              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
             ),
           )}
         </ul>

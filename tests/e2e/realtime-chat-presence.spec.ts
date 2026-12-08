@@ -3,7 +3,7 @@ import { local } from '../support/local'
 import {
   broadcastOver, createPerson, deletePeople, grace, listen, mintToken, serverBroadcast, until, type Listener, type Person,
 } from '../support/realtime'
-import { API_PORT, startServer, stopServer } from '../support/server'
+import { API_PORT, startServer } from '../support/server'
 
 // Typing on chat:{id} and online status on presence:{user id}, with the real Spring server and real supabase-js clients.
 // Each refusal has an allowed control on the same wire.
@@ -47,8 +47,7 @@ test.beforeAll(async () => {
   direct = d.body.id
 })
 test.afterAll(async () => {
-  deletePeople([alice, bob, carol, dave])
-  await stopServer()
+  deletePeople([alice, bob, carol, dave]) // the server is shared with the other parallel specs: leave it running
 })
 test.afterEach(async () => {
   await Promise.all(open.map((l) => l.close()))

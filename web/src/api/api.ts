@@ -11,10 +11,10 @@ export class ApiError extends Error {
 }
 export type User = { id: string; username: string; display_name: string }
 export type Member = User & { role: string }
-export type Conversation = { id: string; type: string; members: Member[] }
+export type Conversation = { id: string; type: string; members: Member[]; name: string | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
-export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number }
+export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null }
 export type MessagePage = { messages: Message[]; has_more: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -46,3 +46,6 @@ export const getMessages = (id: string, from: { before?: number; after?: number 
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
 export const sendMessage = (id: string, clientId: string, content: string) =>
   call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content }))
+
+/** A new group; the creator is its admin. 201 gives the chat. */
+export const createGroup = (name: string, userIds: string[], signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'group', name, user_ids: userIds }), signal })

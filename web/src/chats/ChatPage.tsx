@@ -10,6 +10,8 @@ import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { remember } from './people'
+import { onUp } from './realtime'
 import { useChat } from './useChat'
 
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ok'; chat: Conversation }
@@ -20,16 +22,28 @@ export function ChatPage({ id }: { id: string }) {
   const wide = useWide()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     const ctl = new AbortController()
     getConversation(id, ctl.signal).then(
-      (chat) => !ctl.signal.aborted && setState({ status: 'ok', chat }),
-      (e) => !ctl.signal.aborted && setState({ status: e instanceof ApiError && (e.status === 404 || e.status === 400) ? 'missing' : 'error' }),
+      (chat) => {
+        if (ctl.signal.aborted) return
+        stale.current = false
+        remember(chat.members)
+        setState({ status: 'ok', chat })
+      },
+      (e) => {
+        if (ctl.signal.aborted) return
+        stale.current = true
+        // A chat already showing stays: an error screen would throw away the text being written.
+        setState((s) => (s.status === 'ok' ? s : { status: e instanceof ApiError && (e.status === 404 || e.status === 400) ? 'missing' : 'error' }))
+      },
     )
     return () => ctl.abort()
   }, [id, attempt])
+  useEffect(() => onUp(() => stale.current && setAttempt((n) => n + 1)), [])
 
   const opened = state.status === 'ok' ? state.chat.id : null
   useEffect(() => heading.current?.focus({ preventScroll: true }), [opened]) // a new page: tell screen readers
@@ -69,28 +83,43 @@ export function ChatPage({ id }: { id: string }) {
       </main>
     )
   }
+  const group = state.chat.type === 'group'
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
+  const title = (group ? state.chat.name : other.display_name) || t('someone')
   return (
     <main className="chat-page">
       <header className="chat-head">
         {back}
-        <Avatar name={other.display_name} size={36} className="avatar-other" />
-        <h1 ref={heading} tabIndex={-1} className="chat-name" title={other.display_name}>
-          <bdi>{other.display_name}</bdi>
-        </h1>
+        <Avatar name={title} size={36} group={group} className="avatar-other" />
+        <div className="chat-titles">
+          <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
+            <bdi>{title}</bdi>
+          </h1>
+          {group && <p className="chat-sub">{t('groupMembers', { n: state.chat.members.length })}</p>}
+        </div>
       </header>
-      <Thread id={state.chat.id} other={other} meId={me.id} wide={wide} />
+      <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} />
     </main>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: string; wide: boolean }) {
+function Thread({ id, title, group, members, meId, wide, onSystem }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void }) {
   const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const ok = state.status === 'ok'
   const empty = ok && state.messages.length === 0 && pending.length === 0
+  // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
+  // a system message newer than what was there at load; older ones also appear while scrolling back.
+  const known = useRef<number | null>(null)
+  const newest = state.messages.at(-1)?.seq ?? 0
+  const system = state.messages.findLast((m) => m.kind === 'system')?.seq ?? 0
+  useEffect(() => {
+    if (!group || !ok) return
+    if (known.current !== null && system > known.current) onSystem()
+    known.current = Math.max(known.current ?? newest, system)
+  }, [ok, system]) // eslint-disable-line react-hooks/exhaustive-deps -- newest counts only at load; onSystem is a new function each render
   return (
     <>
       {state.status === 'loading' && (
@@ -108,9 +137,9 @@ function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: st
       )}
       {empty && (
         <div className="chat-body chat-start">
-          <Avatar name={other.display_name} size={wide ? 80 : 72} className="avatar-other" />
+          <Avatar name={title} size={wide ? 80 : 72} group={group} className="avatar-other" />
           <div className="chat-start-name">
-            <bdi>{other.display_name}</bdi>
+            <bdi>{title}</bdi>
           </div>
           <p className="chat-start-text">{t('chatStart')}</p>
           <Button
@@ -127,9 +156,9 @@ function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: st
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={other.display_name} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
       )}
-      <Composer name={other.display_name} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
+      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
     </>
   )
 }

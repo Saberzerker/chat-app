@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
 // The address and the open dialog, kept in the browser's history so Back closes a dialog and a reload keeps the page.
-export type SoonTopic = 'inviteLink' | 'startRepoRoom' | 'newGroup' | 'newRepoRoom' | 'repoRooms'
-export type Modal = { kind: 'new-chat' } | { kind: 'new-menu' } | { kind: 'soon'; topic: SoonTopic }
+export type SoonTopic = 'inviteLink' | 'startRepoRoom' | 'newRepoRoom' | 'repoRooms'
+export type Modal = { kind: 'new-chat' } | { kind: 'new-group' } | { kind: 'new-menu' } | { kind: 'soon'; topic: SoonTopic }
 export type Route = { path: string; modal: Modal | null }
 
 // history.back() answers later (popstate). Until then a second close must do nothing, and anything else asked in
