@@ -203,6 +203,20 @@ New messages reach the browser through Supabase Realtime. The server announces t
 
 Free plan limits (https://supabase.com/docs/guides/realtime/limits): 200 concurrent connections (one per open browser tab), 100 messages a second (one message to two people counts as 2), 100 channel joins a second, 100 channels per connection, 256 KB per message. A 1-to-1 chat uses one connection per open tab and one channel each.
 
+### GitHub token (optional, for the repo viewer)
+
+The server reads public repos through GitHub's API (`/api/v1/repos/...`, `/api/v1/github/preview`). Without `GITHUB_TOKEN` it still starts and everything else works; the viewer then uses GitHub's no-token limit (60 requests an hour for the whole server). Cached answers help, but a busy day shows "try later" (503 `github_unavailable`) for repos not seen recently, and the repo overview is built from 4 small requests instead of 1. With a token the limit is 5000 an hour.
+
+Make a token that can see nothing private:
+
+1. Sign in to GitHub as your own account, then Settings > Developer settings > Personal access tokens > **Fine-grained tokens** > Generate new token. (Never a classic token: classic tokens can reach private repos.)
+2. Name it `chat-app-server`, set an expiry (a year is the longest that suits you), and under **Repository access** choose **Public repositories (read-only)**.
+3. Add **no** permissions (leave every list at "No access"). Public data needs none.
+4. Generate, copy the token once, and put it in `.env` as `GITHUB_TOKEN=...`. Then `docker compose up -d --build`.
+5. Check: a private repo of yours opened in the app must say the repo was not found. If it opens, the token is wrong: delete it and redo step 1.
+
+When it expires or is revoked GitHub answers 401; the server logs "GitHub rejected GITHUB_TOKEN" and the viewer says "try later" until you replace it.
+
 ### Where each value comes from (Supabase)
 
 | Name | Where you get it |

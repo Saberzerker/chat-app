@@ -18,4 +18,6 @@ services:
       # Required: demo login (Alice and Bob). Only ever sent to Supabase's admin API.
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
       DEMO_EMAIL_DOMAIN: ${DEMO_EMAIL_DOMAIN:-demo.chat-app.invalid}
+      # Optional: the repo viewer. Empty is fine (tiny no-token GitHub limits). See docs/setup.md, "GitHub token".
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     restart: unless-stopped
