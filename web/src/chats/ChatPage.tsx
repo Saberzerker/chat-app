@@ -88,11 +88,11 @@ export function ChatPage({ id }: { id: string }) {
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
 function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: string; wide: boolean }) {
-  const { state, older, loadOlder, send, retry, retryOlder, trim } = useChat(id)
+  const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const ok = state.status === 'ok'
-  const empty = ok && state.messages.length === 0 && state.pending.length === 0
+  const empty = ok && state.messages.length === 0 && pending.length === 0
   return (
     <>
       {state.status === 'loading' && (
@@ -137,7 +137,7 @@ function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: st
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={state.pending} hasMore={state.hasMore} older={older} meId={meId} name={other.display_name} onOlder={loadOlder} onRetryOlder={retryOlder} onTrim={trim} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={other.display_name} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
       )}
       <Composer name={other.display_name} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
     </>

@@ -42,17 +42,6 @@ describe('pending messages', () => {
   test('settle drops exactly the ones the server has, matched by client_id', () => {
     expect(settle([p('client-3'), p('x')], [msg(3)]).map((q) => q.clientId)).toEqual(['x'])
   })
-  test('our own message arriving live settles it, and the POST answer afterwards adds nothing', () => {
-    let s = chatReducer(chatReducer(initialChat, { t: 'loaded', page: { messages: range(1, 2), has_more: false } }), { t: 'queued', pending: p('client-3') })
-    s = chatReducer(s, { t: 'incoming', messages: [msg(3, { sender_id: 'me' })] }) // live first
-    s = chatReducer(s, { t: 'incoming', messages: [msg(3, { sender_id: 'me' })] }) // then the answer to the send
-    expect(s.pending).toEqual([])
-    expect(s.messages.map((m) => m.seq)).toEqual([1, 2, 3])
-  })
-  test('a failed send stays pending, marked, until the server has it', () => {
-    const s = chatReducer(chatReducer(initialChat, { t: 'queued', pending: p('a') }), { t: 'unsent', clientId: 'a' })
-    expect(s.pending[0].failed).toBe(true)
-  })
 })
 
 describe('the chat state', () => {

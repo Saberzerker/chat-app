@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { getMessages, sendMessage, type Message } from '../api/api'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { getMessages, type Message } from '../api/api'
 import { chatReducer, initialChat } from './chatState'
+import { type Pending, settle } from './messages'
+import { enqueue, getUnsent, onSaved, removeUnsent, retryUnsent, subscribeOutbox } from './outbox'
 import { onMessage, onUp } from './realtime'
 
 type Run = { loaded: boolean; upEarly: boolean; running: boolean; again: boolean; top: number }
@@ -15,7 +17,6 @@ export function useChat(id: string) {
   const top0 = state.messages[0]?.seq
   useEffect(() => void (first.current = top0), [top0])
   // top: the newest seq held with nothing missing before it. Anything past top + 1 means a message was missed.
-  const sending = useRef<Promise<unknown>>(Promise.resolve()) // sends go one after the other, so they are saved in the order they were written
   const run = useRef<Run>({ loaded: false, upEarly: false, running: false, again: false, top: 0 })
 
   /** Everything after `top`, page by page, merged by seq. One run at a time; a call during a run makes it go round again. */
@@ -76,8 +77,9 @@ export function useChat(id: string) {
 
   useEffect(() => {
     const offMessage = onMessage((m) => m.conversation_id === id && accept(m))
+    const offSaved = onSaved((m) => m.conversation_id === id && accept(m)) // the answer to one of our sends, from this tab or another
     const offUp = onUp(() => (run.current.loaded ? void catchUp() : (run.current.upEarly = true)))
-    return () => (offMessage(), offUp())
+    return () => (offMessage(), offSaved(), offUp())
   }, [id, accept, catchUp])
 
   const busy = older === 'busy'
@@ -98,18 +100,16 @@ export function useChat(id: string) {
     [id, busy],
   )
 
-  const send = useCallback(
-    (content: string) => {
-      const clientId = crypto.randomUUID()
-      dispatch({ t: 'queued', pending: { clientId, content, at: Date.now(), failed: false } })
-      sending.current = sending.current.then(() => sendMessage(id, clientId, content)).then(accept, () => dispatch({ t: 'unsent', clientId }))
-    },
-    [id, accept],
+  // What is on its way: the unsent list kept by outbox.ts, minus anything the server already shows us.
+  const unsent = useSyncExternalStore(subscribeOutbox, getUnsent)
+  const pending: Pending[] = useMemo(
+    () => settle(unsent.filter((u) => u.chatId === id).map((u) => ({ clientId: u.clientId, content: u.content, at: u.at, failed: u.failed })), state.messages),
+    [unsent, id, state.messages],
   )
 
   const retry = () => {
     dispatch({ t: 'loading' })
     setAttempt(attempt + 1)
   }
-  return { state, older, loadOlder, send, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
+  return { state, pending, older, loadOlder, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
 }

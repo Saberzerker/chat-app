@@ -1,6 +1,9 @@
+import { useEffect } from 'react'
 import { ChatPage } from '../chats/ChatPage'
 import { ChatsPane } from '../chats/ChatsPane'
+import { startOutbox } from '../chats/outbox'
 import { useLive } from '../chats/useLive'
+import { ReconnectingBanner } from '../connection/ReconnectingBanner'
 import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
 import { NewMenuSheet } from '../newchat/NewMenu'
@@ -23,6 +26,9 @@ export function Frame() {
   const route = useRoute()
   const wide = useWide()
   useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats)
+
+  const meId = data.status === 'ready' ? data.me.id : null
+  useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats
 
   if (data.status !== 'ready') {
     return (
@@ -66,13 +72,22 @@ export function Frame() {
               </button>
               <ProfileMenu me={me} placement="up" className="avatar-btn avatar-btn--rail" />
             </nav>
-            <ChatsPane wide />
-            {chatId ? <ChatPage id={chatId} key={chatId} /> : <PickChat />}
+            <div className="app-main">
+              <ReconnectingBanner />
+              <div className="app-panes">
+                <ChatsPane wide />
+                {chatId ? <ChatPage id={chatId} key={chatId} /> : <PickChat />}
+              </div>
+            </div>
           </>
         ) : chatId ? (
-          <ChatPage id={chatId} key={chatId} />
+          <>
+            <ReconnectingBanner />
+            <ChatPage id={chatId} key={chatId} />
+          </>
         ) : (
           <>
+            <ReconnectingBanner />
             <ChatsPane wide={false} />
             <nav aria-label={t('mainNav')} className="tabbar">
               <Link to="/" aria-current="page" className="tab is-current">

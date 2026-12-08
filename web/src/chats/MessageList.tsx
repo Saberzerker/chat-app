@@ -2,15 +2,16 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import type { Message } from '../api/api'
 import { t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
-import { ClockIcon, Spinner } from '../shared/icons'
+import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
 import { buildItems, type RowState } from './items'
 import { MAX_KEPT, type Pending } from './messages'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
 
-const Row = memo(function Row({ content, mine, gap, time, state }: { content: string; mine: boolean; gap: boolean; time: string | null; state?: RowState }) {
+const Row = memo(function Row({ content, mine, gap, time, state, onRetry, onDelete }: { content: string; mine: boolean; gap: boolean; time: string | null; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+  const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
-      <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state ? ' is-pending' : ''}`} dir="auto">
+      <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
         {content}
       </div>
       {time && <div className="msg-meta">{time}</div>}
@@ -20,7 +21,18 @@ const Row = memo(function Row({ content, mine, gap, time, state }: { content: st
           {t('sending')}
         </div>
       )}
-      {state === 'failed' && <div className="msg-meta msg-meta--failed">{t('notSent')}</div>}
+      {state === 'failed' && (
+        <div className="msg-meta msg-meta--failed" role="alert">
+          <AlertIcon />
+          <span>{t('notSent')}</span>
+          <button type="button" className="btn-secondary unsent-btn unsent-btn--retry" aria-label={t('retrySendNamed', { text: named })} onClick={onRetry}>
+            {t('retrySend')}
+          </button>
+          <button type="button" className="btn-secondary unsent-btn" aria-label={t('deleteUnsentNamed', { text: named })} onClick={onDelete}>
+            {t('deleteUnsent')}
+          </button>
+        </div>
+      )}
     </li>
   )
 })
@@ -34,6 +46,8 @@ type Props = {
   name: string
   onOlder: (beforeApply: () => void) => void
   onRetryOlder: () => void
+  onRetryUnsent: (clientId: string) => void
+  onDeleteUnsent: (clientId: string) => void
   onTrim: () => void
 }
 
@@ -41,7 +55,7 @@ type Props = {
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, onOlder, onRetryOlder, onTrim }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -77,6 +91,12 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
     }
     if (stick.current && messages.length > MAX_KEPT) onTrim()
   }, [first, last, pending.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
+
+  // The button that was pressed disappears: keep the keyboard place in the list.
+  const act = (fn: (id: string) => void, id?: string) => {
+    if (id) fn(id)
+    box.current?.focus()
+  }
 
   // The box shrinks when the composer grows or the phone keyboard opens: stay at the bottom if we were there.
   useEffect(() => {
@@ -139,7 +159,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, onO
                 {it.day}
               </li>
             ) : (
-              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} state={it.state} />
+              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
             ),
           )}
         </ul>

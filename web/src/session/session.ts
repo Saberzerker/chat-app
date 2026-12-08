@@ -1,3 +1,4 @@
+import { clearAllUnsent } from '../chats/unsent'
 import { forgetAccount, getAccount, getPending, isProvider, rememberAccount, setPending, type Provider } from './remembered'
 
 // The login session. The access token lives in this variable only, never in storage. The refresh token is an HttpOnly cookie
@@ -176,6 +177,7 @@ function endLocally() {
   mePromise = null
   currentSub = null
   forgetAccount()
+  clearAllUnsent() // logging out on purpose: unsent messages go too (a session that ends by itself keeps them)
   setPending(null)
   set({ status: 'out', failed: null })
 }

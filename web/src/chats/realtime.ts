@@ -17,6 +17,14 @@ export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
 /** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
 export const onUp = (fn: () => void) => add(upFns, fn)
 
+export type Live = 'connecting' | 'up' | 'down'
+let live: Live = 'connecting'
+const liveFns = new Set<() => void>()
+export const getLive = () => live
+/** Runs when the connection goes up or down (not while it is still being opened for the first time). */
+export const onLive = (fn: () => void) => add(liveFns, fn)
+const setLive = (l: Live) => l !== live && ((live = l), liveFns.forEach((f) => f()))
+
 const isMessage = (p: unknown): p is Message => {
   const m = p as Message | null
   return !!m && typeof m.seq === 'number' && typeof m.conversation_id === 'string' && typeof m.sender_id === 'string' && typeof m.client_id === 'string'
@@ -42,12 +50,14 @@ export function connectLive(userId: string): () => void {
       if (stopped || ch !== channel) return
       if (status === 'SUBSCRIBED') {
         failures = 0
+        setLive('up')
         upFns.forEach((f) => f())
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         // Start over on a fresh channel after a pause that grows to half a minute.
         channel = null
+        setLive('down')
         void client?.removeChannel(ch)
-        retry = setTimeout(() => void join(), Math.min(30_000, 1000 * 2 ** failures++))
+        retry = setTimeout(() => ((retry = undefined), void join()), Math.min(30_000, 1000 * 2 ** failures++))
       }
     })
   }
@@ -61,6 +71,15 @@ export function connectLive(userId: string): () => void {
     void join()
   })
 
+  // The network came back while we were waiting to retry: do not wait out the rest of the pause.
+  const onOnline = () => {
+    if (retry === undefined || stopped) return
+    clearTimeout(retry)
+    retry = undefined
+    void join()
+  }
+  addEventListener('online', onOnline)
+
   let token = getToken()
   const unSession = onSession(() => {
     const now = getToken()
@@ -71,6 +90,8 @@ export function connectLive(userId: string): () => void {
   return () => {
     stopped = true
     clearTimeout(retry)
+    removeEventListener('online', onOnline)
+    setLive('connecting')
     unSession()
     const c = client
     client = null

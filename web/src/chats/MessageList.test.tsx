@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { MessageList } from './MessageList'
 import { range } from './testData'
@@ -16,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', onOlder: () => {}, onRetryOlder: () => {}, onTrim: () => {} }
+const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {} }
 const box = () => screen.getByRole('region', { name: 'Messages' })
 
 test('opens at the newest message', () => {
@@ -49,4 +50,16 @@ test('a new message follows the reader at the bottom, but not one who scrolled u
   view.rerender(<MessageList {...props} messages={range(51, 102)} />)
   expect(box().scrollTop).toBe(1000) // reading: not moved
   expect(screen.getByRole('button', { name: /Latest/ })).toHaveTextContent('1')
+})
+
+test('a failed message shows Not sent with Retry and Delete, each by name, and they report which message', async () => {
+  const retry = vi.fn()
+  const del = vi.fn()
+  const failed = [{ clientId: 'c1', content: 'Pushed a fix', at: Date.now(), failed: true }]
+  render(<MessageList {...props} hasMore={false} messages={range(1, 3)} pending={failed} onRetryUnsent={retry} onDeleteUnsent={del} />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Not sent')
+  await userEvent.click(screen.getByRole('button', { name: /Retry sending: Pushed a fix/ }))
+  await userEvent.click(screen.getByRole('button', { name: /Delete unsent message: Pushed a fix/ }))
+  expect(retry).toHaveBeenCalledWith('c1')
+  expect(del).toHaveBeenCalledWith('c1')
 })

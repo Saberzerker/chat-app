@@ -248,7 +248,18 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .msg--in .msg-bubble{border-start-start-radius:var(--radius-20);border-end-start-radius:var(--radius-6)}
 .msg-bubble.is-pending{opacity:var(--opacity-70)}
 .msg-meta{display:flex;align-items:center;gap:var(--space-5);margin-block:var(--space-3) 0;margin-inline:var(--space-4);font-size:var(--font-size-12);color:var(--color-muted)}
-.msg-meta--failed{color:var(--color-danger-text)}
+.msg-meta--failed{gap:var(--space-8);margin-block-start:var(--space-6);margin-inline:var(--space-2);font-size:var(--font-size-13);color:var(--color-danger-text);flex-wrap:wrap;justify-content:flex-end}
+.msg-meta--failed svg{width:15px;height:15px;flex:none}
+.msg-bubble.is-failed{box-shadow:var(--shadow-outline-danger)}
+.unsent-btn{min-height:var(--size-32);padding-block:0;padding-inline:var(--space-12);border-radius:var(--radius-16);font-size:var(--font-size-13);color:var(--color-muted)}
+.unsent-btn--retry{background:var(--color-raised);font-weight:var(--font-weight-600);color:var(--color-text)}
+/* Screen 19: the reconnecting banner, above the list and chat */
+.conn-banner{padding-block:calc(var(--space-10) + env(safe-area-inset-top, 0px)) var(--space-10);padding-inline:var(--space-16);font-size:var(--font-size-13p5)}
+.conn-banner svg{flex:none;color:var(--color-waiting)}
+.conn-text{flex:1;min-width:0}
+.conn-hint{color:var(--color-muted)}
+.app-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.app-panes{flex:1;min-height:0;display:flex}
 .msg-day{align-self:center;margin-block:var(--space-14) var(--space-8);font-size:var(--font-size-12);color:var(--color-muted)}
 .msg-older{min-height:var(--size-40);display:flex;align-items:center;justify-content:center;gap:var(--space-10);color:var(--color-muted);font-size:var(--font-size-13)}
 .msg-older>span{display:flex;align-items:center;gap:var(--space-8)}
@@ -301,6 +312,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 }
 
 @media (min-width:760px){
+  .conn-banner{padding-block:var(--space-9);padding-inline:var(--space-20);font-size:var(--font-size-14)}
   .app{flex-direction:row;transition:filter var(--duration-sheet) var(--ease-out)}
   .app[data-blur="profile"]{filter:blur(var(--blur-10))}
   .app[data-blur="started"]{filter:blur(var(--blur-4))}
