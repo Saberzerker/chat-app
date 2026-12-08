@@ -1,0 +1,11 @@
+name: Local Supabase
+description: Starts Supabase on this machine with a signing key made during the run (no stored secrets).
+runs:
+  using: composite
+  steps:
+    - name: Start local Supabase
+      shell: bash
+      run: |
+        echo '[]' > supabase/signing_keys.json
+        npx --yes supabase@2.122.0 gen signing-key --algorithm ES256 --append
+        npx --yes supabase@2.122.0 start

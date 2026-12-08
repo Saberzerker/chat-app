@@ -1,0 +1,34 @@
+# Server for the browser tests ONLY. Separate project and port from the live docker-compose.yml:
+# it never reads the repo's .env (every value below is written out) and never touches chat-app-server-1.
+# Always run it as: docker compose -f tests/docker-compose.yml --env-file tests/support/compose.env ...
+# (tests/support/server.ts does that). It needs the local Supabase running.
+name: chat-app-e2e
+
+services:
+  # The server shares this container's network, so inside it 127.0.0.1:55321 and :55322 are the host's local
+  # Supabase. The server insists a token's issuer equals SUPABASE_URL, and local tokens say 127.0.0.1.
+  bridge:
+    image: alpine/socat:1.8.0.3
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        socat TCP-LISTEN:55321,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:55321 &
+        exec socat TCP-LISTEN:55322,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:55322
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  server:
+    build: ../server
+    network_mode: service:bridge
+    depends_on:
+      - bridge
+    environment:
+      ALLOWED_ORIGINS: http://localhost:5173
+      SUPABASE_URL: http://127.0.0.1:55321
+      DATABASE_URL: jdbc:postgresql://127.0.0.1:55322/postgres
+      DATABASE_USER: postgres
+      # Passed in by tests/support/server.ts from `supabase status`; compose fails if it is missing.
+      DATABASE_PASSWORD: ${E2E_DATABASE_PASSWORD:?}

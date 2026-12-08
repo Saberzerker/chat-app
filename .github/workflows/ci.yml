@@ -21,6 +21,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - uses: ./.github/actions/local-supabase
       - run: ./mvnw test
         working-directory: server
 
@@ -59,6 +60,7 @@ jobs:
         working-directory: web
       - run: npm ci
         working-directory: tests
+      - uses: ./.github/actions/local-supabase
       - run: npx playwright install --with-deps chromium
         working-directory: tests
       - run: npm test

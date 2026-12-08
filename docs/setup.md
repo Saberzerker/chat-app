@@ -4,11 +4,11 @@ Part 1 runs everything on your own computer. Part 2 puts it on the internet (tas
 
 ## Part 1: run it locally
 
-You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the locked packages in `web/` and `tests/` need at least that, and vitest rules out 23). To run the server tests you also need JDK 21. Nothing else.
+You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the locked packages in `web/` and `tests/` need at least that, and vitest rules out 23). To run the server tests you also need JDK 21. The server also needs a Supabase project: the live one (Part 3) for `docker compose`, or the local one (below) for tests and local-only work.
 
 1. Clone the repo and open a terminal in its folder.
-2. Optional: `cp .env.example .env` in the repo root and edit it (server settings only). Every value has a working default, so you can skip this. The website reads its own `web/.env` (copy `web/.env.example`), also optional.
-3. Start the server:
+2. `cp .env.example .env` in the repo root and fill it in (Part 3 says where each value comes from). The server stops at start if `SUPABASE_URL` or the `DATABASE_*` settings are empty. The website needs no `.env`.
+3. Start the server (this is the live server, using the live Supabase):
 
    ```
    docker compose up --build
@@ -28,7 +28,19 @@ You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the lock
 
 Tests: server `cd server && ./mvnw test`; website `cd web && npm test`.
 
-Browser tests (they start the website and the Docker container themselves, and stop the container when done):
+### Local Supabase (for the server tests and the browser tests)
+
+A Supabase that runs in Docker on your computer, with nothing in it you care about. Ports are 55320-55329 (Windows reserves the default ones). From the repo root:
+
+```
+echo [] > supabase/signing_keys.json
+npx supabase@2.122.0 gen signing-key --algorithm ES256 --append
+npx supabase@2.122.0 start
+```
+
+The first two lines make a private signing key once (the file is git-ignored; without it local tokens use the weaker shared-secret kind and the server refuses them). Only login, the Data API, Postgres and Realtime run (`supabase/config.toml` turns off the rest). `npx supabase@2.122.0 stop` stops it. The server tests read its addresses and keys from `npx supabase@2.122.0 status -o env` each time; nothing is stored. A migration you add under `supabase/migrations/` is applied by `npx supabase@2.122.0 db reset`.
+
+### Browser tests
 
 ```
 cd web && npm ci
@@ -36,9 +48,16 @@ cd ../tests && npm ci
 npm test
 ```
 
-**Warning: the browser tests stop the server container when they finish, so a live site goes offline. Restart it with `docker compose up -d`.** Locally they use Microsoft Edge, so nothing else needs installing. Only with `CI` set (as on GitHub) do they use Playwright's bundled Chromium; then run `npx playwright install --with-deps chromium` first. Failures leave screenshots and traces in `tests/test-results`.
+The local Supabase must be running. The tests start the website and their own server container, and remove nothing of yours:
 
-GitHub runs all of these on every push (`.github/workflows/ci.yml`); a failed browser run uploads `tests/test-results` as the `test-results` artifact.
+- The test server is a separate Compose project, `chat-app-e2e` (`tests/docker-compose.yml`), on `http://127.0.0.1:18080`. It uses only local Supabase values, never reads the repo's `.env`, and never touches the live `chat-app-server-1` or port 8080. The live site keeps running while they run.
+- The website for the tests is started with `API_PROXY_TARGET=http://127.0.0.1:18080`. (`web/vite.config.ts` forwards `/api` to `API_PROXY_TARGET`, default `http://localhost:8080`.) They never reuse a dev server that is already running, so stop yours first: the test run fails at once if port 5173 is taken.
+- Inside the container, `127.0.0.1:55321` (Supabase) and `:55322` (Postgres) are forwarded to your computer by a small `alpine/socat` helper container. The server insists a token's issuer equals `SUPABASE_URL`, and local tokens say `http://127.0.0.1:55321/auth/v1`, so the server must see Supabase at exactly that address.
+- To use this server by hand: `docker compose -p chat-app-e2e -f tests/docker-compose.yml --env-file tests/support/compose.env up -d --build` with `E2E_DATABASE_PASSWORD` set to the local database password from `supabase status -o env`, then `API_PROXY_TARGET=http://127.0.0.1:18080 npm run dev` in `web/`. Remove it with the same command ending in `down`. Always keep the `-p` and `-f` flags: a plain `docker compose down` would stop the live server.
+
+Locally they use Microsoft Edge, so nothing else needs installing. Only with `CI` set (as on GitHub) do they use Playwright's bundled Chromium; then run `npx playwright install --with-deps chromium` first. Failures leave screenshots and traces in `tests/test-results`.
+
+GitHub runs all of these on every push (`.github/workflows/ci.yml`). The server and browser jobs start the local Supabase themselves (`.github/actions/local-supabase`) with a signing key made during the run, so no secrets are stored in GitHub. A failed browser run uploads `tests/test-results` as the `test-results` artifact.
 
 ### Settings
 
@@ -48,7 +67,7 @@ GitHub runs all of these on every push (`.github/workflows/ci.yml`); a failed br
 
 The website calls the relative path `/api/v1/...`, so it needs no address setting. Locally, `npm run dev` and `npm run preview` (in `web/`) forward `/api` to `http://localhost:8080`. On Vercel, `web/vercel.json` forwards `/api` to the server's Funnel address. Forwarded requests still carry the website's address as their Origin, so `ALLOWED_ORIGINS` is still required.
 
-Supabase and other services are not used yet (stage 2), so there are no keys for them.
+`SUPABASE_URL`, `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and `FEATURED_USERNAME` are explained in `.env.example` and in Part 3.
 
 ## Part 2: go live (S1-6)
 
@@ -98,3 +117,85 @@ Edit `web/vercel.json`: replace the host in `destination` (currently `https://sp
 |---|---|
 | Funnel address in `web/vercel.json` | The address `tailscale funnel` prints (or Tailscale Admin console > Machines, your device's name plus the tailnet name under DNS). |
 | `ALLOWED_ORIGINS` | Your Vercel project's production address (Vercel project > Domains). |
+
+## Part 3: the live Supabase project (stage 2)
+
+Supabase holds the accounts and the database. Menu names below are from Supabase's current dashboard (https://supabase.com/dashboard); if one has moved, search for it in the project's search box. Docs: https://supabase.com/docs/guides/auth/signing-keys, https://supabase.com/docs/guides/getting-started/api-keys, https://supabase.com/docs/guides/auth/redirect-urls.
+
+You need your website's address below, written `<website>` (for example `https://<project>.vercel.app`). `<project-ref>` is the short id in your Supabase project's address.
+
+### 1. Create the project
+
+1. https://supabase.com/dashboard > **New project**. Pick a region near you and a strong database password. Save the password in `.env` as `DATABASE_PASSWORD` right away.
+2. `SUPABASE_URL` is `https://<project-ref>.supabase.co`: **Project Settings > Data API > Project URL**.
+
+### 2. Check the JWT signing key is asymmetric
+
+**Project Settings > JWT Keys > JWT Signing Keys** tab. The **Current key** must be **ECC (P-256)** (or RSA). If it says **Legacy HS256 (Shared Secret)**, click **Migrate JWT secret**, then on the new standby key click **Rotate keys**. The server refuses HS256 tokens, so with a shared-secret key every login would fail. Check from your computer (this prints only public keys): open `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`; it must list a key with `"alg":"ES256"` (or `RS256`).
+
+### 3. Apply the database tables
+
+The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added:
+
+```
+npx supabase@2.122.0 login
+npx supabase@2.122.0 link --project-ref <project-ref>
+npx supabase@2.122.0 db push --dry-run
+npx supabase@2.122.0 db push
+```
+
+`login` opens a browser; `link` asks for the database password; `--dry-run` lists what would run without changing anything. (Alternative with no CLI: **SQL Editor** > paste each migration file in order > **Run**; but then Supabase does not record it as applied, so use the CLI after that only if you reset the database first.)
+
+### 4. Database connection (session pooler)
+
+Click **Connect** at the top of the project. Under **Connection string**, set **Method** to **Session pooler** (the direct connection is IPv6 only, which Docker Desktop on Windows usually cannot reach). From it fill in `.env`:
+
+- `DATABASE_URL=jdbc:postgresql://<pooler host>:5432/postgres?sslmode=require` (host and port from the string; note the `jdbc:` start and `?sslmode=require` end)
+- `DATABASE_USER=postgres.<project-ref>`
+
+### 5. API keys (from S2-11)
+
+The server will use the new key kinds only. **Project Settings > API Keys**:
+
+- `SUPABASE_PUBLISHABLE_KEY`: the **Publishable key** tab, the key starting `sb_publishable_`.
+- `SUPABASE_SECRET_KEY`: the **Secret keys** tab > **New secret key** > copy the value (starts `sb_secret_`; shown in full only when you reveal it). It can do anything in the project, so it goes only in `.env`.
+- Never use the **Legacy API Keys** tab (`anon`, `service_role`). They are the old kind, are tied to the shared-secret signing key, and the server does not accept them.
+- `SITE_URL` is `<website>` with no trailing slash.
+
+Until S2-11 lands the server reads none of these three; they are listed in `.env.example` so you can fill them in early.
+
+### 6. Login redirect addresses
+
+**Authentication > URL Configuration**:
+
+- **Site URL**: `<website>`.
+- **Redirect URLs** > **Add URL**, add both: `<website>/api/v1/auth/callback` and `http://localhost:5173/api/v1/auth/callback`. (Supabase matches the full address; local development at `http://localhost:5173` goes through the same path because the dev server forwards `/api`.) Remove any other entries.
+
+### 7. GitHub and Google login
+
+**Authentication > Sign In / Providers**. Open **GitHub** and **Google**; each shows a **Callback URL** like `https://<project-ref>.supabase.co/auth/v1/callback`. That address (not the website's) is what GitHub and Google must be told.
+
+- GitHub (https://supabase.com/docs/guides/auth/social-sign-in/auth-github): https://github.com/settings/developers > **OAuth Apps > New OAuth App**. Application name: anything. Homepage URL: `<website>`. Authorization callback URL: Supabase's Callback URL. **Register application**, then **Generate a new client secret**. Paste the **Client ID** and **Client Secret** into Supabase's GitHub provider, switch **Enable Sign in with GitHub** on, and **Save**.
+- Google (https://supabase.com/docs/guides/auth/social-sign-in/auth-google): https://console.cloud.google.com > create or pick a project > **Google Auth Platform** (older name: APIs & Services > OAuth consent screen): set it up (External, app name, support email), then **Clients > Create client**, type **Web application**. Under **Authorized JavaScript origins** add `<website>` and `http://localhost:5173`; under **Authorized redirect URIs** add Supabase's Callback URL. Copy the **Client ID** and **Client secret** into Supabase's Google provider, switch it on, and **Save**. Leave **Skip nonce checks** off.
+
+These secrets live only in the Supabase dashboard, not in `.env`.
+
+### 8. Turn off email sign-in
+
+People log in only with GitHub or Google. Still on **Authentication > Sign In / Providers**, open **Email** and switch **Enable Email provider** off, then **Save**.
+
+Know what this does before you do it: it turns the whole email login method off, not just sign-up. Tried on the local Supabase: a new sign-up is refused ("Email signups are disabled") and an existing user's email-and-password login is refused too ("Email logins are disabled"). Accounts that log in through GitHub or Google are not affected. Do not use **Allow new users to sign up** instead: it also refuses first-time GitHub and Google logins, so nobody new could join.
+
+So if the demo accounts Alice and Bob are email-and-password users in Supabase, they can no longer log in through Supabase's password login once this is off. Their login must be built another way (decided in S2-2 and S2-11) before you switch it off, or leave Email on until then.
+
+### Where each value comes from (Supabase)
+
+| Name | Where you get it |
+|---|---|
+| `SUPABASE_URL` | Project Settings > Data API > Project URL |
+| `DATABASE_URL`, `DATABASE_USER` | Connect > Connection string > Method: Session pooler |
+| `DATABASE_PASSWORD` | The password you set when creating the project (Project Settings > Database to reset it) |
+| `SUPABASE_PUBLISHABLE_KEY` (from S2-11) | Project Settings > API Keys > Publishable key |
+| `SUPABASE_SECRET_KEY` (from S2-11) | Project Settings > API Keys > Secret keys |
+| `SITE_URL` (from S2-11) | Your Vercel project's production address |
+| GitHub and Google client ID and secret | GitHub OAuth App and Google Cloud client (step 7); pasted into Supabase only |

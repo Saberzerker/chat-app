@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { API_PORT } from './support/server'
 
 const CI = !!process.env.CI
 
@@ -24,6 +25,8 @@ export default defineConfig({
     command: 'npm run dev',
     cwd: '../web',
     url: 'http://localhost:5173',
-    reuseExistingServer: !CI,
+    // Never reuse a dev server already running: it might proxy /api to the live server on 8080.
+    reuseExistingServer: false,
+    env: { API_PROXY_TARGET: `http://127.0.0.1:${API_PORT}` },
   },
 })
