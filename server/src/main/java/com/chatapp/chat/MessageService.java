@@ -26,7 +26,7 @@ class MessageService {
     /** Counted in characters (an emoji is one). */
     static final int MAX_TEXT = 4000;
     private static final Logger log = LoggerFactory.getLogger(MessageService.class);
-    private static final String COLUMNS = "id, conversation_id, sender_id, seq, client_id, kind, content, created_at";
+    private static final String COLUMNS = "id, conversation_id, sender_id, seq, client_id, kind, content, created_at, edited_at, deleted_at, changed_seq";
 
     private final JdbcClient db;
     private final Members members;
@@ -99,6 +99,8 @@ class MessageService {
      */
     Page page(UUID me, UUID chat, Long before, Long after) {
         boolean forward = after != null;
+        // Read first: a change committed after this is replayed by /changes, never missed.
+        long changeSeq = db.sql("select change_seq from public.conversations where id = :c").param("c", chat).query(Long.class).optional().orElse(0L);
         // One statement reads the member row and the messages, so a removal cannot slip in between.
         List<Message> rows = db.sql("select x.* from public.messages x join public.conversation_members me on me.conversation_id = x.conversation_id"
                         + " and me.user_id = :me where x.conversation_id = :c and x.deleted_at is null and " + Members.sees("x.seq", "me") + " and "
@@ -115,7 +117,7 @@ class MessageService {
         if (!forward) {
             Collections.reverse(page);
         }
-        return new Page(withStatus(me, chat, page), more);
+        return new Page(withStatus(me, chat, page), more, changeSeq);
     }
 
     /** Ticks for the caller's own messages on this page; costs one small query, and none when the page has none of theirs. */
@@ -127,10 +129,11 @@ class MessageService {
         return page.stream().map(m -> m.senderId().equals(me) && !"system".equals(m.kind()) ? m.withStatus(ReceiptService.status(m.createdAt(), m.seq(), others)) : m).toList();
     }
 
-    private static Message message(ResultSet rs, int i) throws SQLException {
+    static Message message(ResultSet rs, int i) throws SQLException {
         return new Message(rs.getObject("id", UUID.class), rs.getObject("conversation_id", UUID.class),
                 rs.getObject("sender_id", UUID.class), rs.getLong("seq"), rs.getObject("client_id", UUID.class),
-                rs.getString("kind"), rs.getString("content"), ConversationService.instant(rs, "created_at"));
+                rs.getString("kind"), rs.getString("content"), ConversationService.instant(rs, "created_at"), null,
+                ConversationService.instant(rs, "edited_at"), ConversationService.instant(rs, "deleted_at"), rs.getObject("changed_seq", Long.class));
     }
 
     /** Says nothing about the other chat. */

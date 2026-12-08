@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.chatapp.chat.Message;
+import com.chatapp.chat.MessageChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.config.AppProperties;
 import com.sun.net.httpserver.HttpServer;
@@ -120,6 +121,31 @@ class RealtimeAnnouncerTests {
             assertThat(p.get("content").asString()).isEqualTo("hello \"you\"");
             assertThat(p.get("created_at").asString()).isEqualTo("2026-12-08T10:00:00Z");
         }
+    }
+
+    @Test
+    void anEditIsAnnouncedWithTheNewTextAndADeleteWithIdsOnly() throws Exception {
+        announcerFor(start(), 3);
+        UUID a = UUID.randomUUID(), chat = UUID.randomUUID(), msg = UUID.randomUUID();
+        Instant at = Instant.parse("2026-12-08T10:05:00Z");
+        announcer.on(new MessageChanged(chat, msg, 7, false, "new text", at, null, 4, List.of(a)));
+        announcer.on(new MessageChanged(chat, msg, 7, true, null, null, at, 5, List.of(a)));
+        until(() -> hits.size() == 2);
+        JsonNode updated = null, deleted = null;
+        for (Hit h : hits) {
+            JsonNode m = JSON.readTree(h.body()).get("messages").get(0);
+            if (m.get("event").asString().equals("message.updated")) updated = m; else deleted = m;
+        }
+        assertThat(updated.get("topic").asString()).isEqualTo("user:" + a);
+        assertThat(updated.get("payload").get("content").asString()).isEqualTo("new text");
+        assertThat(updated.get("payload").get("edited_at").asString()).isEqualTo("2026-12-08T10:05:00Z");
+        assertThat(updated.get("payload").get("change_seq").asLong()).isEqualTo(4);
+        JsonNode p = deleted.get("payload");
+        assertThat(deleted.get("event").asString()).isEqualTo("message.deleted");
+        assertThat(p.get("id").asString()).isEqualTo(msg.toString());
+        assertThat(p.has("content")).isFalse();
+        assertThat(p.get("deleted_at").asString()).isEqualTo("2026-12-08T10:05:00Z");
+        assertThat(p.get("change_seq").asLong()).isEqualTo(5);
     }
 
     @Test

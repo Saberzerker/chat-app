@@ -24,7 +24,11 @@ final class Api {
     record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount,
             String name, Long leftAtSeq) {}
 
-    record Page(List<Message> messages, boolean hasMore) {}
+    /** changeSeq: the chat's change counter as it was before these messages were read; keep it and ask GET /changes?since= on reconnect. */
+    record Page(List<Message> messages, boolean hasMore, long changeSeq) {}
+
+    /** What GET /changes answers: edited or erased messages (one entry each, as they are now), and the counter to ask from next time. */
+    record Changes(List<Message> messages, boolean hasMore, long changeSeq) {}
 
     record Started(Conversation conversation, boolean created) {}
 

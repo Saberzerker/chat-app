@@ -1,6 +1,7 @@
 package com.chatapp.realtime;
 
 import com.chatapp.chat.ChatChanged;
+import com.chatapp.chat.MessageChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.chat.ReceiptsChanged;
 import com.chatapp.config.AppProperties;
@@ -40,6 +41,8 @@ public class RealtimeAnnouncer {
     /** Announcements waiting for a free thread; the rest are dropped. At most about 16 KB each. */
     static final int QUEUE = 200;
     public static final String EVENT = "message.created";
+    public static final String UPDATED_EVENT = "message.updated";
+    public static final String DELETED_EVENT = "message.deleted";
     public static final String CHAT_EVENT = "chat.updated";
     public static final String RECEIPT_EVENT = "receipt.updated";
     public static final String MEMBER_RECEIPT_EVENT = "receipt.member_updated";
@@ -73,6 +76,23 @@ public class RealtimeAnnouncer {
     @EventListener
     void on(MessageCreated e) {
         queue(e.memberIds().stream().map(id -> entry(id, EVENT, e.message())).toList());
+    }
+
+    /** An edit or an erase. The erase payload is ids and times only; the old text is never sent again. */
+    @EventListener
+    void on(MessageChanged e) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("id", e.messageId());
+        payload.put("conversation_id", e.conversationId());
+        payload.put("seq", e.seq());
+        if (e.deleted()) {
+            payload.put("deleted_at", e.deletedAt());
+        } else {
+            payload.put("content", e.content());
+            payload.put("edited_at", e.editedAt());
+        }
+        payload.put("change_seq", e.changeSeq());
+        queue(e.memberIds().stream().map(id -> entry(id, e.deleted() ? DELETED_EVENT : UPDATED_EVENT, payload)).toList());
     }
 
     /** A group changed: each person gets their own entry as {@code chat.updated} (a removed person's carries left_at_seq). */
