@@ -250,6 +250,22 @@ class DemoLoginTests {
         assertThat(me(ok(demo("alice")).get("access_token").asString()).get("id").asString()).isEqualTo(ALICE.toString());
     }
 
+    @Test
+    void demoProfilesCannotBeEditedAndALaterLoginPutsBackTheStandardOnes() {
+        String token = ok(demo("alice")).get("access_token").asString();
+        // Someone changed them before the lock existed.
+        exec("update public.profiles set display_name = 'Hacked', bio = 'visited' where id = ?", ALICE);
+        exec("update public.profiles set bio = 'visited' where id = ?", BOB);
+        var patch = callWithBody(port, "PATCH", "/api/v1/me", "{\"display_name\":\"Mallory\",\"bio\":\"x\"}", "Authorization", "Bearer " + token);
+        assertThat(patch.statusCode()).isEqualTo(403);
+        assertThat(count("select count(*) from public.profiles where id = ? and display_name = 'Hacked' and bio = 'visited'", ALICE)).isEqualTo(1);
+        assertThat(call(port, "GET", "/api/v1/me", "Authorization", "Bearer " + token).statusCode()).isEqualTo(200);
+        // Logging in as either account repairs both.
+        ok(demo("alice"));
+        assertThat(count("select count(*) from public.profiles where id = ? and display_name = 'Alice' and bio is null", ALICE)).isEqualTo(1);
+        assertThat(count("select count(*) from public.profiles where id = ? and display_name = 'Bob' and bio is null", BOB)).isEqualTo(1);
+    }
+
     // ---- real people never collide with them ----
 
     @Test

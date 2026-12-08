@@ -16,11 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
  * The accounts themselves must already exist in Supabase (profiles point at them).
  */
 @Component
-class DemoData {
+public class DemoData {
 
     /** Fixed ids: a real person's account can never be mistaken for a demo one. The same ids are in the migration. */
     static final UUID ALICE = UUID.fromString("a11ce000-0000-4000-8000-000000000001");
     static final UUID BOB = UUID.fromString("b0b00000-0000-4000-8000-000000000002");
+    /** The one list of demo account ids; other features ask here (PATCH /me refuses them). */
+    public static final java.util.Set<UUID> IDS = java.util.Set.of(ALICE, BOB);
 
     /** Who says what, in order. true means Alice. */
     private static final List<Object[]> SAMPLES = List.of(
@@ -40,6 +42,11 @@ class DemoData {
     @Transactional
     void ensure() {
         String key = ALICE + ":" + BOB; // ALICE sorts before BOB, the same rule as ConversationService
+        // Profiles could be edited before PATCH /me refused demo accounts: put the standard name back, clear the bio.
+        db.sql("""
+                update public.profiles set display_name = case id when :a then 'Alice' else 'Bob' end, bio = null
+                where id in (:a, :b) and (bio is not null or display_name <> case id when :a then 'Alice' else 'Bob' end)""")
+                .param("a", ALICE).param("b", BOB).update();
         boolean complete = Boolean.TRUE.equals(db.sql("""
                 select (select count(*) from public.profiles
                         where (id = :a and username = 'alice') or (id = :b and username = 'bob')) = 2

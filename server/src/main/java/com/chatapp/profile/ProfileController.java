@@ -1,9 +1,12 @@
 package com.chatapp.profile;
 
+import com.chatapp.auth.DemoData;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +33,11 @@ class ProfileController {
 
     @PatchMapping("/me")
     Profile updateMe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PatchRequest body) {
-        return profiles.update(UUID.fromString(jwt.getSubject()), body);
+        UUID id = UUID.fromString(jwt.getSubject());
+        if (DemoData.IDS.contains(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Demo accounts cannot be edited");
+        }
+        return profiles.update(id, body);
     }
 
     @GetMapping("/users")
