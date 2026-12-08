@@ -214,3 +214,19 @@ Free plan limits (https://supabase.com/docs/guides/realtime/limits): 200 concurr
 | `SUPABASE_SECRET_KEY` | Project Settings > API Keys > Secret keys |
 | `SITE_URL` | Your Vercel project's production address |
 | GitHub and Google client ID and secret | GitHub OAuth App and Google Cloud client (step 7); pasted into Supabase only |
+
+## Part 4: Kafka (stage 4)
+
+Kafka carries background events (push notifications later) and is optional: chat saves to Postgres first and works the same with Kafka off, stopped or crashed. Every new message, edit, delete and membership change also writes a row to the `outbox_events` table in the same transaction (migration `20261208070000_outbox_events.sql`, applied by step 3 above). The server's publisher sends the rows to the topic `chat.events`, keyed by chat id so one chat's events stay in order.
+
+**Without Kafka** (the default): leave `KAFKA_BOOTSTRAP_SERVERS` empty or unset and run `docker compose up -d` as before. Unsent rows wait in the table and are deleted after 7 days.
+
+**With Kafka**: it is a compose service in the profile `kafka`, so plain `docker compose up` does not start it.
+1. In `.env` set `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. This is an address, not a secret; there is no key to get.
+2. `docker compose --profile kafka up -d` (starts both; add `--build server` if the server image changed). To stop only Kafka: `docker compose stop kafka`; the server keeps working and the backlog drains when it returns.
+3. Memory: the broker runs with a 256 MB Java heap and the container is capped at 640 MB. Measure it with `docker stats --no-stream`.
+4. From the host (to look at events) it listens on `127.0.0.1:9094` only.
+
+Settings (all optional, server environment): `app.outbox.poll-ms` 500, `app.outbox.batch` 100, `app.outbox.keep-sent-hours` 24 (sent rows are deleted after this), `app.outbox.max-age-hours` 168 (unsent rows older than this are dropped with a warning; chat is unaffected, but a push for them is never sent), `app.kafka.topic` chat.events.
+
+Test with a real Kafka: `scripts/kafka-e2e.sh` (starts a throwaway Kafka on port 19094, stops and restarts it mid-test, removes it). Run it on its own. The normal server tests use a fake Kafka and need no Docker.
