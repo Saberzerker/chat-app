@@ -17,6 +17,7 @@ Begin by reading `C:\Users\makar\Downloads\Obsidian Vault\Chat App\Rules.md`, an
 
 ## Skills
 
+- `ponytail:ponytail` on every task.
 - `tdd` when a task involves login, permissions, message order or deletion.
 - `codebase-design` when starting a new feature package.
 - `supabase` for anything involving Supabase.

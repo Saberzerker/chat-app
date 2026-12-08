@@ -12,3 +12,6 @@ target/
 # Test output
 test-results/
 playwright-report/
+
+# Git worktrees for parallel stages
+.claude/worktrees/

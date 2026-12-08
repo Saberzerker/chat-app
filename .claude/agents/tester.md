@@ -25,5 +25,6 @@ For each bug, report: the steps, what you expected, what happened, and a screens
 
 ## Skills
 
+- `ponytail:ponytail` on every task.
 - `run` to start the app.
-- `break-ui` on each new screen.
+- `break-ui` on every new screen.

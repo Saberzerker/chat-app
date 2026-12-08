@@ -16,10 +16,11 @@ Begin by reading `C:\Users\makar\Downloads\Obsidian Vault\Chat App\Rules.md`, an
 
 ## Designs
 
-Screens and the style guide are in the `Designs` folder beside `Rules.md`. They decide how everything looks: match their colors, spacing and layout, and rebuild them as React components. When a screen or state has no design, build it from existing components and list it in your report.
+Screens and the style guide are in the `Designs` folder beside `Rules.md`. They decide how everything looks: match their colors, spacing and layout, and rebuild them as React components. The design doc decides how things work. When a screen or state has no design, build it from existing components and list it in your report; if that isn't possible, report it instead of inventing one.
 
 ## Skills
 
+- `ponytail:ponytail` on every task.
 - `animate` when adding motion.
 - `mobile-native` when building the phone version of a screen.
 - `better-accessibility` before finishing a new screen.

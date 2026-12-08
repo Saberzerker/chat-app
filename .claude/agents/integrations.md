@@ -24,6 +24,7 @@ Begin by reading `C:\Users\makar\Downloads\Obsidian Vault\Chat App\Rules.md`, an
 
 ## Skills
 
+- `ponytail:ponytail` on every task.
 - `research` when choosing how to use a service.
 - `tdd` for the failure cases above.
 - `supabase` for anything involving Supabase.

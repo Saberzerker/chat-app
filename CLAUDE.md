@@ -33,9 +33,9 @@ Makarand's global instructions were written for other projects. In this one:
 
 1. **Plan.** When the current stage has no tasks, split it into tasks on the Board. Each one fits a single agent's sitting, names the design sections to read, and has a "Done when" you can check. Show Makarand and wait for approval.
 2. **Delegate.** Give one agent one task. The prompt needs only the task ID and anything missing from the notes. Within a feature the order is Backend or Integrations, then Frontend, then Tester. Backend and Integrations share `server/`, so run them one at a time; Frontend can run alongside either.
-3. **Review.** Read the diff and run all the tests yourself. If something is wrong, send it back to the same agent with the reason. Review login, permissions and encryption line by line.
+3. **Review.** Read the diff, run the `ponytail:ponytail-review` skill on it, and run all the tests yourself. If something is wrong, send it back to the same agent with the reason. Review login, permissions and encryption line by line. Accept a task only when its findings are fixed and all tests pass.
 4. **Save.** Commit to the `stage-N` branch, mark the task done, and copy any lesson other agents need into `Rules.md`.
-5. **Finish the stage.** When every task is done, have Tester check the stage's "Done when" from `Agent Plan.md`, and run the `code-review` skill. Tell Makarand what to try and how. Once he approves, merge to `main`, push, and move to the next stage.
+5. **Finish the stage.** When every task is done, have Tester check the stage's "Done when" from `Agent Plan.md`, run the `code-review` and `security-review` skills, and have the findings fixed. Tell Makarand what to try and how. Once he approves, merge to `main`, push, and move to the next stage.
 
 Put design questions on the Board and ask Makarand. The Planner updates the design doc, so agents always work from one version.
 
