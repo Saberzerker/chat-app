@@ -360,3 +360,38 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
   .composer-input{font-size:var(--font-size-15)}
 }
 .composer-warn:empty{padding:0}
+
+/* Folders and archive (S4-8) */
+.filter-row{display:flex;gap:var(--space-6);overflow-x:auto;scrollbar-width:none;padding-block:var(--space-4) var(--space-8);padding-inline:var(--space-14);flex:none}
+.filter-row::-webkit-scrollbar{display:none}
+.filter-chip{flex:none;display:inline-flex;align-items:center;gap:var(--space-6);min-height:var(--size-36);padding-block:0;padding-inline:var(--space-14);border-radius:var(--radius-pill);background:var(--color-surface);color:var(--color-text);font-size:var(--font-size-14)}
+.filter-chip[aria-pressed="true"]{background:var(--color-text);color:var(--color-ground);font-weight:var(--font-weight-600)}
+.filter-chip--icon{padding-inline:0;width:var(--size-36);justify-content:center;color:var(--color-muted)}
+.filter-name{max-width:var(--size-290);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.archived-link{flex:none;padding-block:var(--space-8);padding-inline:var(--space-18);color:var(--color-muted);font-size:var(--font-size-14)}
+.chat-item{display:flex;align-items:center;gap:var(--space-4)}
+.chat-item .chat-link{flex:1;min-width:0}
+.chat-more{flex:none;width:var(--size-36);height:var(--size-36);display:flex;align-items:center;justify-content:center;border-radius:var(--radius-full);color:var(--color-muted)}
+.empty-filter{padding-block:var(--space-40);padding-inline:var(--space-22);text-align:center}
+.empty-filter-title{margin:0;font-size:var(--font-size-17);font-weight:var(--font-weight-600)}
+.arch-note{margin:0;padding-block:var(--space-4) var(--space-10);padding-inline:var(--space-18);color:var(--color-muted);font-size:var(--font-size-14)}
+.arch-back{margin-inline-start:0}
+.nf-form{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-12)}
+.nf-name{display:flex;flex-direction:column;gap:var(--space-6);flex:none}
+.nf-label{font-size:var(--font-size-13);color:var(--color-muted);padding:0}
+.nf-input{height:var(--size-46);padding-inline:var(--space-14);border-radius:var(--radius-12);background:var(--color-ground);box-shadow:var(--shadow-ring-line);font-size:var(--font-size-16)}
+.nf-input:focus-visible{outline:none;box-shadow:var(--shadow-ring-focus)}
+.nf-chats{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--space-6);margin:0;padding:0;border:0;min-width:0}
+.nf-list{list-style:none;margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:var(--space-4);max-height:var(--size-300)}
+.modal-sheet .nf-list{max-height:none}
+.nf-row{gap:var(--space-12);align-items:center;padding:var(--space-8);border-radius:var(--radius-12);cursor:pointer}
+.nf-row:has(:focus-visible){box-shadow:var(--shadow-ring-focus)}
+.nf-who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nf-box{flex:none;width:var(--size-24);height:var(--size-24);border-radius:var(--radius-full);box-shadow:var(--shadow-ring-line);display:flex;align-items:center;justify-content:center}
+.nf-box.is-on{background:var(--color-text);color:var(--color-ground)}
+.nf-error{min-height:0;font-size:var(--font-size-14);color:var(--color-danger-text)}
+.nf-actions{flex:none;display:flex;gap:var(--space-8);justify-content:flex-end}
+.modal-sheet .nf-actions .btn{flex:1}
+@media (hover:hover) and (pointer:fine){
+  .filter-chip:hover:not([aria-pressed="true"]),.chat-more:hover,.nf-row:hover{background:var(--color-raised)}
+}

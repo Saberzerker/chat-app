@@ -14,7 +14,7 @@ export type Member = User & { role: string }
 export type Conversation = { id: string; type: string; members: Member[] }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
-export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number }
+export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; archived_at?: string | null; folder_ids?: string[] }
 export type MessagePage = { messages: Message[]; has_more: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -46,3 +46,26 @@ export const getMessages = (id: string, from: { before?: number; after?: number 
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
 export const sendMessage = (id: string, clientId: string, content: string) =>
   call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content }))
+
+/** A chat filter: the suggested ones (unread, groups, repos) have a fixed id and no name; the person's own have a name. */
+export type Folder = { id: string; kind: 'suggested' | 'own'; name: string | null; position: number | null }
+export type FolderList = { folders: Folder[]; archived_count: number }
+
+// The folder and archive writes answer 204 with no body.
+async function send(url: string, method: string) {
+  let r: Response
+  try {
+    r = await authFetch(url, { method })
+  } catch {
+    throw new ApiError(0)
+  }
+  if (!r.ok) throw new ApiError(r.status)
+}
+export const listFolders = () => call<FolderList>('/api/v1/folders')
+/** 409 at 20 folders. */
+export const createFolder = (name: string) => call<Folder>('/api/v1/folders', json({ name }))
+export const renameFolder = (id: string, name: string) => call<Folder>(`/api/v1/folders/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+export const deleteFolder = (id: string) => send(`/api/v1/folders/${encodeURIComponent(id)}`, 'DELETE')
+export const setInFolder = (folderId: string, chatId: string, on: boolean) => send(`/api/v1/folders/${encodeURIComponent(folderId)}/conversations/${encodeURIComponent(chatId)}`, on ? 'PUT' : 'DELETE')
+export const setArchived = (chatId: string, on: boolean) => send(`/api/v1/conversations/${encodeURIComponent(chatId)}/archive`, on ? 'PUT' : 'DELETE')
+export const listArchived = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations?archived=true', { signal })

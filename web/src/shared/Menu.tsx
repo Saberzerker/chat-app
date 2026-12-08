@@ -31,9 +31,9 @@ export function Menu({ label, shortcuts = {}, className = '', children }: { labe
   )
 }
 
-export function MenuItem({ icon, title, help, shortcut, onSelect, role = 'menuitem', checked }: { icon?: ReactNode; title: ReactNode; help?: ReactNode; shortcut?: string; onSelect: () => void; role?: 'menuitem' | 'menuitemradio'; checked?: boolean }) {
+export function MenuItem({ icon, title, help, shortcut, onSelect, role = 'menuitem', checked }: { icon?: ReactNode; title: ReactNode; help?: ReactNode; shortcut?: string; onSelect: () => void; role?: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox'; checked?: boolean }) {
   return (
-    <button type="button" role={role} aria-checked={role === 'menuitemradio' ? !!checked : undefined} className="row menu-item" onClick={onSelect}>
+    <button type="button" role={role} aria-checked={role !== 'menuitem' ? !!checked : undefined} className="row menu-item" onClick={onSelect}>
       {icon && <span className="menu-icon">{icon}</span>}
       <span className="menu-text">
         <span className="menu-title">{title}</span>

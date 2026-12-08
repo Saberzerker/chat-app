@@ -69,4 +69,6 @@ export function closeModal() {
   history.back() // popstate then updates the route
 }
 
-export const chatIdOf = (path: string) => /^\/chats\/([^/]+)\/?$/.exec(path)?.[1] ?? null
+/** Archived chats open under /archived/{id}, so the archived list stays beside them. */
+export const inArchive = (path: string) => path === '/archived' || path.startsWith('/archived/')
+export const chatIdOf = (path: string) => /^\/(?:chats|archived)\/([^/]+)\/?$/.exec(path)?.[1] ?? null
