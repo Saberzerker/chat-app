@@ -70,6 +70,11 @@ export const en = {
   close: 'Close',
   clear: 'Clear',
   escKey: 'Esc',
+  keyNewChat: 'N',
+  keyNewGroup: 'G',
+  keyNewRepo: 'R',
+  badgeCount: '{n}',
+  badgeMax: '{n}+',
   enterKey: 'Enter',
 
   noChatsTitle: 'No chats yet',

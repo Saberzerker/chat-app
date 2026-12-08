@@ -3,6 +3,7 @@ package com.chatapp.auth;
 import com.chatapp.config.AppProperties;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
@@ -27,12 +28,15 @@ class DemoLogin {
     private static final Logger log = LoggerFactory.getLogger(DemoLogin.class);
     private static final Map<String, UUID> IDS = Map.of("alice", DemoData.ALICE, "bob", DemoData.BOB);
     private static final int TRIES = 3;
-    private static final long WAIT_SECONDS = 15;
+    private static final long WAIT_SECONDS = 10;
+    /** Most demo logins in progress or waiting at once; more get 503, so a flood cannot fill Tomcat's threads. */
+    private static final int MAX_BUSY = 10;
 
     private final SupabaseAuth supabase;
     private final DemoData data;
     private final String domain;
     private final Map<String, ReentrantLock> turn = Map.of("alice", new ReentrantLock(), "bob", new ReentrantLock());
+    private final Semaphore busy = new Semaphore(MAX_BUSY);
     private final ReentrantLock setup = new ReentrantLock();
     /** True once both accounts are known to exist in Supabase; reset whenever something looks wrong. */
     private volatile boolean accountsKnown;
@@ -49,6 +53,17 @@ class DemoLogin {
 
     /** name must pass isDemoName. Any failure means "try again later". */
     Session login(String name) throws SupabaseAuth.Failure {
+        if (!busy.tryAcquire()) {
+            throw new SupabaseAuth.Failure("Demo login is busy", false);
+        }
+        try {
+            return loginInTurn(name);
+        } finally {
+            busy.release();
+        }
+    }
+
+    private Session loginInTurn(String name) throws SupabaseAuth.Failure {
         ReentrantLock mine = turn.get(name);
         try {
             if (!mine.tryLock(WAIT_SECONDS, TimeUnit.SECONDS)) {

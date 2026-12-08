@@ -4,8 +4,9 @@ import { useApp } from '../app/context'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { AlertIcon, BackIcon, Spinner } from '../shared/icons'
+import { BackIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
+import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
@@ -52,20 +53,17 @@ export function ChatPage({ id }: { id: string }) {
             </p>
           )}
           {state.status !== 'loading' && (
-            <div role="alert" className="alert">
-              <AlertIcon />
-              <div className="alert-body">
-                <div className="alert-text">{state.status === 'missing' ? t('chatMissing') : t('chatLoadFailed')}</div>
-                {state.status === 'error' && (
-                  <Button variant="secondary" size="md" className="nc-btn" onClick={() => {
+            <LoadAlert
+              text={state.status === 'missing' ? t('chatMissing') : t('chatLoadFailed')}
+              onRetry={
+                state.status === 'error'
+                  ? () => {
                       setState({ status: 'loading' })
                       setAttempt(attempt + 1)
-                    }}>
-                    {t('retry')}
-                  </Button>
-                )}
-              </div>
-            </div>
+                    }
+                  : undefined
+              }
+            />
           )}
         </div>
       </main>
@@ -105,15 +103,7 @@ function Thread({ id, other, meId, wide }: { id: string; other: Member; meId: st
       )}
       {state.status === 'error' && (
         <div className="chat-body">
-          <div role="alert" className="alert">
-            <AlertIcon />
-            <div className="alert-body">
-              <div className="alert-text">{t('chatLoadFailed')}</div>
-              <Button variant="secondary" size="md" className="nc-btn" onClick={retry}>
-                {t('retry')}
-              </Button>
-            </div>
-          </div>
+          <LoadAlert text={t('chatLoadFailed')} onRetry={retry} />
         </div>
       )}
       {empty && (

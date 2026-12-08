@@ -74,6 +74,11 @@ export const ar: Partial<Record<keyof typeof en, Label>> = {
   close: 'إغلاق',
   clear: 'مسح',
   escKey: 'Esc',
+  keyNewChat: 'N',
+  keyNewGroup: 'G',
+  keyNewRepo: 'R',
+  badgeCount: '{n}',
+  badgeMax: '{n}+',
   enterKey: 'Enter',
 
   noChatsTitle: 'لا توجد محادثات بعد',

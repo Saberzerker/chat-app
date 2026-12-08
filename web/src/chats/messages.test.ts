@@ -74,3 +74,19 @@ describe('text', () => {
     expect(cleanText('   ')).toBe('')
   })
 })
+
+describe('mergeBySeq, a changed copy', () => {
+  test('the newer copy of the same seq wins (an edit arrives later)', () => {
+    const list = range(1, 5)
+    const edited = msg(3, { content: 'edited' })
+    const out = mergeBySeq(list, [edited])
+    expect(out).not.toBe(list)
+    expect(out.map((m) => m.content)).toEqual(['message 1', 'message 2', 'edited', 'message 4', 'message 5'])
+    expect(list[2].content).toBe('message 3') // the old array is untouched
+  })
+  test('the last message too, and an equal copy parsed again changes nothing', () => {
+    const list = range(1, 5)
+    expect(mergeBySeq(list, [msg(5, { content: 'edited' })]).at(-1)?.content).toBe('edited')
+    expect(mergeBySeq(list, [{ ...msg(2) }, { ...msg(5) }])).toBe(list)
+  })
+})

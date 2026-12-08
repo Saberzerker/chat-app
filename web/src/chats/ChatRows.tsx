@@ -1,7 +1,7 @@
 import type { ListItem } from '../api/api'
 import { useApp } from '../app/context'
 import { chatIdOf, useRoute } from '../app/route'
-import { t, useLanguage } from '../lang/i18n'
+import { badge, t, useLanguage } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Link } from '../shared/Link'
 import { rowTime } from './format'
@@ -47,7 +47,7 @@ function ChatRow({ chat, meId, current, size }: { chat: ListItem; meId: string; 
           </span>
           {unread > 0 && (
             <span className="badge">
-              <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+              <span aria-hidden="true">{badge(unread)}</span>
               <span className="visually-hidden">{t('unreadMessages', { n: unread })}</span>
             </span>
           )}

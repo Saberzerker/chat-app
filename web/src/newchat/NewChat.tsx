@@ -7,6 +7,7 @@ import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
 import { AlertIcon, CloseIcon, NoResultsIcon, SearchIcon, Spinner } from '../shared/icons'
+import { LoadAlert } from '../shared/LoadAlert'
 import { Modal } from '../shared/Modal'
 import { useWide } from '../shared/useMedia'
 import { SEARCH_MAX, useUserSearch } from './useUserSearch'
@@ -190,17 +191,7 @@ export function NewChat() {
       </div>
 
       {start.status === 'error' && (
-        <div className="nc-note" role="alert">
-          <AlertIcon />
-          <div className="nc-note-text">
-            <span>{start.kind === 'gone' ? t('startUnavailable') : t('startFailed')}</span>
-            {start.kind === 'failed' && (
-              <Button variant="secondary" size="md" className="nc-btn" onClick={() => void begin(start.user)}>
-                {t('retry')}
-              </Button>
-            )}
-          </div>
-        </div>
+        <LoadAlert text={start.kind === 'gone' ? t('startUnavailable') : t('startFailed')} onRetry={start.kind === 'failed' ? () => void begin(start.user) : undefined} />
       )}
     </Modal>
   )

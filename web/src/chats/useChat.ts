@@ -4,9 +4,11 @@ import { chatReducer, initialChat } from './chatState'
 import { type Pending, settle } from './messages'
 import { enqueue, getUnsent, onSaved, removeUnsent, retryUnsent, subscribeOutbox } from './outbox'
 import { onMessage, onUp } from './realtime'
+import { createCatchUp } from './recover'
 
-type Run = { loaded: boolean; upEarly: boolean; running: boolean; again: boolean; top: number }
+type Run = { loaded: boolean; upEarly: boolean; top: number; catchUp: ReturnType<typeof createCatchUp> | null }
 const CATCH_UP_PAGES = 6 // missed more than this many pages: show the newest page instead of fetching every one
+const newRun = (): Run => ({ loaded: false, upEarly: false, top: 0, catchUp: null })
 
 /** One open chat: its messages (the newest page first, older on request), live ones, and what is on its way. */
 export function useChat(id: string) {
@@ -17,35 +19,26 @@ export function useChat(id: string) {
   const top0 = state.messages[0]?.seq
   useEffect(() => void (first.current = top0), [top0])
   // top: the newest seq held with nothing missing before it. Anything past top + 1 means a message was missed.
-  const run = useRef<Run>({ loaded: false, upEarly: false, running: false, again: false, top: 0 })
+  const run = useRef<Run>(newRun())
 
-  /** Everything after `top`, page by page, merged by seq. One run at a time; a call during a run makes it go round again. */
-  const catchUp = useCallback(async () => {
+  /** Everything after `top`, page by page, merged by seq. Throws when the server cannot be reached; createCatchUp retries it. */
+  const fetchMissed = useCallback(async () => {
     const r = run.current
-    if (r.running) return void (r.again = true)
-    r.running = true
-    try {
-      do {
-        r.again = false
-        for (let pages = 0; ; pages++) {
-          if (pages === CATCH_UP_PAGES) {
-            const page = await getMessages(id) // too much was missed: show the newest page, older ones load on scroll
-            r.top = page.messages.at(-1)?.seq ?? r.top
-            dispatch({ t: 'reset', page })
-            break
-          }
-          const p = await getMessages(id, { after: r.top })
-          dispatch({ t: 'incoming', messages: p.messages })
-          r.top = p.messages.at(-1)?.seq ?? r.top
-          if (!p.has_more || p.messages.length === 0) break
-        }
-      } while (r.again)
-    } catch {
-      // Offline or busy: the next connection, or the next message that shows a gap, tries again.
-    } finally {
-      r.running = false
+    if (!r.loaded) return
+    for (let pages = 0; ; pages++) {
+      if (pages === CATCH_UP_PAGES) {
+        const page = await getMessages(id) // too much was missed: show the newest page, older ones load on scroll
+        r.top = page.messages.at(-1)?.seq ?? r.top
+        dispatch({ t: 'reset', page })
+        return
+      }
+      const p = await getMessages(id, { after: r.top })
+      dispatch({ t: 'incoming', messages: p.messages })
+      r.top = p.messages.at(-1)?.seq ?? r.top
+      if (!p.has_more || p.messages.length === 0) return
     }
   }, [id])
+  const catchUp = useCallback(() => run.current.catchUp?.run(), [])
 
   /** A message from the server (live, or the answer to our own send). */
   const accept = useCallback(
@@ -61,7 +54,8 @@ export function useChat(id: string) {
 
   useEffect(() => {
     const ctl = new AbortController()
-    const r: Run = (run.current = { loaded: false, upEarly: false, running: false, again: false, top: 0 })
+    const r: Run = (run.current = newRun())
+    r.catchUp = createCatchUp(fetchMissed) // retries until it works, polls while Realtime is down; ends with this chat
     getMessages(id, {}, ctl.signal).then(
       (page) => {
         if (ctl.signal.aborted) return
@@ -72,8 +66,8 @@ export function useChat(id: string) {
       },
       () => !ctl.signal.aborted && dispatch({ t: 'failed' }),
     )
-    return () => ctl.abort()
-  }, [id, attempt, catchUp])
+    return () => (ctl.abort(), r.catchUp?.stop())
+  }, [id, attempt, catchUp, fetchMissed])
 
   useEffect(() => {
     const offMessage = onMessage((m) => m.conversation_id === id && accept(m))
