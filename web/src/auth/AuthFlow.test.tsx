@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { en, setLanguage } from '../lang/i18n'
@@ -22,7 +22,7 @@ test('first visit: language step, then sign in; the choice is remembered', async
   expect(screen.getByRole('heading', { name: en.languageTitle })).toBeInTheDocument()
   expect(screen.getByRole('radio', { name: /English/ })).toBeChecked()
   await userEvent.click(screen.getByRole('radio', { name: /العربية/ }))
-  expect(document.documentElement.dir).toBe('rtl')
+  await waitFor(() => expect(document.documentElement.dir).toBe('rtl')) // the Arabic file loads asynchronously
   await userEvent.click(screen.getByRole('button'))
   expect(localStorage.getItem('chat.language')).toBe('ar')
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()

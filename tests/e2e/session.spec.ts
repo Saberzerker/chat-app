@@ -1,14 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { createSession } from '../support/supabase'
-import { startServer, stopServer } from '../support/server'
+import { startServer } from '../support/server'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
 // GitHub and Google cannot run here, so a real Supabase session stands in for the login: its refresh token is planted
 // once, and from then on every cookie in the browser is one the SERVER set.
 test.describe.configure({ timeout: 360_000 })
-test.afterEach(async () => {
-  await stopServer()
-})
 
 const post = (page: import('@playwright/test').Page, url: string) =>
   page.evaluate(async (u) => {
@@ -44,7 +41,15 @@ test('the refresh cookie is stored on localhost, hidden from JavaScript, and sen
     const renewed = (await context.cookies('http://localhost:5173')).find((c) => c.name === '__Host-refresh')!
     expect(renewed.value).not.toBe(stored.value)
     expect(await page.evaluate(() => document.cookie)).toBe('')
-    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).toBe('[{},{}]')
+    // The page remembers who this is (chat.account) once /me has answered, so wait for that, then check what matters:
+    // only keys we allow, and no refresh token (any value it has had) and no access token anywhere in storage.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('chat.account'))).not.toBeNull()
+    const stash = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))
+    const allowed = /^chat\.(account|language|pending-login|setup-done\..+)$/
+    for (const key of [...Object.keys(stash.local), ...Object.keys(stash.session)]) expect(key).toMatch(allowed)
+    const text = JSON.stringify(stash)
+    for (const secret of [session.refreshToken, stored.value, renewed.value, second.body.access_token]) expect(text).not.toContain(secret)
+    expect(text).not.toContain('eyJ')
 
     // The new access token really works on the API.
     const me = await page.evaluate(async (t) => (await fetch('/api/v1/me', { headers: { Authorization: `Bearer ${t}` } })).status, second.body.access_token)

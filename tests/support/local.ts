@@ -16,8 +16,9 @@ export interface Local {
   databasePassword: string
 }
 
-// Called once, by globalSetup.
+// Called once per run: by playwright.config.ts (the website's dev server needs the values at its start) and again, harmlessly, by globalSetup.
 export function askLocalSupabase(): void {
+  if (process.env.E2E_API_URL) return
   const hint = 'Local Supabase is not running. From the repo root: npx supabase@2.122.0 start'
   let out: string
   try {

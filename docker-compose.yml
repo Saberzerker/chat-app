@@ -17,5 +17,6 @@ services:
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
       # Required: demo login (Alice and Bob). Only ever sent to Supabase's admin API.
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      SUPABASE_TIMEOUT_SECONDS: ${SUPABASE_TIMEOUT_SECONDS:-5}
       DEMO_EMAIL_DOMAIN: ${DEMO_EMAIL_DOMAIN:-demo.chat-app.invalid}
     restart: unless-stopped

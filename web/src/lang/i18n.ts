@@ -84,6 +84,9 @@ export function t(key: LabelKey, values: Record<string, string | number> = {}): 
   })
 }
 
+/** The number on an unread badge: 99+ past 99, in the language's own digits. */
+export const badge = (n: number) => (n > 99 ? t('badgeMax', { n: 99 }) : t('badgeCount', { n }))
+
 /** Like t(), but placeholders may be React elements (for example a <bdi> around a username). */
 export function rich(key: LabelKey, values: Values): ReactNode {
   const text = t(key, {})

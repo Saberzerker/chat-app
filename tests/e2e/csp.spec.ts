@@ -1,28 +1,28 @@
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { expect, test, type Page } from '@playwright/test'
-import { cspFromVercelJson, serveDist } from '../support/dist'
-import { wipeDemoAccounts } from '../support/demo'
-import { startServer, stopServer } from '../support/server'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { cspFromVercelJson, localRealtime, serveDist } from '../support/dist'
+import { startServer } from '../support/server'
+import { makeMember, removeMembers, skipSetup, type Member } from '../support/people'
+import { expectInApp, logOut } from '../support/ui'
 
 // The BUILT site, served with the exact headers from web/vercel.json (see support/dist.ts), in real Edge: every screen of the
 // login flow must run with no console errors and no Content Security Policy violation.
 test.describe.configure({ timeout: 360_000 })
-const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web')
-const PORT = 4173
-const SITE = `http://127.0.0.1:${PORT}`
-let stopSite: () => Promise<void>
+let site: string
+let closeSite: () => Promise<void>
+const made: Member[] = []
 
+// The web server in playwright.config.ts builds web/dist with the local Supabase's address, so this file does not rebuild it.
 test.beforeAll(async () => {
-  execFileSync('npm', ['run', 'build'], { cwd: WEB, shell: true, stdio: 'ignore' })
-  stopSite = await serveDist(PORT)
+  const served = await serveDist()
+  site = served.site
+  closeSite = served.close
   await startServer()
 })
 test.afterAll(async () => {
-  await stopSite?.()
-  await stopServer()
-  wipeDemoAccounts()
+  await closeSite?.()
+})
+test.afterEach(async () => {
+  removeMembers(made.splice(0))
 })
 
 function watch(page: Page) {
@@ -30,7 +30,7 @@ function watch(page: Page) {
   // Edge logs every 401/503 answer as a console error by itself. Those two are answers the login design asks for (401: logged out,
   // 503: server busy), not bugs; any other console error or warning counts.
   const asked = /Failed to load resource: the server responded with a status of (401|503)/
-  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !asked.test(m.text()) && problems.push(`console ${m.type()}: ${m.text()}`))
+  page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !asked.test(m.text()) && !localRealtime.test(m.text()) && problems.push(`console ${m.type()}: ${m.text()}`))
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
   // Cancel stops the login visit on purpose, so that one aborted request is expected.
   page.on('requestfailed', (r) => !r.url().includes('/auth/login/') && problems.push(`request failed: ${r.url()} ${r.failure()?.errorText}`))
@@ -40,9 +40,9 @@ function watch(page: Page) {
   return problems
 }
 
-test('the document carries the policy from vercel.json, and every sign-in screen runs under it with no errors', async ({ page }) => {
+test('the document carries the policy from vercel.json, and every sign-in screen runs under it with no errors', async ({ page, context }) => {
   const problems = watch(page)
-  const response = await page.goto(SITE + '/chat/deep/address')
+  const response = await page.goto(site + '/chat/deep/address')
   expect(response!.headers()['content-security-policy']).toBe(cspFromVercelJson())
 
   // 01 language, switched to Arabic (loads its own file, mirrored) and back
@@ -66,11 +66,23 @@ test('the document carries the policy from vercel.json, and every sign-in screen
   const fonts = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family))
   expect(fonts).toContain('Onest')
 
-  // Alice, then the placeholder, then log out
-  await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expect(page.getByRole('heading', { name: 'Signed in as Alice' })).toBeVisible()
+  // A signed-in person (the refresh cookie the server sets at login), then the placeholder, then log out
+  const me = await makeMember('Alice')
+  made.push(me)
+  await skipSetup(context, me)
+  await signIn(context, me)
+  await page.reload()
+  await expectInApp(page)
   expect(new URL(page.url()).pathname).toBe('/chat/deep/address')
-  await page.getByRole('button', { name: 'Log out' }).click()
+  // the New menu and the New chat dialog/sheet (sheet position and drag use CSSOM styles, which the CSP allows)
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: /New chat/ }).click()
+  await expect(page.getByRole('dialog', { name: 'New chat' })).toBeVisible()
+  await expect(page.getByRole('combobox')).toBeFocused()
+  await expect(page.locator('.nc-results[aria-busy="false"]')).toBeVisible() // let the suggestions finish: closing cancels a request in flight
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await logOut(page)
   await expect(page.getByRole('heading', { name: 'Chat with the people you build with' })).toBeVisible()
   expect(problems).toEqual([])
 })
@@ -83,10 +95,15 @@ test('server offline (20) and session expired (05) run under the policy with no 
   })
   // Pretend the server is down: only this call is answered with 503.
   await page.route('**/api/v1/auth/refresh', (r) => r.fulfill({ status: 503, headers: { 'Retry-After': '2' } }))
-  await page.goto(SITE)
+  await page.goto(site)
   await expect(page.getByRole('heading', { name: 'We can’t reach our server' })).toBeVisible()
   await page.unroute('**/api/v1/auth/refresh')
   await page.getByRole('button', { name: 'Try now' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome back, makarand-g' })).toBeVisible()
   expect(problems).toEqual([])
 })
+
+/** The refresh cookie the server sets at login, for this person (the browser then signs in by itself on load). */
+// The site is on 127.0.0.1 here, so the cookie is given by the site's address, not localhost.
+const signIn = (context: BrowserContext, m: Member) =>
+  context.addCookies([{ name: '__Host-refresh', value: m.refreshToken, domain: 'localhost', path: '/', httpOnly: true, secure: true, sameSite: 'Strict' }])
