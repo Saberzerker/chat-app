@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ApiError, patchMe } from '../api/api'
+import { APP_NAME } from '../app-name'
+import { openModal, type SoonTopic } from '../app/route'
+import { openNewChat } from '../newchat/open'
+import { t, useLanguage } from '../lang/i18n'
+import type { Me } from '../session/session'
+import { Avatar } from '../shared/Avatar'
+import { Button } from '../shared/Button'
+import { useFocusOnMount } from '../shared/focus'
+import { AlertIcon, GithubIcon, LinkIcon, RepoIcon, SearchIcon } from '../shared/icons'
+import { markSetupDone } from './setupState'
+
+export type SetupStep = 'profile' | 'started'
+
+/** Screens 06 and 07 (profile) and 09 (get started): a card over the blurred app (desktop) or the whole page (phone). */
+export function Setup({ me, step, onSaved, onFinish }: { me: Me; step: SetupStep; onSaved: (me: Me) => void; onFinish: () => void }) {
+  return (
+    <div className="stage stage--over" data-step={step}>
+      <main className="card card--roomy card--setup">
+        <div className="brand">{APP_NAME}</div>
+        {step === 'profile' ? <ProfileStep me={me} onSaved={onSaved} /> : <GetStarted me={me} onFinish={onFinish} />}
+      </main>
+    </div>
+  )
+}
+
+function ProfileStep({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
+  const heading = useFocusOnMount<HTMLHeadingElement>()
+  const language = useLanguage()
+  const [name, setName] = useState(me.display_name)
+  const [bio, setBio] = useState(me.bio ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<'nameRequired' | 'profileInvalid' | 'profileSaveFailed' | null>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const alive = useRef(true)
+  useEffect(() => () => void (alive.current = false), [])
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    const clean = name.trim()
+    if (!clean) {
+      setError('nameRequired')
+      nameInput.current?.focus()
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      // The language chosen before sign-in is saved to the profile now.
+      onSaved(await patchMe({ display_name: clean, bio: bio.trim(), app_language: language }))
+    } catch (err) {
+      if (!alive.current) return
+      setBusy(false)
+      setError(err instanceof ApiError && err.status === 400 ? 'profileInvalid' : 'profileSaveFailed')
+    }
+  }
+
+  return (
+    <form className="setup-form" onSubmit={save} noValidate>
+      <h1 ref={heading} tabIndex={-1} className="title">
+        {t('profileTitle')}
+      </h1>
+      <p className="lede lede--tight">{me.github_username ? t('profileIntroGithub') : t('profileIntro')}</p>
+      <div className="setup-who">
+        <Avatar name={name || me.display_name} size={72} />
+        <bdi className="mono setup-username">{me.username}</bdi>
+      </div>
+      <label className="field">
+        <span className="field-label">{t('nameLabel')}</span>
+        <input
+          ref={nameInput}
+          className="input field-input"
+          value={name}
+          maxLength={50}
+          autoComplete="name"
+          aria-invalid={error === 'nameRequired' || undefined}
+          aria-describedby={error ? 'setup-error' : undefined}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      {me.github_username && (
+        <div className="github-row">
+          <GithubIcon />
+          <bdi className="mono github-name">{me.github_username}</bdi>
+          <span className="github-note">{t('githubConnected')}</span>
+        </div>
+      )}
+      <label className="field">
+        <span className="field-label">
+          {t('bioLabel')} <span className="optional">· {t('optional')}</span>
+        </span>
+        <input className="input field-input field-input--quiet" value={bio} maxLength={300} placeholder={t('bioPlaceholder')} onChange={(e) => setBio(e.target.value)} />
+      </label>
+      {error && (
+        <div role="alert" id="setup-error" className="alert">
+          <AlertIcon />
+          <div className="alert-body">{t(error)}</div>
+        </div>
+      )}
+      <Button type="submit" variant="primary" className="setup-continue" busy={busy}>
+        {busy ? t('saving') : t('continue')}
+      </Button>
+    </form>
+  )
+}
+
+function GetStarted({ me, onFinish }: { me: Me; onFinish: () => void }) {
+  const heading = useFocusOnMount<HTMLHeadingElement>()
+  const finish = () => {
+    markSetupDone(me.id)
+    onFinish()
+  }
+  const soon = (topic: SoonTopic) => () => openModal({ kind: 'soon', topic })
+  return (
+    <section aria-labelledby="started-title" className="setup-form">
+      <h1 id="started-title" ref={heading} tabIndex={-1} className="title title--started">
+        {t('startedTitle')}
+      </h1>
+      <p className="lede lede--tight">{t('startedIntro')}</p>
+      <button
+        type="button"
+        className="row option option--main"
+        onClick={() => {
+          finish()
+          openNewChat()
+        }}
+      >
+        <span className="option-icon option-icon--main">
+          <SearchIcon />
+        </span>
+        <span className="option-text">
+          <span className="option-line">
+            <span className="option-title">{t('messageSomeone')}</span>
+            <span className="suggested">{t('suggested')}</span>
+          </span>
+          <span className="option-help">{t('messageSomeoneHelp')}</span>
+        </span>
+      </button>
+      <button type="button" className="row option" onClick={soon('inviteLink')}>
+        <span className="option-icon">
+          <LinkIcon />
+        </span>
+        <span className="option-text">
+          <span className="option-title">{t('openInviteLink')}</span>
+          <span className="option-help">{t('inviteHelp')}</span>
+        </span>
+      </button>
+      <button type="button" className="row option" onClick={soon('startRepoRoom')}>
+        <span className="option-icon">
+          <RepoIcon />
+        </span>
+        <span className="option-text">
+          <span className="option-title">{t('startRepoRoom')}</span>
+          <span className="option-help">{t('repoRoomHelp')}</span>
+        </span>
+      </button>
+      <button type="button" className="skip" onClick={finish}>
+        {t('skipForNow')}
+      </button>
+    </section>
+  )
+}

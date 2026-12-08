@@ -50,6 +50,7 @@ export async function logOut(token: string): Promise<number> {
 
 // Delete chats first: messages point at profiles without a cascade.
 export function deletePeople(people: Person[]): void {
+  if (!people.length) return
   const ids = people.map((p) => `'${p.id}'`).join(',')
   sql(`delete from public.conversations where created_by in (${ids}); delete from auth.users where id in (${ids});`)
 }

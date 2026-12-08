@@ -10,13 +10,17 @@ import { API_PORT } from './server'
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web')
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 
+// vercel.json's connect-src lists only the LIVE Supabase, so the local Realtime socket is refused under the built site's
+// policy. The browser tests ignore that one address and nothing else; every other violation still fails.
+export const localRealtime = /127\.0\.0\.1:55321/
+
 export function cspFromVercelJson(): string {
   const cfg = JSON.parse(readFileSync(path.join(WEB, 'vercel.json'), 'utf8'))
   const rule = cfg.headers.find((h: { source: string }) => h.source === '/(.*)')
   return rule.headers.find((h: { key: string }) => h.key === 'Content-Security-Policy').value
 }
 
-export async function serveDist(port: number): Promise<() => Promise<void>> {
+export async function serveDist(): Promise<{ site: string; close: () => Promise<void> }> {
   const csp = cspFromVercelJson()
   const server = http.createServer((req, res) => {
     if (req.url!.startsWith('/api/')) {
@@ -35,6 +39,8 @@ export async function serveDist(port: number): Promise<() => Promise<void>> {
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Content-Security-Policy': csp })
     res.end(readFileSync(file))
   })
-  await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok))
-  return () => new Promise((ok) => server.close(() => ok()))
+  // Port 0: a free port, so two runs of this at once (one per width) never clash.
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  const { port } = server.address() as { port: number }
+  return { site: `http://localhost:${port}`, close: () => new Promise<void>((ok) => server.close(() => ok())) }
 }

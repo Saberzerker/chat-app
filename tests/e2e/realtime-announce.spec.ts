@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createPerson, deletePeople, listen, sql, until, grace, type Listener, type Person } from '../support/realtime'
-import { API_PORT, startServer, stopServer } from '../support/server'
+import { API_PORT, startServer } from '../support/server'
 
 // The real Spring server (test container, port 18080) announcing to the real local Realtime, heard by real supabase-js clients.
 test.describe.configure({ mode: 'serial', timeout: 360_000 })
@@ -35,7 +35,6 @@ test.beforeAll(async () => {
 })
 test.afterAll(async () => {
   deletePeople([alice, bob, carol])
-  await stopServer()
 })
 test.afterEach(async () => {
   await Promise.all(open.map((l) => l.close()))
