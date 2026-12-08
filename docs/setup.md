@@ -7,7 +7,7 @@ Part 1 runs everything on your own computer. Part 2 puts it on the internet (tas
 You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the locked packages in `web/` and `tests/` need at least that, and vitest rules out 23). To run the server tests you also need JDK 21. The server also needs a Supabase project: the live one (Part 3) for `docker compose`, or the local one (below) for tests and local-only work.
 
 1. Clone the repo and open a terminal in its folder.
-2. `cp .env.example .env` in the repo root and fill it in (Part 3 says where each value comes from). The server stops at start if `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL` or the `DATABASE_*` settings are empty. The website needs no `.env`.
+2. `cp .env.example .env` in the repo root and fill it in (Part 3 says where each value comes from). The server stops at start if `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL` or the `DATABASE_*` settings are empty. The website reads no root `.env`; for live chat it needs two values of its own (step 4).
 3. Start the server (this is the live server, using the live Supabase):
 
    ```
@@ -23,7 +23,7 @@ You need Docker Desktop (running) and Node.js 22.13 or newer (22 or 24; the lock
    npm run dev
    ```
 
-   Open `http://localhost:5173`. The sign-in screen should appear. If the server is off, the page says it can't reach the server, tries again every 12 seconds by itself, and has a Try now button.
+   Without the two `VITE_` values the page works but new messages only show after a reload. For live chat create `web/.env.local` (git ignores it) with `VITE_SUPABASE_URL=<the SUPABASE_URL value>` and `VITE_SUPABASE_PUBLISHABLE_KEY=<the SUPABASE_PUBLISHABLE_KEY value>`, then restart `npm run dev`. Open `http://localhost:5173`. The sign-in screen should appear. If the server is off, the page says it can't reach the server, tries again every 12 seconds by itself, and has a Try now button.
 5. Stop everything with `Ctrl+C`, then `docker compose down`.
 
 Tests: server `cd server && ./mvnw test`; website `cd web && npm test`.
@@ -48,7 +48,7 @@ cd ../tests && npm ci
 npm test
 ```
 
-The local Supabase must be running. Before the first test, `tests/support/setup.ts` asks it for its values once (kept only in memory, never written or printed) and builds the test server's image once, so each test only starts and stops the container. The tests start the website and their own server container, and remove nothing of yours:
+The local Supabase must be running. Run the browser tests through the script so that runs on other migrations wait for this one: `scripts/with-supabase.sh sh -c 'cd tests && npm test'`. `npm test` runs the parallel specs first (3 workers; 2 on GitHub), then `demo.spec.ts` (the shared Alice and Bob accounts), `connection.spec.ts` and `stage2.spec.ts` (they restart the test server), one at a time. A second browser run in another worktree waits for the first (`.git/e2e.lock`). To run only some specs, from `tests/`: `npx playwright test e2e/chat.spec.ts`, which runs at both widths. Before the first test, `tests/support/setup.ts` asks it for its values once (kept only in memory, never written or printed) and builds the test server's image once, so each test only starts and stops the container. The tests start the website and their own server container, and remove nothing of yours:
 
 - The test server is a separate Compose project, `chat-app-e2e` (`tests/docker-compose.yml`), on `http://127.0.0.1:18080`. It uses only local Supabase values, never reads the repo's `.env`, and never touches the live `chat-app-server-1` or port 8080. The live site keeps running while they run.
 - The website for the tests is started with `API_PROXY_TARGET=http://127.0.0.1:18080`. (`web/vite.config.ts` forwards `/api` to `API_PROXY_TARGET`, default `http://localhost:8080`.) They never reuse a dev server that is already running, so stop yours first: the test run fails at once if port 5173 is taken.
@@ -65,9 +65,9 @@ GitHub runs all of these on every push (`.github/workflows/ci.yml`). The server 
 |---|---|---|---|---|
 | `ALLOWED_ORIGINS` | `.env` (repo root) | server | Websites allowed to call the API. Comma-separated, wildcards allowed. | `http://localhost:5173` |
 
-The website calls the relative path `/api/v1/...`, so it needs no address setting. Locally, `npm run dev` and `npm run preview` (in `web/`) forward `/api` to `http://localhost:8080`. On Vercel, `web/vercel.json` forwards `/api` to the server's Funnel address. Forwarded requests still carry the website's address as their Origin, so `ALLOWED_ORIGINS` is still required.
+The website calls the relative path `/api/v1/...`, so it needs no server address. Only live chat needs the two `VITE_SUPABASE_*` values (Part 3, step 9). Locally, `npm run dev` and `npm run preview` (in `web/`) forward `/api` to `http://localhost:8080`. On Vercel, `web/vercel.json` forwards `/api` to the server's Funnel address. Forwarded requests still carry the website's address as their Origin, so `ALLOWED_ORIGINS` is still required.
 
-`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL`, `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and `FEATURED_USERNAME` are explained in `.env.example` and in Part 3. `SITE_URL` is the website's address: the server builds every address it gives out from it (never from the request) and accepts refresh and logout calls only when their Origin is exactly that address. For local use it is `http://localhost:5173`. `SUPABASE_SECRET_KEY` is required: the demo login (`POST /auth/demo`) uses it, and it goes only to Supabase's admin API, never into logs, errors or answers. `SUPABASE_TIMEOUT_SECONDS` is optional (default 5). `DEMO_EMAIL_DOMAIN` is optional (default `demo.chat-app.invalid`): the demo accounts get addresses like `alice@<that domain>`, and no email is ever sent to them.
+`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL`, `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and `FEATURED_USERNAME` are explained in `.env.example` and in Part 3. `SITE_URL` is the website's address: the server builds every address it gives out from it (never from the request) and accepts refresh and logout calls only when their Origin is exactly that address. For local use it is `http://localhost:5173`. `SUPABASE_SECRET_KEY` is required: the demo login (`POST /auth/demo`) uses it, and it goes only to Supabase's admin API, never into logs, errors or answers. `SUPABASE_TIMEOUT_SECONDS` is optional (default 5; `docker-compose.yml` passes it on). `FEATURED_USERNAME` is optional: the username of the account listed first when someone opens people search with nothing typed (for example your own, so a new visitor finds you); empty means nobody is suggested. `DEMO_EMAIL_DOMAIN` is optional (default `demo.chat-app.invalid`): the demo accounts get addresses like `alice@<that domain>`, and no email is ever sent to them.
 
 ## Part 2: go live (S1-6)
 
@@ -96,7 +96,7 @@ Docs: https://vercel.com/docs/git and https://vercel.com/docs/deployment-protect
 
 1. In Vercel, click **Add New > Project**, choose the GitHub repo (install the Vercel GitHub app for it if asked, allowing this one private repo), and click **Import**.
 2. Before you click Deploy, on the configure page set **Root Directory** to `web` and **Framework Preset** to **Vite**. Without this Vercel publishes the repo's own files and the site shows 404.
-3. Click **Deploy**. No environment variables are needed: `web/vercel.json` forwards `/api/*` to the Funnel address and sets the Content Security Policy. The Production Branch is `main`, the default.
+3. Click **Deploy**. No environment variable is needed for the API: `web/vercel.json` forwards `/api/*` to the Funnel address and sets the Content Security Policy. (Live chat adds two build-time values; see Part 3, step 9.) The Production Branch is `main`, the default.
 4. So a phone is never sent to a Vercel login page (preview links are protected by default), also go to **Settings > Deployment Protection**, turn **Vercel Authentication** off, and Save. Test on the phone with Wi-Fi off, in a private tab.
 5. Tell the server which website may call it. In the repo-root `.env` (copy `.env.example` if you have none) set:
 
@@ -135,16 +135,18 @@ You need your website's address below, written `<website>` (for example `https:/
 
 ### 3. Apply the database tables
 
-The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added (stage 2's second file, `20261208010000_demo_accounts.sql`, reserves the usernames `alice` and `bob` for the demo accounts and renames anyone who already has them):
+The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added (the second file, `20261208010000_demo_accounts.sql`, reserves the usernames `alice` and `bob` and renames anyone who already has them; `20261208025000_demo_metadata.sql` stops visitors from filling Alice's and Bob's account data with junk).
+
+Use the database address and password; `supabase login` is not needed, and it would create a token for your whole Supabase account. Take the **Session pooler** string from step 4 (the same one `.env` uses), and keep the password out of your shell history:
 
 ```
-npx supabase@2.122.0 login
-npx supabase@2.122.0 link --project-ref <project-ref>
-npx supabase@2.122.0 db push --dry-run
-npx supabase@2.122.0 db push
+read -s -p "Database password: " PGPW; echo          # bash or Git Bash: typing is hidden, nothing is saved
+PGPASSWORD="$PGPW" npx supabase@2.122.0 db push --dry-run --db-url "postgresql://postgres.<project-ref>@<pooler host>:5432/postgres?sslmode=require"
+PGPASSWORD="$PGPW" npx supabase@2.122.0 db push --db-url "postgresql://postgres.<project-ref>@<pooler host>:5432/postgres?sslmode=require"
+unset PGPW
 ```
 
-`login` opens a browser; `link` asks for the database password; `--dry-run` lists what would run without changing anything. (Alternative with no CLI: **SQL Editor** > paste each migration file in order > **Run**; but then Supabase does not record it as applied, so use the CLI after that only if you reset the database first.)
+PowerShell: `$env:PGPASSWORD = Read-Host -MaskInput "Database password"`, then the same two `db push` commands without the prefix, then `Remove-Item Env:PGPASSWORD`. The address has no password in it, so it is safe to be saved. `--dry-run` lists what would run without changing anything. (Alternative with no CLI: **SQL Editor** > paste each migration file in order > **Run**; but then Supabase does not record it as applied, so use the CLI after that only if you reset the database first.)
 
 ### 4. Database connection (session pooler)
 
@@ -199,7 +201,7 @@ New messages reach the browser through Supabase Realtime. The server announces t
 1. Do step 3 again so `db push` applies the new migration.
 2. Turn off public channels: **Realtime > Settings** (https://supabase.com/dashboard/project/_/realtime/settings) > **Allow public access to channels** off > **Save**. This is not needed for privacy (a test proves nothing sent on a public channel of the same name reaches a private one, and the migration refuses every browser send), but with it on, anyone holding the publishable key can open public channels and use up the free plan's 200 connections and 100 messages a second. Saving disconnects connected browsers once. (Not checked on the local Supabase, whose switch could not be flipped from outside.)
 3. Never switch on the per-table **Realtime** toggle for `profiles`, `conversations`, `conversation_members` or `messages` (Database > Tables). The migration removes them from the publication if they are there, but a toggle after that would undo it.
-4. The website needs the project address and the publishable key at build time. Frontend names them `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`: add both in Vercel (project > Settings > Environment Variables) with the **Project URL** and the **Publishable key** from step 5. The publishable key is meant to be public; never put the secret key there. The Content Security Policy in `web/vercel.json` must list `wss://<project-ref>.supabase.co` in `connect-src`, and nothing broader.
+4. The website needs the project address and the publishable key at build time, named `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`: add both in Vercel (project > Settings > Environment Variables, environment **Production**, type **Config** (not Sensitive: the build must read them)) with the **Project URL** and the **Publishable key** from step 5. The publishable key is meant to be public; never put the secret key there. The Content Security Policy in `web/vercel.json` must list `wss://<project-ref>.supabase.co` in `connect-src`, and nothing broader.
 
 Free plan limits (https://supabase.com/docs/guides/realtime/limits): 200 concurrent connections (one per open browser tab), 100 messages a second (one message to two people counts as 2), 100 channel joins a second, 100 channels per connection, 256 KB per message. A 1-to-1 chat uses one connection per open tab and one channel each.
 
@@ -216,6 +218,20 @@ Make a token that can see nothing private:
 5. Check: a private repo of yours opened in the app must say the repo was not found. If it opens, the token is wrong: delete it and redo step 1.
 
 When it expires or is revoked GitHub answers 401; the server logs "GitHub rejected GITHUB_TOKEN" and the viewer says "try later" until you replace it.
+
+### Upgrading the live site (from stage 1)
+
+Do these in order. Pushing `main` before the server is upgraded breaks the live site, because the new website calls login and chat routes that the old server does not have.
+
+1. Check the signing key (step 2): the JWKS address must list `ES256` or `RS256`.
+2. Apply the database changes (step 3): `db push --dry-run`, read the list, then `db push`.
+3. In Supabase: **Authentication > URL Configuration** redirect addresses (step 6), and **Realtime > Settings > Allow public access to channels** off (step 9, item 2).
+4. Fill in `.env` (steps 4 and 5, and `ALLOWED_ORIGINS`/`SITE_URL`), and in Vercel add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (Production, type Config; step 9, item 4).
+5. Build and restart the server: `docker compose up --build -d`.
+6. Check it. The health call: `curl -s http://localhost:8080/api/v1/health` shows `{"status":"ok"}`. A demo login (it prints only the status; the answer holds a token, so it is thrown away): `curl -s -o /dev/null -w "%{http_code}
+" -X POST http://localhost:8080/api/v1/auth/demo -H "Origin: <website>" -H "Content-Type: application/json" -d '{"username":"alice"}'` must print `200`.
+7. Merge `main` (Vercel deploys the new website).
+8. Open the live site in two browsers, log in as Alice in one and Bob in the other, and send a message each way. Then turn off Supabase's Email provider (step 8) and check both again.
 
 ### Where each value comes from (Supabase)
 

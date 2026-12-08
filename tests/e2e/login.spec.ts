@@ -1,16 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
-import { wipeDemoAccounts } from '../support/demo'
-import { startServer, stopServer } from '../support/server'
+import { startServer } from '../support/server'
+import { makeMember, removeMembers, skipSetup, type Member } from '../support/people'
+import { expectInApp, logOut } from '../support/ui'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
-// GitHub and Google cannot run here, so these use Alice (the demo login) and the pages around the provider redirect.
+// GitHub and Google cannot run here, so these use a fresh person's refresh cookie (what the server sets at login) and the
+// pages around the provider redirect. The one-click demo login is tested in demo.spec.ts.
 test.describe.configure({ timeout: 360_000 })
+const made: Member[] = []
 test.afterEach(async () => {
-  await stopServer()
-  wipeDemoAccounts()
+  removeMembers(made.splice(0))
 })
 
-const heading = (page: Page, name: string) => page.getByRole('heading', { name })
+const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name })
 const SIGN_IN = 'Chat with the people you build with'
 
 async function chooseEnglish(page: Page) {
@@ -36,64 +38,59 @@ async function nothingSecretStored(page: Page, tokens: Set<string>) {
   expect(stored).not.toContain('eyJ') // no JWT of any kind
 }
 
-test("first visit: language step (device language preselected), then Alice's login survives a reload and a deep address, and logout ends it", async ({ page }) => {
+/** The refresh cookie the server sets at login, for this person. */
+const signedInAs = (m: Member) => [{ name: '__Host-refresh', value: m.refreshToken, domain: 'localhost', path: '/', httpOnly: true, secure: true, sameSite: 'Strict' as const }]
+
+test('first visit: language step (device language preselected), then a signed-in person survives a reload and a deep address, and logout ends it', async ({ page, context }) => {
   await startServer()
+  const me = await makeMember('Alice')
+  made.push(me)
+  await skipSetup(page.context(), me)
   const tokens = watchTokens(page)
   await page.goto('/')
   await expect(heading(page, 'Choose your language')).toBeVisible()
   await expect(page.getByRole('radio', { name: /English/ })).toBeChecked()
   await page.getByRole('button', { name: 'Continue' }).click()
-
-  await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expect(heading(page, 'Signed in as Alice')).toBeVisible()
+  await expect(heading(page, SIGN_IN)).toBeVisible()
+  // the refresh cookie the server sets at login: a reload signs the person in
+  await context.addCookies(signedInAs(me))
+  await page.reload()
+  await expectInApp(page)
   await nothingSecretStored(page, tokens)
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('chat.account')))!)).toEqual({ username: 'alice', provider: 'demo' })
 
   await page.reload()
-  await expect(heading(page, 'Signed in as Alice')).toBeVisible()
+  await expectInApp(page)
   await nothingSecretStored(page, tokens)
 
   await page.goto('/chat/some-deep-address?x=1') // the page they wanted survives a reload
-  await expect(heading(page, 'Signed in as Alice')).toBeVisible()
+  await expectInApp(page)
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/chat/some-deep-address?x=1')
 
-  await page.getByRole('button', { name: 'Log out' }).click()
+  await logOut(page)
   await expect(heading(page, SIGN_IN)).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('chat.account'))).toBeNull()
   await page.reload()
   await expect(heading(page, SIGN_IN)).toBeVisible() // still logged out, and not "session expired": logging out forgets you
-  await expect(page.getByRole('button', { name: 'Try as Alice' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeVisible()
   await nothingSecretStored(page, tokens)
 })
 
 test('logging out in one tab logs out the other', async ({ context, page }) => {
   await startServer()
+  const me = await makeMember('Alice')
+  made.push(me)
   await context.addInitScript(() => localStorage.setItem('chat.language', 'en'))
+  await skipSetup(context, me)
+  await context.addCookies(signedInAs(me))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Try as Alice' }).click()
-  await expect(heading(page, 'Signed in as Alice')).toBeVisible()
+  await expectInApp(page)
   const other = await context.newPage()
   await other.goto('/')
-  await expect(heading(other, 'Signed in as Alice')).toBeVisible()
+  await expectInApp(other)
 
-  await page.getByRole('button', { name: 'Log out' }).click()
+  await logOut(page)
   await expect(heading(page, SIGN_IN)).toBeVisible()
   await expect(heading(other, SIGN_IN)).toBeVisible()
-})
-
-test('a returning person whose session ended sees "session expired" and can continue', async ({ context, page }) => {
-  await startServer()
-  await context.addInitScript(() => localStorage.setItem('chat.language', 'en'))
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Try as Bob' }).click()
-  await expect(heading(page, 'Signed in as Bob')).toBeVisible()
-
-  await context.clearCookies() // the session is gone on the server side as far as the browser knows
-  await page.reload()
-  await expect(heading(page, 'Welcome back, bob')).toBeVisible()
-  await expect(page.getByText('Your session ended')).toBeVisible()
-  await page.getByRole('button', { name: /Continue as/ }).click()
-  await expect(heading(page, 'Signed in as Bob')).toBeVisible()
 })
 
 test('waiting for GitHub: Cancel leaves sign-in usable, and so does the Back button after leaving', async ({ page }) => {

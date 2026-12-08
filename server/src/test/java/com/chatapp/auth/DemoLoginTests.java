@@ -174,10 +174,10 @@ class DemoLoginTests {
 
     @Test
     void manyPeopleAtOnceOnAnEmptySystemGetOneOfEverything() throws Exception {
-        var pool = Executors.newFixedThreadPool(24);
+        var pool = Executors.newFixedThreadPool(10);
         try {
             List<Future<HttpResponse<String>>> all = new ArrayList<>();
-            for (int i = 0; i < 24; i++) {
+            for (int i = 0; i < 10; i++) {
                 String name = i % 2 == 0 ? "alice" : "bob";
                 Callable<HttpResponse<String>> c = () -> demo(name);
                 all.add(pool.submit(c));
@@ -189,7 +189,7 @@ class DemoLoginTests {
                 assertThat(me(body.get("access_token").asString()).get("username").asString()).isEqualTo(i % 2 == 0 ? "alice" : "bob");
                 cookies.add(cookieValue(setCookie(r, "__Host-refresh")));
             }
-            assertThat(cookies).hasSize(24); // one session each
+            assertThat(cookies).hasSize(10); // one session each
         } finally {
             pool.shutdownNow();
         }

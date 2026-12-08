@@ -140,6 +140,19 @@ test('logout forgets the remembered account; a refresh that finishes afterwards 
   expect(localStorage.getItem('chat.account')).toBeNull()
 })
 
+test('logging out on purpose deletes unsent messages; a session that ends by itself keeps them', async () => {
+  const key = 'chat.unsent.someone'
+  localStorage.setItem(key, '[]')
+  const over = await load(async () => json({}, 401))
+  await over.refresh()
+  expect(over.getSession().status).toBe('out')
+  expect(localStorage.getItem(key)).toBe('[]')
+  const s = await load(async (u) => (u.endsWith('/auth/logout') ? json(null, 204) : token('t')))
+  await s.refresh()
+  await s.logout()
+  expect(localStorage.getItem(key)).toBeNull()
+})
+
 test('logout that cannot reach the server leaves the person logged in', async () => {
   const s = await load(async (u) => (u.endsWith('/auth/logout') ? json(null, 503) : token('t')))
   await s.refresh()
