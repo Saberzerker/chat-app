@@ -8,6 +8,7 @@ import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
 import { useFocusOnMount } from '../shared/focus'
 import { AlertIcon, GithubIcon, LinkIcon, RepoIcon, SearchIcon } from '../shared/icons'
+import { ThemePicker } from '../settings/ThemePicker'
 import { markSetupDone } from './setupState'
 import { StepCard } from '../shared/StepCard'
 
@@ -29,6 +30,7 @@ function ProfileStep({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
   const language = useLanguage()
   const [name, setName] = useState(me.display_name)
   const [bio, setBio] = useState(me.bio ?? '')
+  const [status, setStatus] = useState(me.status ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'nameRequired' | 'profileInvalid' | 'profileSaveFailed' | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -48,7 +50,7 @@ function ProfileStep({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
     setError(null)
     try {
       // The language chosen before sign-in is saved to the profile now.
-      onSaved(await patchMe({ display_name: clean, bio: bio.trim(), app_language: language }))
+      onSaved(await patchMe({ display_name: clean, bio: bio.trim(), status: status.trim(), app_language: language }))
     } catch (err) {
       if (!alive.current) return
       setBusy(false)
@@ -92,6 +94,19 @@ function ProfileStep({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
         </span>
         <input className="input field-input field-input--quiet" value={bio} maxLength={300} placeholder={t('bioPlaceholder')} onChange={(e) => setBio(e.target.value)} />
       </label>
+      <label className="field">
+        <span className="field-label">
+          {t('statusLabel')} <span className="optional">· {t('optional')}</span>
+        </span>
+        <input className="input field-input field-input--quiet" value={status} maxLength={80} placeholder={t('statusPlaceholder')} onChange={(e) => setStatus(e.target.value)} />
+      </label>
+      <div className="setup-themes">
+        <span className="field-label">
+          {t('themeTitle')} <span className="optional">· {t('optional')}</span>
+        </span>
+        <ThemePicker />
+        <span className="field-count">{t('themeHint')}</span>
+      </div>
       {error && (
         <div role="alert" id="setup-error" className="alert">
           <AlertIcon />
