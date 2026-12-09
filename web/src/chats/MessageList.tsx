@@ -13,6 +13,8 @@ import { LinkCard } from '../links/LinkCard'
 import { buildItems, type Item, type RowState } from './items'
 import { MessageBubbleExtras, RowActions, type Actions } from './RowParts'
 import { MessageMenu, type MenuTarget } from './MessageMenu'
+import { TranslateNote } from '../translate/TranslateNote'
+import { useTranslateInView, useTranslation } from '../translate/translate'
 import { EDIT_MS, MAX_KEPT, type Pending } from './messages'
 import { nameOf } from './people'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
@@ -27,8 +29,12 @@ type Open = (t: MenuTarget) => void
 const LONG_PRESS_MS = 500
 const MOVED_PX = 10
 
-const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
+const Row = memo(function Row({ autoTranslate, k, tab, id, created, edited, text, nav, lit, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { autoTranslate: boolean; k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
   const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
+  const li = useRef<HTMLLIElement>(null)
+  const received = !!saved && !mine && !!text && !!content.trim() // someone else's text message, saved and not deleted
+  const tr = useTranslation(received ? saved!.id : undefined)
+  useTranslateInView(li, received && autoTranslate && actions.translate ? () => actions.translate!(saved!.id, true) : null)
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
   const moved = useRef(false) // a finger that moved away: Android still sends a contextmenu, which must not open the menu
   const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, text, x, y })
@@ -119,13 +125,19 @@ const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, con
       onPointerCancel={stop}
       onPointerLeave={stop}
       onKeyDown={onKey}
+      ref={li}
     >
       {you && <span className="visually-hidden">{t('you')}</span>}
       <MessageBody
-        content={content}
+        content={tr?.status === 'done' && !tr.original ? tr.text! : content}
         bubble={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`}
         lead={head}
-        tail={edited && <span className="msg-edited"> {t('edited')}</span>}
+        tail={
+          <>
+            {edited && <span className="msg-edited"> {t('edited')}</span>}
+            {tr && <TranslateNote id={saved!.id} tr={tr} />}
+          </>
+        }
       />
       <LinkCard content={content} />
       {nav && (
@@ -141,7 +153,7 @@ const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, con
           </button>
         </div>
       )}
-      {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} />}
+      {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} received={received} />}
       {time && (
         <div className="msg-meta">
           {time}
@@ -205,13 +217,15 @@ type Props = {
   found?: { id: string } | null
   detached?: boolean
   onLatest?: () => void
+  /** "Translate messages I receive" is on: received messages are translated as they come into view. */
+  autoTranslate?: boolean
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage, onView, actions, uploads = none, onCancelUpload, onRetryUpload, found, detached = false, onLatest }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage, onView, actions, uploads = none, onCancelUpload, onRetryUpload, found, detached = false, onLatest, autoTranslate = false }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -367,12 +381,12 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 </button>
               </li>
             ) : (
-              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} text={it.text} nav={!!it.id && !it.state} lit={!!it.saved && it.saved.id === lit} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} tick={it.tick} onOpen={open} onEdit={edit} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
+              <Row key={it.key} autoTranslate={autoTranslate} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} text={it.text} nav={!!it.id && !it.state} lit={!!it.saved && it.saved.id === lit} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} tick={it.tick} onOpen={open} onEdit={edit} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
             ),
           )}
         </ul>
       </div>
-      {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
+      {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onTranslate={actions.translate} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
       {typers.length > 0 && <Typing ids={typers} group={group} name={name} members={members} />}
       {(away || detached) && (
         <button

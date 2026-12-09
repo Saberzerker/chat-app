@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { t } from '../lang/i18n'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { Modal } from '../shared/Modal'
-import { CopyIcon, EditIcon, TrashIcon } from '../shared/icons'
+import { CopyIcon, EditIcon, GlobeIcon, TrashIcon } from '../shared/icons'
 import { useMedia, useWide } from '../shared/useMedia'
 import { minutesLeft } from './messages'
 import { placeMenu } from './placeMenu'
@@ -40,7 +40,7 @@ function Lifted({ id }: { id: string }) {
  * Screens 306 and 307, with only Copy, Edit and Delete so far: a popover at the pointer on a wide screen; on a phone the message is lifted above the scrim with a bottom sheet under it.
  * Edit shows for your own message while its hour lasts; Delete for your own, or any message when you are a group's admin.
  */
-export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { target: MenuTarget; canDelete: boolean; onEdit: (t: MenuTarget) => void; onDelete: (t: MenuTarget) => void; onClose: () => void }) {
+export function MessageMenu({ target, canDelete, onTranslate, onEdit, onDelete, onClose }: { target: MenuTarget; canDelete: boolean; /** Shown on someone else's text message (screen 307). */ onTranslate?: (id: string) => void; onEdit: (t: MenuTarget) => void; onDelete: (t: MenuTarget) => void; onClose: () => void }) {
   const wide = useWide()
   const spot = useRef<HTMLDivElement>(null)
   const left = target.mine && target.text !== false ? minutesLeft(target.created, Date.now()) : 0
@@ -51,6 +51,7 @@ export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { 
   const copy = done(() => void navigator.clipboard?.writeText(target.content).catch(() => {}))
   const edit = done(onEdit)
   const del = done(onDelete)
+  const translate = onTranslate && !target.mine && target.text && target.content.trim() ? done(() => onTranslate(target.id)) : null
 
   // Set through the element's style object, which the strict CSP allows (an attribute it does not). Physical left/top: they are window coordinates.
   useLayoutEffect(() => {
@@ -65,6 +66,7 @@ export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { 
   const items = (
     <Menu label={t('messageActions')} shortcuts={{ c: copy, ...(left > 0 && { e: edit }), ...(canDelete && { delete: del }) }}>
       <MenuItem icon={<CopyIcon />} title={t('copy')} shortcut="C" onSelect={copy} />
+      {translate && <MenuItem icon={<GlobeIcon />} title={t('translate')} onSelect={translate} />}
       {left > 0 && <MenuItem icon={<EditIcon />} title={t('edit')} help={t('minLeft', { n: left })} shortcut="E" onSelect={edit} />}
       {canDelete && <MenuItem icon={<TrashIcon />} title={<span className="menu-danger">{t('delete')}</span>} shortcut="Del" onSelect={del} />}
     </Menu>

@@ -3,7 +3,7 @@ import { t } from '../lang/i18n'
 import { CloseIcon } from '../shared/icons'
 import { nameOf } from './people'
 
-export type Actions = { reply: (id: string) => void; thread: (rootOrId: string) => void; forward: (id: string) => void }
+export type Actions = { reply: (id: string) => void; thread: (rootOrId: string) => void; forward: (id: string) => void; /** Received text messages only; `auto` is the "translate messages I receive" setting asking. */ translate?: (id: string, auto?: boolean) => void }
 
 /** What a quote shows of the message it answers: its text, "Message deleted", or what the file was. */
 export function quoteText(q: Quote): string {
@@ -35,7 +35,7 @@ export function MessageBubbleExtras({ forwarded, quote }: { forwarded?: { displa
 }
 
 /** Reply, Thread and Forward of one saved message: a small bar over the bubble's corner, shown on hover, on focus, or after a tap. */
-export function RowActions({ id, root, name, actions }: { id: string; root: string | null; name: string; actions: Actions }) {
+export function RowActions({ id, root, name, actions, received = false }: { id: string; root: string | null; name: string; actions: Actions; received?: boolean }) {
   return (
     <div className="msg-actions" role="group" aria-label={t('rowActionsFor', { text: name })}>
       <button type="button" aria-label={t('replyNamed', { text: name })} onClick={() => actions.reply(id)}>
@@ -47,6 +47,11 @@ export function RowActions({ id, root, name, actions }: { id: string; root: stri
       <button type="button" aria-label={t('forwardNamed', { text: name })} onClick={() => actions.forward(id)}>
         {t('forward')}
       </button>
+      {received && actions.translate && (
+        <button type="button" aria-label={t('translateNamed', { text: name })} onClick={() => actions.translate!(id)}>
+          {t('translate')}
+        </button>
+      )}
     </div>
   )
 }
