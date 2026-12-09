@@ -1,6 +1,6 @@
 package com.chatapp.profile;
 
-import com.chatapp.auth.DemoData;
+import com.chatapp.sandbox.Wall;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -22,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ProfileController {
 
     private final ProfileService profiles;
+    private final Wall wall;
 
-    ProfileController(ProfileService profiles) {
+    ProfileController(ProfileService profiles, Wall wall) {
         this.profiles = profiles;
+        this.wall = wall;
     }
 
     @GetMapping("/me")
@@ -33,14 +35,17 @@ class ProfileController {
     }
 
     @GetMapping("/users/{id}")
-    UserCard user(@PathVariable UUID id) {
+    UserCard user(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        UUID me = UUID.fromString(jwt.getSubject());
+        profiles.ensureExists(me);
+        wall.require(me, id); // 404 across the wall, same as for nobody
         return profiles.card(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user"));
     }
 
     @PatchMapping("/me")
     Profile updateMe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PatchRequest body) {
         UUID id = UUID.fromString(jwt.getSubject());
-        if (DemoData.IDS.contains(id)) {
+        if (wall.isSandbox(id)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Demo accounts cannot be edited");
         }
         return profiles.update(id, body);

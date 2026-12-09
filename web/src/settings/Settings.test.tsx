@@ -9,7 +9,7 @@ import { Settings } from './Settings'
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), patchMe: vi.fn() }))
 vi.mock('../session/session', async (real) => ({ ...(await real<object>()), logout: vi.fn() }))
 
-const me = { id: 'me', username: 'makarand', display_name: 'Makarand', github_username: null, bio: null, status: null, app_language: 'en' }
+const me = { id: 'me', username: 'makarand', display_name: 'Makarand', github_username: null, bio: null, status: null, app_language: 'en', demo: false }
 const setMe = vi.fn()
 function open(section: 'profile' | 'language' | 'appearance' | null, wide = true, who = me) {
   vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
@@ -48,7 +48,7 @@ test('profile: an empty name is refused before asking the server', async () => {
 })
 
 test('a demo profile is read-only and cannot be saved', () => {
-  open('profile', true, { ...me, username: 'alice' })
+  open('profile', true, { ...me, demo: true })
   expect(screen.getByRole('textbox', { name: /^Name/ })).toHaveAttribute('readonly')
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })

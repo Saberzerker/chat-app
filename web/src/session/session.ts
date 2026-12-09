@@ -1,5 +1,5 @@
 import { clearAllUnsent } from '../chats/unsent'
-import { forgetAccount, getAccount, getPending, isProvider, rememberAccount, setPending, type Provider } from './remembered'
+import { DEMO_NAMES, forgetAccount, getAccount, getPending, isProvider, rememberAccount, setPending, type Provider } from './remembered'
 
 // The login session. The access token lives in this variable only, never in storage. The refresh token is an HttpOnly cookie
 // that only the server can see. For Realtime and later screens:
@@ -12,10 +12,10 @@ export type SessionState =
   | { status: 'in'; token: string }
   | { status: 'out'; failed: { provider: Provider | null } | null } // failed: we just came back from a login that did not finish
 
-export type Me = { id: string; username: string; display_name: string; github_username: string | null; bio: string | null; status?: string | null; app_language: string }
-type Outcome = { kind: 'ok' | 'over' | 'retry'; retryAfter?: number }
+export type Me = { id: string; username: string; display_name: string; github_username: string | null; bio: string | null; status?: string | null; app_language: string; demo: boolean }
+type Outcome = { kind: 'ok' | 'over' | 'retry'; status?: number; retryAfter?: number }
 
-const URLS = { refresh: '/api/v1/auth/refresh', demo: '/api/v1/auth/demo', logout: '/api/v1/auth/logout' }
+const URLS = { refresh: '/api/v1/auth/refresh', demo: '/api/v1/auth/demo', join: '/api/v1/auth/demo/join', logout: '/api/v1/auth/logout' }
 // Every request ends: the server may itself wait 5 s for Supabase, and a first demo login makes several calls.
 // A request that never answers ends like no network at all. (Mutable only so tests can use a short limit.)
 export const timing = { requestMs: 20_000 }
@@ -75,9 +75,9 @@ async function post(url: string, body?: unknown): Promise<Outcome & { token?: st
       }
       return { kind: 'retry' }
     }
-    if (r.status === 401) return { kind: 'over' }
+    if (r.status === 401) return { kind: 'over', status: 401 }
     const ra = Number(r.headers.get('Retry-After'))
-    return { kind: 'retry', retryAfter: Number.isFinite(ra) && ra > 0 ? Math.min(ra, 300) : undefined }
+    return { kind: 'retry', status: r.status, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined }
   } catch {
     return { kind: 'retry' } // no network, or the connection broke
   }
@@ -182,19 +182,27 @@ function endLocally() {
   set({ status: 'out', failed: null })
 }
 
-export type DemoResult = 'ok' | 'failed' | { wait: number }
+// 'limited': this address made too many sandboxes (429, up to an hour): never retried by itself. 'full': the server is full (503, Retry-After 600).
+// 'ended': a share link is wrong or its demo is gone (400/404). { wait }: a short 503, try again in that many seconds.
+export type DemoResult = 'ok' | 'failed' | 'ended' | 'limited' | 'full' | { wait: number }
 
-export async function demoLogin(username: 'alice' | 'bob'): Promise<DemoResult> {
+async function demoCall(url: string, body: { username: 'alice' | 'bob'; token?: string }): Promise<DemoResult> {
   const gen = generation
-  const o = await post(URLS.demo, { username })
+  const o = await post(url, body)
   if (o.kind === 'ok' && gen === generation) {
-    rememberAccount({ username, provider: 'demo' })
+    rememberAccount({ username: body.username, provider: 'demo' })
     accept(o, gen)
     return 'ok'
   }
-  if (o.kind === 'retry' && o.retryAfter) return { wait: o.retryAfter }
+  if (o.status === 429) return 'limited'
+  if (o.status === 400 || o.status === 404) return body.token ? 'ended' : 'failed'
+  if (o.kind === 'retry' && o.retryAfter) return o.retryAfter >= 300 ? 'full' : { wait: o.retryAfter }
   return 'failed'
 }
+
+export const demoLogin = (username: 'alice' | 'bob') => demoCall(URLS.demo, { username })
+/** Joins the sandbox a share link points at. The token is only ever passed along here, never stored. */
+export const joinDemo = (token: string, username: 'alice' | 'bob') => demoCall(URLS.join, { token, username })
 
 /** Returns false if the server could not be told: the cookie may still be there, so the person is not logged out. */
 export async function logout(): Promise<boolean> {
@@ -229,6 +237,13 @@ export function loadMe(): Promise<Me> {
   mePromise ??= authFetch('/api/v1/me')
     .then((r) => (r.ok ? (r.json() as Promise<Me>) : Promise.reject(new Error(String(r.status)))))
     .then((me) => {
+      if (me.demo) {
+        // Sandbox usernames are hidden: remember which of the two it is.
+        const who = me.display_name.toLowerCase()
+        if (DEMO_NAMES.includes(who)) rememberAccount({ username: who, provider: 'demo' })
+        setPending(null)
+        return me
+      }
       const known = getAccount()
       const provider = getPending() ?? (known?.username === me.username ? known.provider : null) ?? (me.github_username ? 'github' : 'google')
       rememberAccount({ username: me.username, provider })

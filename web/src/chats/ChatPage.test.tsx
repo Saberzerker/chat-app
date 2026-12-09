@@ -18,7 +18,7 @@ vi.mock('./realtime', async (real) => ({
 const person = (id: string) => ({ id, username: id, display_name: id, role: 'member' })
 const group = (name: string) => ({ id: 'c1', type: 'group', name, members: [person('me'), person('bob')] })
 const system = (seq: number, event: string, name: string) => msg(seq, { kind: 'system', content: JSON.stringify({ event, actor_id: 'bob', name }) })
-const me = { id: 'me', username: 'me', display_name: 'Me', github_username: null, bio: null, app_language: 'en' }
+const me = { id: 'me', username: 'me', display_name: 'Me', github_username: null, bio: null, app_language: 'en', demo: false }
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
 
 beforeEach(() => {

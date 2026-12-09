@@ -8,7 +8,7 @@ import { ProfileCard } from './ProfileCard'
 
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getUser: vi.fn(), startDirect: vi.fn() }))
 
-const me = { id: 'me', username: 'me', display_name: 'Me', github_username: null, bio: null, app_language: 'en' }
+const me = { id: 'me', username: 'me', display_name: 'Me', github_username: null, bio: null, app_language: 'en', demo: false }
 const card = { id: 'u2', username: 'priya', display_name: 'Priya Raman', avatar_path: null, github_username: null, bio: 'Builds routers', status: 'Fixing the bug' }
 const reloadChats = vi.fn()
 const open = (id: string, wide: boolean) => {

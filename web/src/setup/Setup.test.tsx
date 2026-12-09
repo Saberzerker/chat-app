@@ -6,7 +6,7 @@ import { Setup } from './Setup'
 
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), patchMe: vi.fn() }))
 
-const me = { id: 'u1', username: 'newbie', display_name: 'New Person', github_username: null, bio: null, status: null, app_language: 'en' }
+const me = { id: 'u1', username: 'newbie', display_name: 'New Person', github_username: null, bio: null, status: null, app_language: 'en', demo: false }
 const onSaved = vi.fn()
 const open = () => render(<Setup me={me} step="profile" onSaved={onSaved} onFinish={() => {}} />)
 

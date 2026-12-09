@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { openModal } from './route'
+import { ShareSandbox } from '../demo/ShareSandbox'
 import { LANGUAGES, t, useLanguage } from '../lang/i18n'
 import { chooseLanguage } from '../settings/chooseLanguage'
 import { logout, type Me } from '../session/session'
@@ -12,6 +13,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const language = useLanguage()
 
   function pickLanguage(code: (typeof LANGUAGES)[number]['code']) {
@@ -28,7 +30,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
         <Popover className={`profile-menu profile-menu--${placement}`} onClose={() => setOpen(false)}>
           <div className="profile-id">
             <bdi className="profile-name">{me.display_name}</bdi>
-            <bdi className="profile-user mono">{me.username}</bdi>
+            {!me.demo && <bdi className="profile-user mono">{me.username}</bdi>}
           </div>
           <Menu label={t('profileMenu')}>
             <div role="group" aria-label={t('languageMenu')}>
@@ -46,6 +48,15 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
                 />
               ))}
             </div>
+            {me.demo && (
+              <MenuItem
+                title={t('shareSandbox')}
+                onSelect={() => {
+                  setOpen(false)
+                  setSharing(true)
+                }}
+              />
+            )}
             <MenuItem
               title={t('settings')}
               onSelect={() => {
@@ -66,6 +77,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
               }}
             />
           </Menu>
+          {me.demo && <p className="note profile-note">{t('demoDeleted')}</p>}
           {failed && (
             <div role="alert" className="alert profile-alert">
               <AlertIcon />
@@ -74,6 +86,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
           )}
         </Popover>
       )}
+      {sharing && <ShareSandbox onClose={() => setSharing(false)} />}
     </div>
   )
 }
