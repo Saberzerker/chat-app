@@ -70,8 +70,7 @@ These images are UI design mockups, not screenshots of the current application. 
 
 | Desktop group chat | Mobile group chat | Repo room |
 | --- | --- | --- |
-| ![Desktop group chat mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/505-room-overview.png) |
-
+| ![Desktop group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/505-room-overview.png) |
 ## Architecture
 
 ![High-level system architecture](diagrams/01-high-level-architecture.png)
