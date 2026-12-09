@@ -72,6 +72,7 @@ The project includes Vitest and Testing Library tests for the web application, s
 - [Agent conversation history](docs/agent%20conversation/)
 - [Setup and development](docs/setup.md)
 - [Chat application report (PDF)](docs/Chat-app-report-Makarand-Gokhale.pdf)
+- [Design files](docs/designs/)
 
 ## License
 
@@ -89,6 +90,7 @@ Original source code in this repository is licensed under the [MIT License](LICE
 │   ├── Agents/              # Instructions for sub-agents
 │   ├── agent conversation/  # Agent session history
 │   ├── Chat Application System Design.md
+│   ├── designs/               # UI design files, prototypes, and screenshots
 │   └── setup.md
 ├── diagrams/                # System design diagrams
 ├── docker-compose.yml       # Server and optional services
