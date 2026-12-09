@@ -9,7 +9,10 @@ import com.chatapp.github.Api.Label;
 import com.chatapp.github.Api.Meta;
 import com.chatapp.github.Api.Overview;
 import com.chatapp.github.Api.Page;
+import com.chatapp.github.Api.Day;
+import com.chatapp.github.Api.Language;
 import com.chatapp.github.Api.Preview;
+import com.chatapp.github.Api.Profile;
 import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Readme;
 import com.chatapp.github.Api.Release;
@@ -25,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,6 +72,12 @@ public class RepoService {
             + "refs(refPrefix:\"refs/heads/\",first:30,orderBy:{field:ALPHABETICAL,direction:ASC}){totalCount nodes{name}} "
             + "releases(first:5,orderBy:{field:CREATED_AT,direction:DESC}){nodes{tagName name publishedAt isPrerelease isDraft}} "
             + readmeAliases() + "}}";
+
+    private static final String PROFILE_QUERY = "query($l:String!){user(login:$l){login createdAt "
+            + "followers{totalCount} "
+            + "repositories(privacy:PUBLIC,ownerAffiliations:OWNER,first:100,orderBy:{field:PUSHED_AT,direction:DESC}){totalCount nodes{isFork "
+            + "languages(first:5,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}} "
+            + "contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}";
 
     private record Loaded(Object data, String etag) {}
 
@@ -139,6 +149,46 @@ public class RepoService {
             return new Page<>(items, 1, r.hasNext());
         });
         return result(fetch(key, key + "|userrepos", false, user, l), null);
+    }
+
+    /**
+     * A person's public GitHub numbers (past year of contributions, followers, public repos, top languages, account age).
+     * Needs the server token: contributions exist only in GraphQL. Without one it answers github_unavailable.
+     * Private repos are never asked for (privacy:PUBLIC); forks do not count towards languages.
+     */
+    public Result<Profile> profile(String login, String user) {
+        Names.owner(login);
+        if (!gh.hasToken()) {
+            throw GitHubFailure.tryLater(3600);
+        }
+        String key = login.toLowerCase();
+        Loader l = etag -> loaded(gh.graphql(PROFILE_QUERY, Map.of("l", login)), r -> {
+            JsonNode root = parse(r);
+            JsonNode u = root.path("data").path("user");
+            if (!u.isObject()) {
+                boolean other = false; // a missing user is a NOT_FOUND error; anything else is GitHub having trouble
+                for (JsonNode e : root.path("errors")) {
+                    other |= !"NOT_FOUND".equals(e.path("type").asString(""));
+                }
+                throw other ? GitHubFailure.tryLater(60) : GitHubFailure.notFound();
+            }
+            List<Day> days = new ArrayList<>();
+            JsonNode cal = u.path("contributionsCollection").path("contributionCalendar");
+            cal.path("weeks").forEach(w -> w.path("contributionDays").forEach(d -> days.add(new Day(text(d, "date"), d.path("contributionCount").asInt(0)))));
+            Map<String, Long> bytes = new HashMap<>();
+            u.path("repositories").path("nodes").forEach(n -> {
+                if (!n.path("isFork").asBoolean(true)) {
+                    n.path("languages").path("edges").forEach(e -> bytes.merge(e.path("node").path("name").asString(""), e.path("size").asLong(0), Long::sum));
+                }
+            });
+            long total = bytes.values().stream().mapToLong(Long::longValue).sum();
+            List<Language> langs = bytes.entrySet().stream().filter(e -> !e.getKey().isEmpty() && e.getValue() > 0)
+                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(5)
+                    .map(e -> new Language(e.getKey(), (int) Math.round(100.0 * e.getValue() / total))).toList();
+            return new Profile(text(u, "login"), "https://github.com/" + Names.enc(text(u, "login")), text(u, "createdAt"), u.path("followers").path("totalCount").asInt(0),
+                    u.path("repositories").path("totalCount").asInt(0), cal.path("totalContributions").asInt(0), days, langs);
+        });
+        return result(fetch(key, key + "|profile", false, user, l, props.profileFreshSeconds()), null);
     }
 
     public Result<Overview> overview(String owner, String repo, String user) {
@@ -218,8 +268,12 @@ public class RepoService {
      * "not there" then also wipes everything saved about the repo.
      */
     private Hit fetch(String repoKey, String key, boolean gate, String user, Loader loader) {
+        return fetch(repoKey, key, gate, user, loader, props.freshSeconds());
+    }
+
+    private Hit fetch(String repoKey, String key, boolean gate, String user, Loader loader, int freshSeconds) {
         GitHubCache.Entry e = cache.get(key);
-        if (e != null && age(e).toMillis() < props.freshSeconds() * 1000L) {
+        if (e != null && age(e).toMillis() < freshSeconds * 1000L) {
             return saved(e, false);
         }
         CompletableFuture<Hit> mine = new CompletableFuture<>();

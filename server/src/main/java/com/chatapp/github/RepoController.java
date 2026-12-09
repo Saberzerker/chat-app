@@ -7,6 +7,7 @@ import com.chatapp.github.Api.Issue;
 import com.chatapp.github.Api.Overview;
 import com.chatapp.github.Api.Page;
 import com.chatapp.github.Api.Preview;
+import com.chatapp.github.Api.Profile;
 import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Result;
 import com.chatapp.github.Api.UserRepo;
@@ -55,6 +56,25 @@ class RepoController {
             return new Result<>(new Page<>(List.of(), 1, false), Instant.now(), 0, false);
         }
         return service.userRepos(login, jwt.getSubject());
+    }
+
+    /**
+     * Someone's public GitHub numbers for their profile card. The login is the one stored on their profile, never typed by
+     * the caller. 404 when they have no GitHub login (or no profile).
+     */
+    @GetMapping("/users/{id}/github")
+    Result<Profile> profile(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        UUID who;
+        try {
+            who = UUID.fromString(id);
+        } catch (IllegalArgumentException e) {
+            throw GitHubFailure.notFound();
+        }
+        String login = db.sql("select github_username from public.profiles where id = :id").param("id", who).query(String.class).optional().orElse(null);
+        if (login == null || login.isBlank()) {
+            throw GitHubFailure.notFound();
+        }
+        return service.profile(login, jwt.getSubject());
     }
 
     @GetMapping("/github/preview")

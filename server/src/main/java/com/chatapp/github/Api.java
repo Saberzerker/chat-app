@@ -61,4 +61,12 @@ final class Api {
 
     /** One of the caller's own public repos, to start a room from. */
     record UserRepo(String fullName, String name, String description, String htmlUrl, int stars, boolean archived, boolean fork, String pushedAt) {}
+
+    record Day(String date, int count) {}
+
+    record Language(String name, int percent) {}
+
+    /** A person's public GitHub numbers for the profile card. days is the past year, oldest first. */
+    record Profile(String login, String htmlUrl, String createdAt, int followers, int publicRepos, int contributionsTotal,
+            List<Day> days, List<Language> languages) {}
 }
