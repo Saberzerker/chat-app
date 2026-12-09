@@ -276,3 +276,17 @@ You need a Google account. Firebase's free plan (Spark) covers Cloud Messaging; 
 Needs Kafka (Part 4): pushes are triggered by the events on `chat.events`. With `KAFKA_BOOTSTRAP_SERVERS` empty no push is ever sent.
 
 When Firebase is down or its free limit is reached, or it refuses the key, waiting pushes are retried every minute for up to an hour, then dropped; chat is unaffected. A device Firebase reports as dead (logged out, app removed) is switched off. Settings (optional): `app.push.group-seconds` 300, `app.push.max-age-seconds` 3600, `app.push.retry-seconds` 60, `app.push.poll-ms` 5000.
+
+## Part 6: Redis hot copy of active chats (stage 4)
+
+When someone opens a chat, the server can answer from a Redis copy of the chat's newest 50 messages instead of asking Postgres. It is optional: with Redis off, stopped or broken, chat reads Postgres and works the same (a dead Redis costs one slow call, then the server leaves it alone for 30 seconds). Postgres is always saved first. Who may read is always checked in Postgres, never from Redis, and the copy is used only while the chat's `last_seq` and `change_seq` are unchanged, so an edit, delete, new message or removal never shows a stale page.
+
+**Without Redis** (the default): leave `REDIS_URL` empty.
+
+**With Redis**: a compose service in the profile `redis`.
+1. In `.env` set `REDIS_URL=redis://redis:6379` (an address, not a secret).
+2. `docker compose --profile redis up -d` (add `--build server` if the server image changed). Redis keeps data in memory only, capped at 48 MB (64 MB container); a restart just empties the cache.
+
+Settings (server environment, optional): `REDIS_TTL_SECONDS` 3600 (a copy expires after this long even if unchanged), `app.redis.pause-ms` 30000.
+
+Test with a real Redis: `scripts/redis-e2e.sh` (throwaway Redis on port 16379, stopped and restarted mid-test). The normal server tests use a fake store and need no Docker.

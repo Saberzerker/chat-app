@@ -45,8 +45,10 @@ class MessageChangeService {
     /** The sender, text only, within an hour, not after leaving. Same text: nothing changes. Returns the message as it is now. */
     Message edit(UUID me, UUID id, String content) {
         MessageChanged[] event = new MessageChanged[1];
+        UUID[] chatOf = new UUID[1];
         Message out = tx.execute(s -> {
             UUID chat = chatOf(id);
+            chatOf[0] = chat;
             Locked l = members.lock(chat, me);
             Row r = visible(chat, me, id);
             Message m = r.message();
@@ -74,6 +76,7 @@ class MessageChangeService {
             return saved;
         });
         if (event[0] != null) {
+            messages.forget(chatOf[0]);
             messages.publish(event[0]);
         }
         return links.fill(me, out);
@@ -104,6 +107,7 @@ class MessageChangeService {
         // After the commit, and also on a repeat: the files go (unless a forward still uses them), and a failed removal is retried.
         attachments.purge(id);
         if (event[0] != null) {
+            messages.forget(event[0].conversationId());
             messages.publish(event[0]);
         }
     }

@@ -21,6 +21,8 @@ services:
       DEMO_EMAIL_DOMAIN: ${DEMO_EMAIL_DOMAIN:-demo.chat-app.invalid}
       # Optional: blank = no Kafka (chat is unaffected; events wait in the database). With the kafka service below: kafka:9092.
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-}
+      # Optional: blank = no Redis cache (chat is unaffected, it reads Postgres). With the redis service below: redis://redis:6379.
+      REDIS_URL: ${REDIS_URL:-}
       # Optional: blank = no push notifications (chat is unaffected). Secret: docs/setup.md, "Push notifications".
       FIREBASE_CREDENTIALS_BASE64: ${FIREBASE_CREDENTIALS_BASE64:-}
     restart: unless-stopped
@@ -54,6 +56,16 @@ services:
       KAFKA_HEAP_OPTS: -Xmx256m -Xms256m
     volumes:
       - kafka-data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  # Optional (profile "redis"): the hot copy of each active chat's newest 50 messages. Start it with
+  #   docker compose --profile redis up -d redis     (and set REDIS_URL=redis://redis:6379 in .env)
+  # Memory only (nothing saved to disk, 64 MB cap, oldest entries evicted first). The server does not depend on it.
+  redis:
+    image: redis:7.4-alpine
+    profiles: ["redis"]
+    mem_limit: 64m
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]
     restart: unless-stopped
 
 volumes:

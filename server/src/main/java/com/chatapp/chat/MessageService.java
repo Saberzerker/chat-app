@@ -2,6 +2,7 @@ package com.chatapp.chat;
 
 import com.chatapp.chat.Api.Page;
 import com.chatapp.chat.Api.Sent;
+import com.chatapp.hotcache.HotCache;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 class MessageService {
@@ -35,8 +37,13 @@ class MessageService {
     private final AttachmentService attachments;
     private final MessageLinks links;
     private final Mentions mentions;
+    private final HotCache cache;
+    private final JsonMapper json;
 
-    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events, AttachmentService attachments, MessageLinks links, Mentions mentions) {
+    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events, AttachmentService attachments, MessageLinks links, Mentions mentions,
+            HotCache cache, JsonMapper json) {
+        this.cache = cache;
+        this.json = json;
         this.mentions = mentions;
         this.links = links;
         this.attachments = attachments;
@@ -147,6 +154,12 @@ class MessageService {
         if (around != null) {
             return around(me, chat, around);
         }
+        if (before == null && after == null) {
+            Page hot = latest(me, chat);
+            if (hot != null) {
+                return hot;
+            }
+        }
         boolean forward = after != null;
         // Read first: a change committed after this is replayed by /changes, never missed.
         long changeSeq = db.sql("select change_seq from public.conversations where id = :c").param("c", chat).query(Long.class).optional().orElse(0L);
@@ -167,6 +180,58 @@ class MessageService {
             Collections.reverse(page);
         }
         return new Page(links.fill(me, attachments.withFiles(withStatus(me, chat, page))), more, changeSeq, null);
+    }
+
+    /** What the hot cache holds for a chat: its newest rows (up to PAGE_SIZE + 1, erased ones left out), and the counters they were read at. */
+    private record Hot(long lastSeq, long changeSeq, List<Message> rows) {}
+
+    private static String hotKey(UUID chat) {
+        return "chat:" + chat + ":latest";
+    }
+
+    /** Called after an edit or erase: drops the chat's cached rows (a stale entry could never be served anyway, see latest). */
+    void forget(UUID chat) {
+        cache.delete(hotKey(chat));
+    }
+
+    /**
+     * Opening a chat: the newest page, from the Redis copy when it is current. Access never comes from the cache: the caller's member
+     * row and the chat's counters are read from Postgres every time; the cached rows (everyone's newest, not per reader) are used only
+     * if last_seq and change_seq still equal what they were stored at (every new message, edit and erase moves one of them, so a stale
+     * copy is impossible, even if Redis missed a delete), and then cut to the caller's own window. Null = use the normal query (cache
+     * not usable for this caller, e.g. their window hides too much of the newest rows).
+     */
+    private Page latest(UUID me, UUID chat) {
+        Optional<long[]> counters = db.sql("select last_seq, change_seq from public.conversations where id = :c").param("c", chat)
+                .query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)}).optional();
+        Optional<long[]> window = db.sql("select history_from_seq, coalesce(left_at_seq, 9223372036854775807) from public.conversation_members where conversation_id = :c and user_id = :me")
+                .param("c", chat).param("me", me).query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)}).optional();
+        if (counters.isEmpty() || window.isEmpty()) {
+            return null; // the normal path answers 404
+        }
+        long last = counters.get()[0], change = counters.get()[1];
+        Hot hot = cache.get(hotKey(chat)).map(s -> {
+            try {
+                return json.readValue(s, Hot.class);
+            } catch (RuntimeException e) {
+                return null; // unreadable entry: same as no entry
+            }
+        }).filter(h -> h.lastSeq() == last && h.changeSeq() == change).orElse(null);
+        if (hot == null) {
+            List<Message> rows = db.sql("select " + COLUMNS + " from public.messages where conversation_id = :c and deleted_at is null order by seq desc limit :n")
+                    .param("c", chat).param("n", PAGE_SIZE + 1).query(MessageService::message).list();
+            hot = new Hot(last, change, rows);
+            cache.put(hotKey(chat), json.writeValueAsString(hot));
+        }
+        long from = window.get()[0], to = window.get()[1];
+        List<Message> mine = hot.rows().stream().filter(m -> m.seq() >= from && m.seq() <= to).toList();
+        boolean complete = hot.rows().size() <= PAGE_SIZE;
+        if (mine.size() <= PAGE_SIZE && !complete) {
+            return null;
+        }
+        List<Message> page = new ArrayList<>(mine.subList(0, Math.min(mine.size(), PAGE_SIZE)));
+        Collections.reverse(page);
+        return new Page(links.fill(me, attachments.withFiles(withStatus(me, chat, page))), mine.size() > PAGE_SIZE, change, null);
     }
 
     /** To jump to a search hit: up to 25 messages up to and including `seq`, and up to 25 after it. hasMore: older exist; hasMoreAfter: newer exist. */

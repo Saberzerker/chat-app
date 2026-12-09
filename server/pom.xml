@@ -62,6 +62,12 @@
 			<artifactId>kafka-clients</artifactId>
 		</dependency>
 
+		<!-- Redis: the small plain client (version managed by Spring Boot), only used behind hotcache/RedisStore. Chat works without Redis. -->
+		<dependency>
+			<groupId>redis.clients</groupId>
+			<artifactId>jedis</artifactId>
+		</dependency>
+
 		<!-- Push: Firebase's own client, only used behind push/FirebasePushSender (its HTTP v1 calls need Google's OAuth handling). -->
 		<dependency>
 			<groupId>com.google.firebase</groupId>
