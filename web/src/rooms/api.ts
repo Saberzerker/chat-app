@@ -34,6 +34,8 @@ export type FileView = { path: string; branch: string; kind: string; size: numbe
 export type Label = { name: string; color: string }
 export type Pull = { number: number; title: string; state: string; draft: boolean; merged: boolean; author: string | null; avatar_url: string | null; head_branch: string; base_branch: string; labels: Label[]; created_at: string; updated_at: string; html_url: string }
 export type Issue = { number: number; title: string; state: string; author: string | null; avatar_url: string | null; labels: Label[]; comments: number; created_at: string; updated_at: string; html_url: string | null }
+/** status: queued | in_progress | completed; conclusion (when completed): success | failure | cancelled | timed_out | ... */
+export type Build = { id: number; name: string | null; title: string | null; status: string | null; conclusion: string | null; branch: string | null; event: string | null; run_number: number; created_at: string | null; updated_at: string | null; html_url: string }
 export type Page<T> = { items: T[]; page: number; has_more: boolean }
 export type ActivityItem = { id: number; kind: string; action: string; title: string; url: string | null; actor: string | null; happened_at: string }
 export type Activity = { items: ActivityItem[]; next_before: string | null; unavailable: boolean; checked_at: string | null }
@@ -47,6 +49,8 @@ export const getFile = (r: R, branch: string, path: string, signal?: AbortSignal
   call<GitHubResult<FileView>>(`${repoUrl(r)}/file?branch=${enc(branch)}&path=${enc(path)}`, { signal })
 export const getPulls = (r: R, state: 'open' | 'closed', page: number, signal?: AbortSignal) => call<GitHubResult<Page<Pull>>>(`${repoUrl(r)}/pulls?state=${state}&page=${page}`, { signal })
 export const getIssues = (r: R, state: 'open' | 'closed', page: number, signal?: AbortSignal) => call<GitHubResult<Page<Issue>>>(`${repoUrl(r)}/issues?state=${state}&page=${page}`, { signal })
+/** GitHub Actions runs, newest first. */
+export const getBuilds = (r: R, signal?: AbortSignal) => call<GitHubResult<Page<Build>>>(`${repoUrl(r)}/builds`, { signal })
 /** Members only. `before` is the previous page's next_before. */
 export const getActivity = (chatId: string, before: string | null, signal?: AbortSignal) =>
   call<Activity>(`/api/v1/conversations/${enc(chatId)}/activity${before ? `?before=${enc(before)}` : ''}`, { signal })

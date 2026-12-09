@@ -104,7 +104,7 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
           {tabs}
         </div>
         <div className="room-body" role="tabpanel" hidden={chatShown}>
-          {tab === 'overview' && <Overview repo={repo} />}
+          {tab === 'overview' && <Overview repo={repo} chatId={room.id} />}
           {tab === 'files' && <Files repo={repo} />}
           {tab === 'pulls' && <Pulls repo={repo} />}
           {tab === 'issues' && <Issues repo={repo} />}

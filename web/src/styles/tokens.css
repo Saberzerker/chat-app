@@ -10,6 +10,7 @@
   --leading-1p4: 1.4;
   --leading-1p5: 1.5;
   --leading-1p6: 1.6;
+  --leading-1: 1;
   --leading-1p05: 1.05;
   --leading-1p08: 1.08;
   --tracking-n0p01: -0.01em;
@@ -23,6 +24,7 @@
   /* font-size */
   --font-size-12: 12px;
   --font-size-11: 11px;
+  --font-size-11p5: 11.5px;
   --font-size-13: 13px;
   --font-size-14: 14px;
   --font-size-15: 15px;
@@ -39,6 +41,7 @@
   --font-size-36: 36px;
   --font-size-38: 38px;
   --font-size-40: 40px;
+  --font-size-44: 44px;
   --font-size-12p5: 12.5px;
   --font-size-13p5: 13.5px;
   --font-size-14p5: 14.5px;
@@ -82,7 +85,9 @@
   --size-18: 18px;
   --size-20: 20px;
   --size-24: 24px;
+  --size-6: 6px;
   --size-7: 7px;
+  --size-8: 8px;
   --size-26: 26px;
   --size-28: 28px;
   --size-30: 30px;

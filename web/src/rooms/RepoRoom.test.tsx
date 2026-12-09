@@ -33,6 +33,9 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   vi.mocked(api.getOverview).mockResolvedValue(wrap(overview))
+  vi.mocked(api.getPulls).mockResolvedValue(wrap({ items: [], page: 1, has_more: false }))
+  vi.mocked(api.getBuilds).mockResolvedValue(wrap({ items: [], page: 1, has_more: false }))
+  vi.mocked(api.getActivity).mockResolvedValue({ items: [], next_before: null, unavailable: false, checked_at: null })
   vi.mocked(api.listJoinRequests).mockResolvedValue({ items: [] })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -43,6 +46,18 @@ test('wide: the five tabs and the chat are side by side; the README is text, nev
   expect(screen.getByText('the room chat')).toBeInTheDocument()
   expect(await screen.findByText(/# Router <script>alert\(1\)<\/script>/)).toBeInTheDocument()
   expect(document.querySelector('script')).toBeNull()
+})
+
+test('Overview: open PRs with the newest featured, CI from its branch build, and Recent', async () => {
+  vi.mocked(api.getPulls).mockResolvedValue(wrap({ items: [pull(415, { head_branch: 'groups', updated_at: '2026-12-01T09:00:00Z' }), pull(412, { title: 'Normalize slashes', head_branch: 'slash', updated_at: '2026-12-02T09:00:00Z' })], page: 1, has_more: false }))
+  const build = (branch: string, conclusion: string) => ({ id: 1, name: 'CI', title: null, status: 'completed', conclusion, branch, event: 'pull_request', run_number: 1, created_at: null, updated_at: null, html_url: '' })
+  vi.mocked(api.getBuilds).mockResolvedValue(wrap({ items: [build('groups', 'failure'), build('slash', 'success')], page: 1, has_more: false }))
+  mount()
+  expect(await screen.findByRole('heading', { name: '2 open PRs' })).toBeInTheDocument()
+  expect(await screen.findByText('1 passing')).toBeInTheDocument()
+  expect(screen.getAllByRole('link')[0]).toHaveTextContent(/#412.*Waiting on review.*Normalize slashes/)
+  expect(screen.getByRole('link', { name: /#415.*Failing/ })).toHaveAttribute('href', 'https://github.com/acme/router/pull/415')
+  expect(screen.queryByText('A router.')).toBeNull()
 })
 
 test('childrenOf lists folders first, then files, one level only', () => {
