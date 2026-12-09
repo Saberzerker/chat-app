@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, getConversation, type Conversation, type Member } from '../api/api'
+import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
+import { closeModal, openModal, useRoute } from '../app/route'
+import { GroupViews } from '../groups/GroupViews'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { BackIcon, Spinner } from '../shared/icons'
+import { BackIcon, InfoIcon, PanelIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -12,6 +14,7 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { remember } from './people'
 import { onUp } from './realtime'
+import { goneInfo } from './system'
 import { useChat } from './useChat'
 
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ok'; chat: Conversation }
@@ -24,6 +27,10 @@ export function ChatPage({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0)
   const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
+  const infoBtn = useRef<HTMLButtonElement>(null)
+  const panelOpen = useRoute().modal?.kind === 'group-info'
+  const reload = () => setAttempt((n) => n + 1)
+  const [selfLeft, setSelfLeft] = useState(false) // left on purpose (else removed); read from the system line, which Thread holds
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -84,27 +91,36 @@ export function ChatPage({ id }: { id: string }) {
     )
   }
   const group = state.chat.type === 'group'
+  const left = state.chat.left_at_seq != null
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
   const title = (group ? state.chat.name : other.display_name) || t('someone')
   return (
-    <main className="chat-page">
-      <header className="chat-head">
-        {back}
-        <Avatar name={title} size={36} group={group} className="avatar-other" />
-        <div className="chat-titles">
-          <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
-            <bdi>{title}</bdi>
-          </h1>
-          {group && <p className="chat-sub">{t('groupMembers', { n: state.chat.members.length })}</p>}
-        </div>
-      </header>
-      <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} />
-    </main>
+    <div className="chat-split">
+      <main className="chat-page">
+        <header className="chat-head">
+          {back}
+          <Avatar name={title} size={36} group={group} className="avatar-other" />
+          <div className="chat-titles">
+            <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
+              <bdi>{title}</bdi>
+            </h1>
+            {group && <p className="chat-sub">{left ? t(selfLeft ? 'leftSub' : 'removedSub') : t('groupMembers', { n: state.chat.members.length })}</p>}
+          </div>
+          {group && !left && (
+            <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
+              <PanelIcon size={20} />
+            </button>
+          )}
+        </header>
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
+      </main>
+      {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
+    </div>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, meId, wide, onSystem }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void }) {
+function Thread({ id, title, group, members, meId, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
   const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
@@ -120,6 +136,9 @@ function Thread({ id, title, group, members, meId, wide, onSystem }: { id: strin
     if (known.current !== null && system > known.current) onSystem()
     known.current = Math.max(known.current ?? newest, system)
   }, [ok, system]) // eslint-disable-line react-hooks/exhaustive-deps -- newest counts only at load; onSystem is a new function each render
+  useEffect(() => {
+    if (leftAt !== null) onGone(goneInfo(state.messages, leftAt).left)
+  }, [leftAt, state.messages, onGone])
   return (
     <>
       {state.status === 'loading' && (
@@ -158,7 +177,25 @@ function Thread({ id, title, group, members, meId, wide, onSystem }: { id: strin
       {ok && !empty && (
         <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
       )}
-      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
+      {leftAt === null ? (
+        <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
+      ) : (
+        <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />
+      )}
     </>
+  )
+}
+
+/** Removed or left: the history stays, the box to write in is replaced by this (screen 305). Says why once the system line is loaded. */
+function ReadOnlyNotice({ messages, leftAt }: { messages: Message[]; leftAt: number }) {
+  const gone = goneInfo(messages, leftAt)
+  return (
+    <div className="ro-notice" role="status">
+      <InfoIcon size={20} />
+      <div>
+        <div className="ro-title">{gone.left ? t('leftNotice') : gone.by ? t('removedNotice', { name: gone.by }) : t('removedNoticeUnknown')}</div>
+        <div className="ro-hint">{t('readOnlyHint')}</div>
+      </div>
+    </div>
   )
 }

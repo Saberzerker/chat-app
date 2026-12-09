@@ -31,10 +31,10 @@ export async function demoToken(username: 'alice' | 'bob'): Promise<string> {
   return (await r.json()).access_token as string
 }
 
-export async function api<T>(token: string, method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+export async function api<T>(token: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const r = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
   if (!r.ok) throw new Error(`${method} ${path} -> ${r.status}`)
-  return (await r.json()) as T
+  return (r.status === 204 ? undefined : await r.json()) as T
 }
 
 /** The chat between the token's owner and another person (made if needed): its id. */

@@ -11,7 +11,8 @@ export class ApiError extends Error {
 }
 export type User = { id: string; username: string; display_name: string }
 export type Member = User & { role: string }
-export type Conversation = { id: string; type: string; members: Member[]; name: string | null }
+/** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
+export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null }
@@ -26,7 +27,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0)
   }
   if (!r.ok) throw new ApiError(r.status)
-  return r.json() as Promise<T>
+  return (r.status === 204 ? undefined : r.json()) as Promise<T>
 }
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
@@ -49,3 +50,14 @@ export const sendMessage = (id: string, clientId: string, content: string) =>
 
 /** A new group; the creator is its admin. 201 gives the chat. */
 export const createGroup = (name: string, userIds: string[], signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'group', name, user_ids: userIds }), signal })
+
+const patch = (body: unknown): RequestInit => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const members = (id: string) => `/api/v1/conversations/${encodeURIComponent(id)}/members`
+/** Admin only: name and/or whether new members see older messages. */
+export const updateGroup = (id: string, body: { name?: string; history_open?: boolean }) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, patch(body))
+/** Admin only: people already in are skipped. */
+export const addMembers = (id: string, userIds: string[]) => call<Conversation>(members(id), json({ user_ids: userIds }))
+/** Admin only: 409 if no admin would be left. */
+export const setRole = (id: string, userId: string, role: 'admin' | 'member') => call<Conversation>(`${members(id)}/${encodeURIComponent(userId)}`, patch({ role }))
+/** Leave (your own id) or, as an admin, remove someone. 204 also when they were already gone. */
+export const removeMember = (id: string, userId: string) => call<void>(`${members(id)}/${encodeURIComponent(userId)}`, { method: 'DELETE' })

@@ -56,3 +56,14 @@ test.each([500, 0, 404])('a refresh that fails (%i) after a system message keeps
   expect(await screen.findByRole('heading', { name: 'New crew' })).toBeInTheDocument()
   expect(box()).toHaveValue('my draft')
 })
+
+test('being removed while the chat is open: the box gives way to the notice, the messages stay', async () => {
+  await openWithDraft()
+  vi.mocked(getConversation).mockResolvedValue({ ...group('Crew'), left_at_seq: 3 })
+  const removed = msg(3, { kind: 'system', content: JSON.stringify({ event: 'removed', actor_id: 'bob', user_id: 'me' }) })
+  await act(async () => live.message.forEach((f) => f(removed)))
+  expect(await screen.findByText('bob removed you from this group')).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+  expect(screen.getByText('message 2')).toBeInTheDocument()
+  expect(screen.getByText('You were removed')).toBeInTheDocument()
+})
