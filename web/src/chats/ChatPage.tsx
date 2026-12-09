@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
-import { inArchive } from '../app/route'
-import { t } from '../lang/i18n'
+import { closeModal, inArchive, openModal, useRoute } from '../app/route'
+import { GroupViews } from '../groups/GroupViews'
+import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { BackIcon, Spinner } from '../shared/icons'
+import { BackIcon, InfoIcon, PanelIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -15,12 +16,20 @@ import { MediaViewer } from '../attach/MediaViewer'
 import { UploadTray } from '../attach/UploadTray'
 import { useUploads } from '../attach/useUploads'
 import { Composer } from './Composer'
+import { DeleteDialog } from './DeleteDialog'
 import { ForwardPicker } from './ForwardPicker'
+import { ellipsize, minutesLeft } from './messages'
+import { useNow } from './useNow'
 import { MessageList } from './MessageList'
-import { onUp } from './realtime'
-import { previewOf, ReplyBar } from './RowParts'
-import { ThreadPanel } from './ThreadPanel'
 import { nameOf, remember } from './people'
+import { useStatuses } from './presence'
+import { liveConfigured, onMemberReceipt, onUp } from './realtime'
+import { markRead as markSeen } from './receipts'
+import { previewOf, ReplyBar } from './RowParts'
+import { goneInfo } from './system'
+import { ThreadPanel } from './ThreadPanel'
+import { cursorsOf, raiseSeen } from './ticks'
+import { useTypers, useTypingSender } from './typing'
 import { useChat } from './useChat'
 
 const SNIPPET = '```\n\n```'
@@ -36,6 +45,10 @@ export function ChatPage({ id }: { id: string }) {
   const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
   const [thread, setThread] = useState<{ root: string; target: string } | null>(null) // the open thread: its first message, and what the next reply answers
+  const infoBtn = useRef<HTMLButtonElement>(null)
+  const panelOpen = useRoute().modal?.kind === 'group-info'
+  const reload = () => setAttempt((n) => n + 1)
+  const [selfLeft, setSelfLeft] = useState(false) // left on purpose (else removed); read from the system line, which Thread holds
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -58,6 +71,10 @@ export function ChatPage({ id }: { id: string }) {
   useEffect(() => onUp(() => stale.current && setAttempt((n) => n + 1)), [])
 
   const opened = state.status === 'ok' ? state.chat.id : null
+  const live = state.status === 'ok' && state.chat.left_at_seq == null
+  const typers = useTypers(live ? opened : null, me.id)
+  const others = state.status === 'ok' ? state.chat.members.filter((m) => m.id !== me.id).map((m) => m.id) : []
+  const statuses = useStatuses(live ? others : [])
   useEffect(() => heading.current?.focus({ preventScroll: true }), [opened]) // a new page: tell screen readers
   useEffect(() => (opened ? markRead(opened) : undefined), [opened, markRead]) // opening a chat clears its unread count on this screen
 
@@ -96,31 +113,60 @@ export function ChatPage({ id }: { id: string }) {
     )
   }
   const group = state.chat.type === 'group'
+  const left = state.chat.left_at_seq != null
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
   const title = (group ? state.chat.name : other.display_name) || t('someone')
+  const status = statuses.get(other.id)
+  const heard = others.length > 0 && others.every((id) => statuses.has(id)) // an online count only once everyone has answered
+  const members = t('groupMembers', { n: state.chat.members.length })
+  const sub = group
+    ? left
+      ? t(selfLeft ? 'leftSub' : 'removedSub')
+      : heard
+        ? t('groupOnline', { members, n: 1 + others.filter((id) => statuses.get(id) === 'online').length })
+        : members
+    : typers.length > 0
+      ? t('typing')
+      : status
+        ? t(status)
+        : liveConfigured
+          ? '\u00a0' // keeps the line, so the header does not grow when the status arrives
+          : null
   return (
     <div className="chat-split">
-    <main className="chat-page">
-      <header className="chat-head">
-        {back}
-        <Avatar name={title} size={36} group={group} className="avatar-other" />
-        <div className="chat-titles">
-          <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
-            <bdi>{title}</bdi>
-          </h1>
-          {group && <p className="chat-sub">{t('groupMembers', { n: state.chat.members.length })}</p>}
-        </div>
-      </header>
-      <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} onThread={(root, target = root) => setThread({ root, target })} />
-    </main>
-    {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+      <main className="chat-page">
+        <header className="chat-head">
+          {back}
+          <Avatar name={title} size={36} group={group} className="avatar-other" />
+          <div className="chat-titles">
+            <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
+              {group ? (
+                <bdi>{title}</bdi>
+              ) : (
+                <button type="button" className="person-link" onClick={() => openModal({ kind: 'profile', id: other.id })}>
+                  <bdi>{title}</bdi>
+                </button>
+              )}
+            </h1>
+            {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
+          </div>
+          {group && !left && (
+            <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
+              <PanelIcon size={20} />
+            </button>
+          )}
+        </header>
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} onThread={(root, target = root) => setThread({ root, target })} />
+      </main>
+      {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
+      {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
     </div>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
-  const { state, pending, accept, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem, onThread }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
+  const { state, pending, accept, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const uploads = useUploads(id, accept)
@@ -143,6 +189,53 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
     forward: setForwarding,
   }
   const media = useMemo(() => viewables(state.messages), [state.messages])
+  // Editing a message uses the box, with its own text: the draft comes back when it ends.
+  const [editing, setEditing] = useState<{ id: string; original: string; created: number } | null>(null)
+  const [editText, setEditText] = useState('')
+  const [editError, setEditError] = useState<'msgEditTooLate' | 'msgEditFailed' | null>(null)
+  const saving = useRef(false)
+  const [deleting, setDeleting] = useState<{ id: string; content: string } | null>(null)
+  const startEdit = (messageId: string, content: string, created: number) => {
+    setEditing({ id: messageId, original: content, created })
+    setEditText(content)
+    setEditError(null)
+    setTimeout(() => box.current?.focus(), 0) // after the menu has handed focus back
+  }
+  const endEdit = () => {
+    setEditing(null)
+    setEditError(null)
+    box.current?.focus()
+  }
+  function save(v: string): 'wait' | true {
+    if (!editing || saving.current) return 'wait'
+    if (v === editing.original) return void endEdit(), true
+    saving.current = true
+    edit(editing.id, v).then(endEdit, (e) => setEditError(e instanceof ApiError && e.status === 409 ? 'msgEditTooLate' : 'msgEditFailed')).finally(() => (saving.current = false))
+    return 'wait'
+  }
+  const [seenBy, setSeenBy] = useState<ReadonlyMap<string, { delivered: number; read: number }>>(new Map())
+  const { ping, stop } = useTypingSender(id, leftAt === null)
+  // Cursors that came live; the member list holds those from when the chat was fetched, and the higher one counts.
+  useEffect(
+    () =>
+      onMemberReceipt((r) => {
+        if (r.conversation_id !== id) return
+        setSeenBy((m) => raiseSeen(m, [{ id: r.user_id, delivered: r.delivered_seq, read: r.read_seq }]))
+      }),
+    [id],
+  )
+  // After a reconnect: cursors missed while offline. Only the cursors are taken, so group info and the draft stay as they are.
+  useEffect(
+    () =>
+      onUp(() => {
+        getConversation(id).then(
+          (c) => setSeenBy((m) => raiseSeen(m, c.members.map((x) => ({ id: x.id, delivered: x.delivered_seq ?? 0, read: x.read_seq ?? 0 })))),
+          () => {}, // the next live receipt or reconnect fixes it
+        )
+      }),
+    [id],
+  )
+  const cursors = useMemo(() => cursorsOf(members, meId, seenBy), [members, meId, seenBy])
   const ok = state.status === 'ok'
   const empty = ok && state.messages.length === 0 && pending.length === 0 && uploads.items.length === 0
   // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
@@ -155,6 +248,9 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
     if (known.current !== null && system > known.current) onSystem()
     known.current = Math.max(known.current ?? newest, system)
   }, [ok, system]) // eslint-disable-line react-hooks/exhaustive-deps -- newest counts only at load; onSystem is a new function each render
+  useEffect(() => {
+    if (leftAt !== null) onGone(goneInfo(state.messages, leftAt).left)
+  }, [leftAt, state.messages, onGone])
   return (
     <>
       {state.status === 'loading' && (
@@ -191,12 +287,57 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} />
       )}
       <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
       {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
-      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={(v) => send(v, replyTo?.id) && (setReplyTo(null), true)} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
+      {deleting && <DeleteDialog content={deleting.content} onDelete={() => remove(deleting.id)} onClose={() => setDeleting(null)} />}
+      {leftAt === null ? (
+        <>
+          {editing && <EditBar created={editing.created} error={editError} onCancel={endEdit} onSave={() => void box.current?.form?.requestSubmit()} />}
+          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v, replyTo?.id) && (setReplyTo(null), true))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} bar={!editing && replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok || !!editing} chooseRef={choose} />} />
+        </>
+      ) : (
+        <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />
+      )}
     </>
+  )
+}
+
+const NAME_MAX = 30 // a longer name would not fit the placeholder on one line
+
+/** Screens 308/309: above the box while a message is edited: time left, how to finish, and Cancel and Save. */
+function EditBar({ created, error, onCancel, onSave }: { created: number; error: 'msgEditTooLate' | 'msgEditFailed' | null; onCancel: () => void; onSave: () => void }) {
+  const left = minutesLeft(created, useNow())
+  return (
+    <div className="edit-bar">
+      <span className="edit-text">{rich('editingHint', { n: String(left), esc: <kbd>{t('keyEsc')}</kbd>, enter: <kbd>{t('keyEnter')}</kbd> })}</span>
+      <Button variant="secondary" size="md" onClick={onCancel}>
+        {t('cancel')}
+      </Button>
+      <Button variant="primary" size="md" onClick={onSave}>
+        {t('save')}
+      </Button>
+      {error && (
+        <p className="edit-error" role="alert">
+          {t(error)}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Removed or left: the history stays, the box to write in is replaced by this (screen 305). Says why once the system line is loaded. */
+function ReadOnlyNotice({ messages, leftAt }: { messages: Message[]; leftAt: number }) {
+  const gone = goneInfo(messages, leftAt)
+  return (
+    <div className="ro-notice" role="status">
+      <InfoIcon size={20} />
+      <div>
+        <div className="ro-title">{gone.left ? t('leftNotice') : gone.by ? t('removedNotice', { name: gone.by }) : t('removedNoticeUnknown')}</div>
+        <div className="ro-hint">{t('readOnlyHint')}</div>
+      </div>
+    </div>
   )
 }

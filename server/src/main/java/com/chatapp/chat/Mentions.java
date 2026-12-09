@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * @mentions. The server reads {@code @username} out of the text itself (a client cannot list someone who is not in the text), and keeps
- * a row only for people who are in the chat now and are not the sender; anything else is plain text. Call inside the message's transaction.
+ * a row only for people who are in the chat now, on the sender's side of the sandbox wall, and are not the sender; anything else is plain text. Call inside the message's transaction.
  * A mention in a forwarded copy does not count. shortcut: at most 20 per message; usernames are matched without case.
  */
 @Component
@@ -50,7 +50,7 @@ class Mentions {
                 insert into public.message_mentions (message_id, user_id)
                 select :m, p.id from public.profiles p
                 join public.conversation_members cm on cm.user_id = p.id and cm.conversation_id = :c and cm.left_at_seq is null
-                where lower(p.username) in (:names) and p.id <> :sender
+                where lower(p.username) in (:names) and p.id <> :sender and private.same_sandbox(:sender, p.id)
                 on conflict do nothing""")
                 .param("m", message).param("c", chat).param("sender", sender).param("names", List.copyOf(names)).update();
     }

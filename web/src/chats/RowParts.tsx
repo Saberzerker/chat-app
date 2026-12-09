@@ -37,7 +37,7 @@ export function MessageBubbleExtras({ forwarded, quote }: { forwarded?: { displa
 /** Reply, Thread and Forward of one saved message: a small bar over the bubble's corner, shown on hover, on focus, or after a tap. */
 export function RowActions({ id, root, name, actions }: { id: string; root: string | null; name: string; actions: Actions }) {
   return (
-    <div className="msg-actions" role="group" aria-label={t('messageActions', { text: name })}>
+    <div className="msg-actions" role="group" aria-label={t('rowActionsFor', { text: name })}>
       <button type="button" aria-label={t('replyNamed', { text: name })} onClick={() => actions.reply(id)}>
         {t('reply')}
       </button>

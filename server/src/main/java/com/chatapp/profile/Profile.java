@@ -3,7 +3,7 @@ package com.chatapp.profile;
 import java.time.Instant;
 import java.util.UUID;
 
-/** The caller's own profile. Never holds an email: Supabase keeps that in auth.users. */
+/** The caller's own profile; demo is true for a demo sandbox's Alice or Bob. Never holds an email: Supabase keeps that in auth.users. */
 record Profile(
         UUID id,
         String username,
@@ -16,6 +16,7 @@ record Profile(
         String appLanguage,
         String messageLanguage,
         boolean dnd,
+        boolean demo,
         String dndFrom,
         String dndUntil,
         String dndTimezone,

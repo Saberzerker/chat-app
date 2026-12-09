@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 // asked once per test run, by support/setup.ts). The values live only in this process's environment: never written
 // to a file and never printed. Test workers inherit them.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-// Must equal SUPABASE_URL in tests/docker-compose.yml: local tokens carry this issuer.
-export const LOCAL_API_URL = 'http://127.0.0.1:55321'
+// The ports come from `supabase status`, so a stage's own stack (supabase-per-stage) works too; the shared stack
+// (55321 / 55322) is what a worktree without a stage uses.
 
 export interface Local {
   apiUrl: string
@@ -30,14 +30,20 @@ export function askLocalSupabase(): void {
   }
   const env: Record<string, string> = {}
   for (const m of out.matchAll(/^(\w+)="?(.*?)"?\r?$/gm)) env[m[1]] = m[2]
-  if (env.API_URL !== LOCAL_API_URL || !env.DB_URL || !env.PUBLISHABLE_KEY || !env.SECRET_KEY) {
-    throw new Error(`${hint} (and its API must be at ${LOCAL_API_URL})`)
+  // The server checks a token's issuer against SUPABASE_URL, and local tokens say 127.0.0.1: only that host works.
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(env.API_URL ?? '') || !env.DB_URL || !env.PUBLISHABLE_KEY || !env.SECRET_KEY) {
+    throw new Error(`${hint} (its API must be at http://127.0.0.1:<port>)`)
   }
   process.env.E2E_API_URL = env.API_URL
+  process.env.E2E_API_PORT = new URL(env.API_URL).port
+  process.env.E2E_DB_PORT = String(new URL(env.DB_URL).port)
   process.env.E2E_PUBLISHABLE_KEY = env.PUBLISHABLE_KEY
   process.env.E2E_SECRET_KEY = env.SECRET_KEY
   process.env.E2E_DATABASE_PASSWORD = new URL(env.DB_URL).password
 }
+
+/** The local API's port, for the test server and the bridge in tests/docker-compose.yml. */
+export const apiPort = () => process.env.E2E_API_PORT!
 
 export function local(): Local {
   const e = process.env

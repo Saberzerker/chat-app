@@ -133,9 +133,10 @@ public class SupabaseAuth {
         return true;
     }
 
-    /** Makes an account with this fixed id. */
-    void createAccount(String id, String email) throws Failure {
-        Reply r = admin("POST", "/users", Map.of("id", id, "email", email, "email_confirm", true, "app_metadata", Map.of("demo", true)));
+    /** Makes a sandbox account with this id. app_metadata (users cannot edit it) marks it so the database keeps its user_metadata empty. */
+    void createAccount(String id, String email, String sandboxId) throws Failure {
+        Reply r = admin("POST", "/users", Map.of("id", id, "email", email, "email_confirm", true,
+                "app_metadata", Map.of("demo_sandbox", sandboxId)));
         if (r.status != 200) {
             throw failed(r);
         }

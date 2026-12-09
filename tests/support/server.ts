@@ -39,7 +39,7 @@ function composeNow(...args: string[]): string {
     const l = local()
     return execFileSync('docker', [...COMPOSE_ARGS, ...args], {
       cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, E2E_DATABASE_PASSWORD: l.databasePassword, E2E_PUBLISHABLE_KEY: l.publishableKey, E2E_SECRET_KEY: l.secretKey },
+      env: { ...process.env, E2E_DATABASE_PASSWORD: l.databasePassword, E2E_PUBLISHABLE_KEY: l.publishableKey, E2E_SECRET_KEY: l.secretKey, E2E_API_PORT: process.env.E2E_API_PORT, E2E_DB_PORT: process.env.E2E_DB_PORT },
     })
   } catch (e) {
     throw new Error(`docker compose ${args.join(' ')} failed: ${(e as { stderr?: string }).stderr ?? (e as Error).message}`)

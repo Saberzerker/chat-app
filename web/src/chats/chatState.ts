@@ -1,5 +1,5 @@
 import type { Message, MessagePage } from '../api/api'
-import { KEEP, mergeBySeq } from './messages'
+import { applyChanges, type Change, KEEP, mergeBySeq } from './messages'
 
 export type ChatState = {
   status: 'loading' | 'ok' | 'error'
@@ -16,6 +16,7 @@ export type ChatAction =
   | { t: 'older'; page: MessagePage }
   | { t: 'incoming'; messages: Message[] }
   | { t: 'reset'; page: MessagePage } // too much was missed: start again from the newest page
+  | { t: 'changes'; changes: Change[] } // edits and erasures
   | { t: 'trim' }
 
 export function chatReducer(s: ChatState, a: ChatAction): ChatState {
@@ -34,6 +35,10 @@ export function chatReducer(s: ChatState, a: ChatAction): ChatState {
     }
     case 'reset':
       return { ...s, status: 'ok', messages: a.page.messages, hasMore: a.page.has_more }
+    case 'changes': {
+      const messages = applyChanges(s.messages, a.changes)
+      return messages === s.messages ? s : { ...s, messages }
+    }
     case 'trim':
       return s.messages.length <= KEEP ? s : { ...s, messages: s.messages.slice(-KEEP), hasMore: true }
   }

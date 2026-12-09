@@ -42,6 +42,7 @@ class DemoFloodTests {
     @AfterAll
     static void cleanUp() {
         fake.close();
+        com.chatapp.support.Sandboxes.deleteAll();
     }
 
     @Test
@@ -55,7 +56,7 @@ class DemoFloodTests {
                 all.add(pool.submit(() -> {
                     long t = System.nanoTime();
                     var r = callWithBody(port, "POST", "/api/v1/auth/demo", "{\"username\":\"" + name + "\"}", "Origin", SITE);
-                    assertThat(r.statusCode()).isEqualTo(503);
+                    assertThat(r.statusCode()).isIn(503, 429); // busy, or this address already made its five
                     assertThat(r.headers().firstValue("retry-after")).isPresent();
                     return new long[] {(System.nanoTime() - t) / 1_000_000};
                 }));

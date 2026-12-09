@@ -17,7 +17,11 @@ public class AuthSessions {
     static final String REFRESH_COOKIE = "__Host-refresh";
     /** Holds the PKCE secret (and wanted page) between "log in" and the callback. */
     static final String LOGIN_COOKIE = "__Host-login";
+    /** Holds this browser's key to its demo sandbox (the server keeps only a hash of it). */
+    static final String SANDBOX_COOKIE = "__Host-sandbox";
     static final Duration REFRESH_LIFETIME = Duration.ofDays(7);
+    /** As long as the session, so logging out still finds the sandbox to end. */
+    static final Duration SANDBOX_LIFETIME = REFRESH_LIFETIME;
     static final Duration LOGIN_LIFETIME = Duration.ofMinutes(10);
 
     /** The only thing a browser is told about a session. */
@@ -30,6 +34,14 @@ public class AuthSessions {
     /** Strict: sent only when the website itself calls the API. */
     static String refreshCookie(String refreshToken) {
         return base(REFRESH_COOKIE, refreshToken, "Strict", REFRESH_LIFETIME).build().toString();
+    }
+
+    static String sandboxCookie(String key) {
+        return base(SANDBOX_COOKIE, key, "Strict", SANDBOX_LIFETIME).build().toString();
+    }
+
+    static String clearSandboxCookie() {
+        return base(SANDBOX_COOKIE, "", "Strict", Duration.ZERO).build().toString();
     }
 
     static String clearRefreshCookie() {
@@ -47,8 +59,16 @@ public class AuthSessions {
 
     /** Starts (or renews) a session: sets the cookie, answers with the access token and its lifetime only. */
     public ResponseEntity<TokenBody> start(Session s) {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(s.refreshToken()))
+        return start(s, null);
+    }
+
+    /** The same, also setting the demo sandbox cookie when sandboxKey is not null. */
+    ResponseEntity<TokenBody> start(Session s, String sandboxKey) {
+        var out = ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, refreshCookie(s.refreshToken()));
+        if (sandboxKey != null) {
+            out.header(HttpHeaders.SET_COOKIE, sandboxCookie(sandboxKey));
+        }
+        return out
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(new TokenBody(s.accessToken(), s.expiresIn()));
     }

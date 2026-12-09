@@ -1,40 +1,18 @@
-import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { sql } from './realtime'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { API_PORT } from './server'
 
 // Helpers for tests with two (or more) people in two browsers: S2-8's chat tests, and S2-10's for the whole stage.
 const API = `http://127.0.0.1:${API_PORT}/api/v1`
-export const ALICE_ID = 'a11ce000-0000-4000-8000-000000000001'
-export const BOB_ID = 'b0b00000-0000-4000-8000-000000000002'
 
 export interface Person {
   page: Page
   context: BrowserContext
 }
 
-/** A separate browser window (own cookies, own storage) with the same size and touch as the running project, signed in as the demo person. */
-export async function openAs(browser: Browser, testInfo: TestInfo, who: 'Alice' | 'Bob', language = 'en'): Promise<Person> {
-  const use = testInfo.project.use
-  const context = await browser.newContext({ baseURL: use.baseURL, viewport: use.viewport, isMobile: use.isMobile, hasTouch: use.hasTouch })
-  await context.addInitScript((l) => localStorage.setItem('chat.language', l), language)
-  const page = await context.newPage()
-  await page.goto('/')
-  await page.getByRole('button', { name: new RegExp(who) }).click()
-  await expect(page.getByRole('heading', { name: language === 'ar' ? 'المحادثات' : 'Chats', level: 1 })).toBeVisible()
-  return { page, context }
-}
-
-/** A demo person's access token, for seeding through the API without a browser. */
-export async function demoToken(username: 'alice' | 'bob'): Promise<string> {
-  const r = await fetch(`${API}/auth/demo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5173' }, body: JSON.stringify({ username }) })
-  if (!r.ok) throw new Error(`demo login for ${username} failed (${r.status})`)
-  return (await r.json()).access_token as string
-}
-
-export async function api<T>(token: string, method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
+export async function api<T>(token: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const r = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
   if (!r.ok) throw new Error(`${method} ${path} -> ${r.status}`)
-  return (await r.json()) as T
+  return (r.status === 204 ? undefined : await r.json()) as T
 }
 
 /** The chat between the token's owner and another person (made if needed): its id. */
@@ -64,10 +42,3 @@ export async function closeAll(...people: Person[]) {
   for (const p of people) await p.context.close()
 }
 export { expect }
-
-/** The demo chat comes with a few sample messages. Makes both demo people (so it exists), then removes the samples: an empty chat. */
-export async function emptyDemoChat() {
-  await demoToken('alice')
-  await demoToken('bob')
-  sql(`delete from public.messages where conversation_id in (select id from public.conversations where direct_key like '${ALICE_ID}:%')`)
-}

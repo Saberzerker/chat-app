@@ -20,7 +20,7 @@ const patches = (page: Page) => {
   return bodies
 }
 
-test('a new person goes from login to an open chat that survives a reload', async ({ page, context }) => {
+test('a new person goes from login to an open chat that survives a reload', { tag: '@smoke' }, async ({ page, context }) => {
   await startServer()
   // The person to message: a real user with a profile, found by its full unique name.
   const other = await makeMember('Robin')
@@ -39,7 +39,7 @@ test('a new person goes from login to an open chat that survives a reload', asyn
     await page.getByRole('button', { name: 'Continue' }).click()
     await expect(page.getByRole('heading', { name: 'You’re in. What first?' })).toBeVisible()
     expect(saved).toHaveLength(1)
-    expect(JSON.parse(saved[0])).toEqual({ display_name: 'Zed Tester', bio: 'Testing chats', app_language: 'en' })
+    expect(JSON.parse(saved[0])).toEqual({ display_name: 'Zed Tester', bio: 'Testing chats', status: '', app_language: 'en' })
 
     // the options that are not built yet say so, in one dialog, and leave the choice open
     await page.getByRole('button', { name: /Paste a link/ }).click()

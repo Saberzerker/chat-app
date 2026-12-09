@@ -10,6 +10,8 @@ export type AppContext = {
   reloadChats: () => void
   /** The person opened a chat: its unread count clears (on this screen only, until read receipts). */
   markRead: (chatId: string) => void
+  /** Replace your own profile after saving it. */
+  setMe: (me: Me) => void
 }
 export const AppCtx = createContext<AppContext | null>(null)
 export function useApp(): AppContext {

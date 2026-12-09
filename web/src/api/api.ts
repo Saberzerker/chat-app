@@ -10,19 +10,21 @@ export class ApiError extends Error {
   }
 }
 export type User = { id: string; username: string; display_name: string }
-export type Member = User & { role: string }
-export type Conversation = { id: string; type: string; members: Member[]; name: string | null }
+/** The cursors and joined_at are what the ticks of your own messages are worked out from. */
+export type Member = User & { role: string; delivered_seq?: number; read_seq?: number; joined_at?: string }
+/** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
+export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Attachment = { id: string; kind: 'image' | 'video' | 'audio' | 'document'; file_name: string; mime_type: string; size_bytes: number; width: number | null; height: number | null; duration_ms: number | null; has_thumbnail: boolean }
 /** The message a reply answers, cut to 200 characters; `deleted` or null content shows "Message deleted". */
 export type Quote = { id: string; sender_id: string; kind: string; content: string | null; deleted: boolean; attachment: Attachment | null }
 export type Message = {
-  id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; attachments?: Attachment[]
+  id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; edited_at?: string | null; deleted_at?: string | null; attachments?: Attachment[]
   reply_to_id?: string | null; thread_root_id?: string | null; reply_to?: Quote | null; forwarded_from_user_id?: string | null
   forwarded_from?: { display_name: string | null; conversation_name: string | null } | null
 }
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[] }
-export type MessagePage = { messages: Message[]; has_more: boolean }
+export type MessagePage = { messages: Message[]; has_more: boolean; change_seq?: number }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
@@ -33,7 +35,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiError(0)
   }
   if (!r.ok) throw new ApiError(r.status)
-  return r.json() as Promise<T>
+  return (r.status === 204 ? undefined : r.json()) as Promise<T>
 }
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
@@ -42,7 +44,7 @@ export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/a
 export const startDirect = (userId: string, signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'direct', user_id: userId }), signal })
 export const getConversation = (id: string, signal?: AbortSignal) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { signal })
 export const listConversations = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations', { signal })
-export const patchMe = (body: { display_name?: string; bio?: string; app_language?: string }) =>
+export const patchMe = (body: { display_name?: string; bio?: string; status?: string; app_language?: string }) =>
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** 50 messages, oldest first: the newest ones, or those before / after a seq. has_more says whether more exist in that direction. */
@@ -50,6 +52,12 @@ export const getMessages = (id: string, from: { before?: number; after?: number 
   const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : ''
   return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
 }
+/** Edited and deleted messages since a change number, oldest change first (a deleted one has no content). Repeat while has_more. */
+export const getChanges = (id: string, since: number) => call<{ messages: Message[]; has_more: boolean; change_seq: number }>(`/api/v1/conversations/${encodeURIComponent(id)}/changes?since=${since}`)
+/** Sender only, within an hour (409 after). 200 gives the message. */
+export const editMessage = (id: string, content: string) => call<Message>(`/api/v1/messages/${encodeURIComponent(id)}`, patch({ content }))
+/** The sender, or an admin of a group. 204, also when it was already deleted. */
+export const deleteMessage = (id: string) => call<void>(`/api/v1/messages/${encodeURIComponent(id)}`, { method: 'DELETE' })
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
 export const sendMessage = (id: string, clientId: string, content: string, replyToId?: string) =>
   call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content, ...(replyToId ? { reply_to_id: replyToId } : {}) }))
@@ -94,3 +102,24 @@ export const sendFiles = (chatId: string, clientId: string, attachmentIds: strin
   call<Message>(`/api/v1/conversations/${encodeURIComponent(chatId)}/messages`, json({ client_id: clientId, attachment_ids: attachmentIds }))
 /** A link that works for 5 minutes. */
 export const getAttachmentUrl = (id: string) => call<{ url: string; expires_in: number }>(`/api/v1/attachments/${encodeURIComponent(id)}`)
+
+const patch = (body: unknown): RequestInit => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const members = (id: string) => `/api/v1/conversations/${encodeURIComponent(id)}/members`
+/** Admin only: name and/or whether new members see older messages. */
+export const updateGroup = (id: string, body: { name?: string; history_open?: boolean }) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, patch(body))
+/** Admin only: people already in are skipped. */
+export const addMembers = (id: string, userIds: string[]) => call<Conversation>(members(id), json({ user_ids: userIds }))
+/** Admin only: 409 if no admin would be left. */
+export const setRole = (id: string, userId: string, role: 'admin' | 'member') => call<Conversation>(`${members(id)}/${encodeURIComponent(userId)}`, patch({ role }))
+/** Leave (your own id) or, as an admin, remove someone. 204 also when they were already gone. */
+export const removeMember = (id: string, userId: string) => call<void>(`${members(id)}/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+
+const chat = (id: string) => `/api/v1/conversations/${encodeURIComponent(id)}`
+/** Raise your delivered and/or read cursor (they only go up). 403 once you left. */
+export const putReceipts = (id: string, body: { delivered_seq?: number; read_seq?: number }) => call<{ delivered_seq: number; read_seq: number }>(`${chat(id)}/receipts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+/** Tell the chat's other members you are typing (or stopped). A hint: the server may drop it. */
+export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(id)}/typing`, json({ is_typing: isTyping }))
+
+/** What any signed-in person may see of another: never email or settings. */
+export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null }
+export const getUser = (id: string, signal?: AbortSignal) => call<UserCard>(`/api/v1/users/${encodeURIComponent(id)}`, { signal })

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { APP_NAME } from '../app-name'
+import { StepCard } from '../shared/StepCard'
 
 /** The card for the sign-in steps. On desktop it floats over neutral blurred shapes (sharper at each step); on phones it is the whole page. */
 export function Shell({ step, roomy = false, children }: { step: 'language' | 'signin'; roomy?: boolean; children: ReactNode }) {
@@ -16,10 +16,7 @@ export function Shell({ step, roomy = false, children }: { step: 'language' | 's
           <span className="bd bd-dot" />
         </div>
       </div>
-      <main className={roomy ? 'card card--roomy' : 'card'}>
-        <div className="brand">{APP_NAME}</div>
-        {children}
-      </main>
+      <StepCard className={roomy ? 'card--roomy' : ''}>{children}</StepCard>
     </div>
   )
 }

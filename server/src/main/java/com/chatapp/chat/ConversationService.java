@@ -6,6 +6,7 @@ import com.chatapp.chat.Api.Member;
 import com.chatapp.chat.Api.Started;
 import com.chatapp.profile.ProfileService;
 import com.chatapp.profile.PublicProfile;
+import com.chatapp.sandbox.Wall;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -35,12 +36,14 @@ class ConversationService {
     private final Members members;
     private final ProfileService profiles;
     private final JsonMapper json;
+    private final Wall wall;
 
-    ConversationService(JdbcClient db, Members members, ProfileService profiles, JsonMapper json) {
+    ConversationService(JdbcClient db, Members members, ProfileService profiles, JsonMapper json, Wall wall) {
         this.db = db;
         this.members = members;
         this.profiles = profiles;
         this.json = json;
+        this.wall = wall;
     }
 
     /** Finds or makes the 1-1 between the caller and other. Safe when both start at once: direct_key is unique. */
@@ -50,9 +53,7 @@ class ConversationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot chat with yourself");
         }
         profiles.ensureExists(me);
-        if (!db.sql("select exists (select 1 from public.profiles where id = :id)").param("id", other).query(Boolean.class).single()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user");
-        }
+        wall.require(me, other); // also 404 when the other person does not exist
         String key = me.compareTo(other) < 0 ? me + ":" + other : other + ":" + me;
         // If the other side is inserting the same key right now, this waits for them, then does nothing.
         Optional<UUID> made = db.sql("""

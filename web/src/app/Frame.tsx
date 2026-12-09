@@ -8,10 +8,13 @@ import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
 import { NewGroup } from '../newchat/NewGroup'
 import { NewMenuSheet } from '../newchat/NewMenu'
+import { ProfileCard } from '../profile/ProfileCard'
+import { Settings } from '../settings/Settings'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
 import { ComingSoon } from '../shared/ComingSoon'
-import { ChatIcon, RepoIcon, Spinner } from '../shared/icons'
+import { ChatIcon, RepoIcon } from '../shared/icons'
+import { Splash } from '../shared/Splash'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -22,26 +25,20 @@ import { useAppData } from './useAppData'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
 export function Frame() {
-  const { data, load, reloadChats, setMe, onMessage, markRead } = useAppData()
+  const { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead } = useAppData()
   const [step, setSetup] = useSetupStep(data.status === 'ready' ? { me: data.me, chatCount: data.chats.length } : null)
   const route = useRoute()
   const wide = useWide()
-  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats)
+  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt, onEdit)
 
   const meId = data.status === 'ready' ? data.me.id : null
   useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats
 
-  if (data.status !== 'ready') {
+  if (data.status === 'loading') return <Splash />
+  if (data.status === 'error') {
     return (
-      <div className="center" role={data.status === 'error' ? undefined : 'status'}>
-        {data.status === 'loading' ? (
-          <>
-            <Spinner size={24} />
-            <span className="visually-hidden">{t('loading')}</span>
-          </>
-        ) : (
-          <LoadAlert text={t('loadFailed')} onRetry={load} />
-        )}
+      <div className="center">
+        <LoadAlert text={t('loadFailed')} onRetry={load} />
       </div>
     )
   }
@@ -52,7 +49,7 @@ export function Frame() {
   const modal = route.modal
 
   return (
-    <AppCtx.Provider value={{ me, chats, reloadChats, markRead }}>
+    <AppCtx.Provider value={{ me, chats, reloadChats, markRead, setMe }}>
       <div className={wide ? 'app app--wide' : 'app'} data-blur={step === 'done' ? undefined : step} inert={step !== 'done' || undefined}>
         {wide ? (
           <>
@@ -109,6 +106,8 @@ export function Frame() {
       {modal?.kind === 'new-chat' && <NewChat />}
       {modal?.kind === 'new-group' && <NewGroup />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
+      {modal?.kind === 'settings' && <Settings section={modal.section} />}
+      {modal?.kind === 'profile' && <ProfileCard id={modal.id} />}
       {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
     </AppCtx.Provider>
   )

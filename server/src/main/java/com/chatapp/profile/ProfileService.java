@@ -23,19 +23,17 @@ public class ProfileService {
     static final int USER_SEARCH_LIMIT = 20;
     private static final int USERNAME_MAX = 39;
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
-    /** The demo accounts' names: nobody else may have them (the database refuses too), whatever their GitHub login. */
-    private static final java.util.Set<String> RESERVED = java.util.Set.of("alice", "bob");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private static final String COLUMNS = """
             id, username, github_username, display_name, avatar_path, bio, status, dnd_message,
-            app_language, message_language, dnd, to_char(dnd_from, 'HH24:MI') as dnd_from, to_char(dnd_until, 'HH24:MI') as dnd_until,
+            app_language, message_language, dnd, sandbox_id is not null as demo, to_char(dnd_from, 'HH24:MI') as dnd_from, to_char(dnd_until, 'HH24:MI') as dnd_until,
             dnd_timezone, dnd_allow_mentions, last_seen_at, created_at""";
     private static final RowMapper<Profile> PROFILE = (rs, i) -> new Profile(
             rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("github_username"),
             rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("bio"), rs.getString("status"),
             rs.getString("dnd_message"), rs.getString("app_language"), rs.getString("message_language"),
-            rs.getBoolean("dnd"), rs.getString("dnd_from"), rs.getString("dnd_until"), rs.getString("dnd_timezone"), rs.getBoolean("dnd_allow_mentions"),
+            rs.getBoolean("dnd"), rs.getBoolean("demo"), rs.getString("dnd_from"), rs.getString("dnd_until"), rs.getString("dnd_timezone"), rs.getBoolean("dnd_allow_mentions"),
             rs.getTimestamp("last_seen_at") == null ? null : rs.getTimestamp("last_seen_at").toInstant(),
             rs.getTimestamp("created_at").toInstant());
 
@@ -58,6 +56,11 @@ public class ProfileService {
         if (existing.isPresent()) {
             return existing.get();
         }
+        // A demo account gets its profile from its sandbox. One without (a half-finished cleanup) must not become a real person.
+        if (db.sql("select exists (select 1 from auth.users where id = :id and raw_app_meta_data ->> 'demo_sandbox' is not null)")
+                .param("id", userId).query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "This demo has ended");
+        }
         // Trusted data only: auth.identities is written by Supabase after the provider login.
         // user_metadata is editable by the user, so it is never read here.
         var identity = db.sql("""
@@ -77,7 +80,7 @@ public class ProfileService {
 
         for (int attempt = 0; attempt < 10; attempt++) {
             String username = github == null ? "user-" + random(8)
-                    : attempt == 0 && !RESERVED.contains(github) ? github
+                    : attempt == 0 ? github
                     : github.substring(0, Math.min(github.length(), USERNAME_MAX - 5)) + "-" + random(4);
             try {
                 db.sql("""
@@ -175,11 +178,12 @@ public class ProfileService {
 
     /** Other users matching q (username or display name); an empty q lists the featured account first. */
     List<PublicProfile> search(UUID caller, String q) {
+        ensureExists(caller); // the wall rule needs the caller's profile
         String term = q.strip().toLowerCase(Locale.ROOT);
         String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return db.sql("""
                 select id, username, display_name, avatar_path, github_username from public.profiles
-                where id <> :caller
+                where id <> :caller and private.same_sandbox(:caller, id)
                   and (:q = '' or username like :contains escape '\\' or lower(display_name) like :contains escape '\\')
                 order by (:q = '' and username = :featured) desc, (username like :prefix escape '\\') desc, username
                 limit :limit""")

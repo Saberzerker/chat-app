@@ -11,7 +11,7 @@ test.afterEach(async () => {
   removeMembers(made.splice(0))
 })
 
-test('two people chat live: in order, each message once, and the list follows', async ({ browser }, testInfo) => {
+test('two people chat live: in order, each message once, and the list follows', { tag: '@smoke' }, async ({ browser }, testInfo) => {
   await startServer()
   const alice0 = await makeMember('Alice')
   const bob0 = await makeMember('Bob')

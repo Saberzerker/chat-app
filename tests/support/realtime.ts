@@ -10,6 +10,9 @@ import { local } from './local'
 // Real supabase-js clients against the LOCAL Supabase, for the Realtime privacy and delivery tests.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
+/** This stage's database container: scripts/with-supabase.sh names the stack by project_id in supabase/config.toml. */
+export const dbContainer = () => `supabase_db_${/^project_id = "(.*)"/m.exec(readFileSync(path.join(ROOT, 'supabase', 'config.toml'), 'utf8'))![1]}`
+
 export interface Person {
   id: string
   token: string
@@ -56,7 +59,7 @@ export function deletePeople(people: Person[]): void {
 }
 
 export function sql(statement: string): string {
-  return execFileSync('docker', ['exec', 'supabase_db_chat-app', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', statement], { encoding: 'utf8' })
+  return execFileSync('docker', ['exec', dbContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', statement], { encoding: 'utf8' })
 }
 
 // A token with the claims of `like` but another expiry, signed with the local signing key (supabase/signing_keys.json,

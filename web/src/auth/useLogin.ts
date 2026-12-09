@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { demoLogin } from '../session/session'
+import { demoLogin, type DemoResult } from '../session/session'
 import { setPending, type Provider } from '../session/remembered'
 
 export type DemoName = 'alice' | 'bob'
-export type DemoProblem = { kind: 'failed' } | { kind: 'busy'; until: number }
+export type DemoProblem = { kind: 'failed' | 'ended' | 'limited' | 'full' } | { kind: 'busy'; until: number }
 
 /** Starting a login: a full-page visit to the server, which sends the browser on to GitHub or Google (no popup). */
 export function useLogin() {
@@ -51,13 +51,15 @@ export function useLogin() {
       setPending(null)
       setWaiting(null)
     },
-    async demo(name: DemoName) {
+    /** `call` is the login to make: the normal demo login, or joining a shared one. */
+    async demo(name: DemoName, call: (name: DemoName) => Promise<DemoResult> = demoLogin) {
       setProblem(null)
       setDemoBusy(name)
-      const r = await demoLogin(name)
+      const r = await call(name)
       setDemoBusy(null)
-      if (r === 'failed') setProblem({ kind: 'failed' })
-      else if (r !== 'ok') {
+      if (typeof r === 'string') {
+        if (r !== 'ok') setProblem({ kind: r })
+      } else {
         setNow(Date.now())
         setProblem({ kind: 'busy', until: Date.now() + r.wait * 1000 })
       }

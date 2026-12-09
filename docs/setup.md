@@ -40,6 +40,20 @@ npx supabase@2.122.0 start
 
 The first two lines make a private signing key once (the file is git-ignored; without it local tokens use the weaker shared-secret kind and the server refuses them). Only login, the Data API, Postgres and Realtime run (`supabase/config.toml` turns off the rest). `npx supabase@2.122.0 stop` stops it. The server tests read its addresses and keys from `npx supabase@2.122.0 status -o env`; nothing is stored. A migration you add under `supabase/migrations/` is applied to a running local Supabase by `npx supabase@2.122.0 migration up` (`db reset` also does it, but empties the database first).
 
+### Local Supabase per stage
+
+Each stage has its own local Supabase, so runs on different stages never wait for each other and a reset on one never touches another. `scripts/with-supabase.sh` picks the stack from the git branch name, points `supabase/config.toml` at it (project_id and ports; do not commit that change), starts it if it is not running, stops it when the last run on it ends (unless `.git/supabase.keep.<stage>` exists, for stage-end runs), and resets it to the branch's migrations. The lock is now per stack: it only queues runs on the same stack.
+
+| Branch | project_id | Ports | API / database |
+|---|---|---|---|
+| any other branch (shared fallback) | `chat-app` | 55320-55329 | 55321 / 55322 |
+| `stage-3` | `chat-app-stage-3` | 55330-55339 | 55331 / 55332 |
+| `stage-4` | `chat-app-stage-4` | 55340-55349 | 55341 / 55342 |
+| `stage-5` | `chat-app-stage-5` | 55350-55359 | 55351 / 55352 |
+| `main` | `chat-app-test` | 55360-55369 | 55361 / 55362 |
+
+`SUPABASE_STAGE=stage-3 scripts/with-supabase.sh ...` forces a stack. Server tests find the right stack on their own (`supabase status` reads the rewritten config). The browser tests still expect 55321, so until `tests/` reads the port from `supabase status`, run them on the shared stack. Stop a stage's stack with `npx supabase@2.122.0 stop` from that worktree. Each stack costs roughly 0.8 GB; stop the ones you are not using.
+
 ### Browser tests
 
 ```
@@ -48,11 +62,13 @@ cd ../tests && npm ci
 npm test
 ```
 
-The local Supabase must be running. Run the browser tests through the script so that runs on other migrations wait for this one: `scripts/with-supabase.sh sh -c 'cd tests && npm test'`. `npm test` runs the parallel specs first (3 workers; 2 on GitHub), then `demo.spec.ts` (the shared Alice and Bob accounts), `connection.spec.ts` and `stage2.spec.ts` (they restart the test server), one at a time. A second browser run in another worktree waits for the first (`.git/e2e.lock`). To run only some specs, from `tests/`: `npx playwright test e2e/chat.spec.ts`, which runs at both widths. Before the first test, `tests/support/setup.ts` asks it for its values once (kept only in memory, never written or printed) and builds the test server's image once, so each test only starts and stops the container. The tests start the website and their own server container, and remove nothing of yours:
+The local Supabase must be running. Run the browser tests through the script so that runs on other migrations wait for this one: `scripts/with-supabase.sh sh -c 'cd tests && npm test'`. `npm test` runs the parallel specs first (2 workers by default; `E2E_WORKERS=6` to change it; 2 and 6 took about the same time on the laptop, 288 s and 276 s), then `demo.spec.ts` (the shared Alice and Bob accounts), `connection.spec.ts` and the Postgres Changes test, one at a time. `npm run test:smoke` runs only the tests tagged `@smoke` (one set per stage, five flows for stage 2, about 2 minutes); run the full suite once at the end of a stage.
+
+The ports come from `supabase status` (`tests/support/local.ts`), so a stage's own stack works (see "Local Supabase per stage"). The shared stack, 55321 and 55322, is the fallback. `tests/support/web-build.mjs` rebuilds `web/dist` only when `web/src`, `web/public`, the config, the lock file or the Supabase address and key changed. A second browser run in another worktree waits for the first (`.git/e2e.lock`). To run only some specs, from `tests/`: `npx playwright test e2e/chat.spec.ts`, which runs at both widths. The browser tests use port 18080 for their own server and the ports above for Supabase. Before the first test, `tests/support/setup.ts` asks it for its values once (kept only in memory, never written or printed) and builds the test server's image once, so each test only starts and stops the container. The tests start the website and their own server container, and remove nothing of yours:
 
 - The test server is a separate Compose project, `chat-app-e2e` (`tests/docker-compose.yml`), on `http://127.0.0.1:18080`. It uses only local Supabase values, never reads the repo's `.env`, and never touches the live `chat-app-server-1` or port 8080. The live site keeps running while they run.
 - The website for the tests is started with `API_PROXY_TARGET=http://127.0.0.1:18080`. (`web/vite.config.ts` forwards `/api` to `API_PROXY_TARGET`, default `http://localhost:8080`.) They never reuse a dev server that is already running, so stop yours first: the test run fails at once if port 5173 is taken.
-- Inside the container, `127.0.0.1:55321` (Supabase) and `:55322` (Postgres) are forwarded to your computer by a small `alpine/socat` helper container. The server insists a token's issuer equals `SUPABASE_URL`, and local tokens say `http://127.0.0.1:55321/auth/v1`, so the server must see Supabase at exactly that address.
+- Inside the container, the local Supabase's API and database ports (from `supabase status`; 55321 and 55322 on the shared stack) are forwarded to your computer by a small `alpine/socat` helper container. The server insists a token's issuer equals `SUPABASE_URL`, and local tokens say `http://127.0.0.1:55321/auth/v1`, so the server must see Supabase at exactly that address.
 - To use this server by hand: `docker compose -p chat-app-e2e -f tests/docker-compose.yml --env-file tests/support/compose.env up -d --build` with `E2E_DATABASE_PASSWORD`, `E2E_PUBLISHABLE_KEY` and `E2E_SECRET_KEY` set to the local values from `supabase status -o env` (`DATABASE_URL`'s password, `PUBLISHABLE_KEY`, `SECRET_KEY`), then `API_PROXY_TARGET=http://127.0.0.1:18080 npm run dev` in `web/`. Remove it with the same command ending in `down`. Always keep the `-p` and `-f` flags: a plain `docker compose down` would stop the live server.
 
 Locally they use Microsoft Edge, so nothing else needs installing. Only with `CI` set (as on GitHub) do they use Playwright's bundled Chromium; then run `npx playwright install --with-deps chromium` first. Failures leave screenshots and traces in `tests/test-results`.
@@ -135,7 +151,7 @@ You need your website's address below, written `<website>` (for example `https:/
 
 ### 3. Apply the database tables
 
-The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added (the second file, `20261208010000_demo_accounts.sql`, reserves the usernames `alice` and `bob` and renames anyone who already has them; `20261208025000_demo_metadata.sql` stops visitors from filling Alice's and Bob's account data with junk).
+The tables are the files in `supabase/migrations/`. Apply them once, and again after any new migration is added (the second file, `20261208010000_demo_accounts.sql`, reserves the usernames `alice` and `bob` and renames anyone who already has them; `20261208025000_demo_metadata.sql` stops visitors from filling demo accounts' data with junk; `20261208026000_demo_sandboxes.sql` adds the private demo sandboxes, and `20261208027000_remove_shared_demo.sql` deletes the old shared Alice and Bob).
 
 Use the database address and password; `supabase login` is not needed, and it would create a token for your whole Supabase account. Take the **Session pooler** string from step 4 (the same one `.env` uses), and keep the password out of your shell history:
 
@@ -192,6 +208,8 @@ The demo accounts Alice and Bob are not affected either, because they do not log
 
 If the live project ever refuses the demo addresses (the server logs `Supabase Auth answered 422 ... email_address_invalid`, or `invalid_email_dns`), set `DEMO_EMAIL_DOMAIN` in `.env` to a domain that has an A or MX record, such as your website's host name, and restart the server. The accounts are put right automatically at the next login.
 
+**Demo sandboxes.** Every visitor who presses "Try as Alice" or "Try as Bob" gets a private Alice and Bob, with the sample chat, in a sandbox that holds only those two. Sandbox accounts find and message only each other, never real people or other sandboxes (the database function `private.same_sandbox`, called by the server everywhere people are found or linked). The browser's `__Host-sandbox` cookie (a random key; the database keeps only its hash) takes it back to its own sandbox, until it logs out: logging out ends the demo, and the last browser out deletes the sandbox. One browser is one person at a time, so to be both, open the share link in a private window. "Share" gives a link that lets another browser join (asking again replaces the link). A sandbox with no login and no message for 24 hours is deleted by the server every 15 minutes, with its chats and its two Supabase accounts. Limits: 20 new sandboxes per hour per visitor address (429 with `Retry-After`) and 500 sandboxes in total (503 with `Retry-After`). The visitor address is `X-Real-IP`, which Vercel sets when it forwards `/api` (Tailscale Funnel overwrites `X-Forwarded-For`, which is only the fallback); someone who reaches the server directly could invent it and dodge the per-address limit, but not the total.
+
 **Rate limits that apply (Supabase's defaults, Authentication > Rate Limits).** Every demo login is one call to `/auth/v1/verify`, limited to 30 per 5 minutes per IP address, and everyone shares this computer's address, so at most 30 demo logins in any 5 minutes (a busy minute gets 503 with `Retry-After`; the website should wait and try again). Page loads (refresh) use `/auth/v1/token`: 150 per 5 minutes per address. The admin call that makes the one-time login (`generate_link`) has no listed limit. Raise "Rate limit for token verifications" there if a demo day needs more. Your own project's numbers are shown on that page.
 
 ### 9. Live updates (Realtime)
@@ -228,6 +246,17 @@ Do these in order. Pushing `main` before the server is upgraded breaks the live 
 " -X POST http://localhost:8080/api/v1/auth/demo -H "Origin: <website>" -H "Content-Type: application/json" -d '{"username":"alice"}'` must print `200`.
 7. Merge `main` (Vercel deploys the new website).
 8. Open the live site in two browsers, log in as Alice in one and Bob in the other, and send a message each way. Then turn off Supabase's Email provider (step 8) and check both again.
+
+### Upgrading the live site (from the shared Alice and Bob to demo sandboxes)
+
+The live site is on stage 2. This replaces the shared accounts, and deletes them: the shared Alice and Bob, their chat, and any chat a real person had with them. Nothing else is touched. Do these in order, so the old server cannot make the shared accounts again after they are removed:
+
+1. Stop the server: `docker compose stop`.
+2. Apply the database changes: `db push --dry-run`, check it lists `20261208026000_demo_sandboxes.sql` and `20261208027000_remove_shared_demo.sql`, then `db push` (step 3 above). The second one deletes the two old accounts from Supabase's `auth.users`, with their login sessions.
+3. Build and start the new server: `docker compose up --build -d`. It needs no new settings.
+4. Check: the health call, then `curl -s -o /dev/null -w "%{http_code}
+" -X POST http://localhost:8080/api/v1/auth/demo -H "Origin: <website>" -H "Content-Type: application/json" -d '{"username":"alice"}'` prints `200`. In the SQL editor, `select count(*) from auth.users where id in ('a11ce000-0000-4000-8000-000000000001','b0b00000-0000-4000-8000-000000000002')` must be 0.
+5. Merge the website change that uses sandboxes (S2-16). Visitors who are logged in as the old Alice or Bob are logged out (their accounts are gone) and see the sign-in page.
 
 ### Where each value comes from (Supabase)
 

@@ -39,9 +39,11 @@ class ForwardService {
     private final TransactionTemplate tx;
     private final MessageLinks links;
     private final AttachmentService attachments;
+    private final com.chatapp.sandbox.Wall wall;
 
     ForwardService(JdbcClient db, Members members, MessageService messages, ConversationService conversations, TransactionTemplate tx, MessageLinks links,
-            AttachmentService attachments) {
+            AttachmentService attachments, com.chatapp.sandbox.Wall wall) {
+        this.wall = wall;
         this.attachments = attachments;
         this.db = db;
         this.members = members;
@@ -130,6 +132,7 @@ class ForwardService {
         if (other.equals(me)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_destinations");
         }
+        wall.require(me, other); // 404 across the wall, even if an old chat joins them, and when the person does not exist
         String key = me.compareTo(other) < 0 ? me + ":" + other : other + ":" + me;
         Optional<UUID> direct = db.sql("select id from public.conversations where direct_key = :k").param("k", key).query(UUID.class).optional();
         if (direct.isPresent()) {

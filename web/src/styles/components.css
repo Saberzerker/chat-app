@@ -61,3 +61,7 @@ kbd{font-family:var(--font-mono);font-size:var(--font-size-12);padding-block:var
 .icon-stroke-danger{stroke:var(--color-danger)}
 .icon-stroke-secret{stroke:var(--color-secret)}
 .icon-stroke-waiting{stroke:var(--color-waiting)}
+.icon-stroke-muted{stroke:var(--color-muted)}
+.dot{animation:dot var(--duration-dot) ease-in-out infinite}
+@keyframes dot{0%,60%,100%{opacity:var(--opacity-35);transform:none}30%{opacity:var(--opacity-100);transform:translateY(calc(var(--space-3) * -1))}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}

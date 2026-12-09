@@ -115,7 +115,7 @@ test('demo login: ok remembers only username and provider; 503 gives the wait', 
   let demo = 0
   const s = await load(async (u) => {
     if (u.endsWith('/auth/demo')) return ++demo === 1 ? json(null, 503, { 'Retry-After': '30' }) : token('demo-token')
-    if (u.endsWith('/me')) return json({ username: 'alice', display_name: 'Alice', github_username: null })
+    if (u.endsWith('/me')) return json({ username: 'sb-x1', display_name: 'Alice', github_username: null, demo: true })
     return json(null, 401)
   })
   expect(await s.demoLogin('alice')).toEqual({ wait: 30 })
@@ -220,4 +220,17 @@ test('a call made as one person is not repeated with another person’s token', 
   const r = await s.authFetch('/api/v1/send')
   expect(r.status).toBe(401)
   expect(sent).toEqual([`Bearer ${jwt('alice')}`]) // never sent with Bob's token
+})
+
+test('demo answers: 429 is never retried, a long 503 is "full", joining with a wrong link is "ended"', async () => {
+  const answers: Record<string, Response> = {}
+  const s = await load(async (u) => answers[u.slice(u.indexOf('/api'))] ?? json(null, 401))
+  answers['/api/v1/auth/demo'] = json(null, 429, { 'Retry-After': '3600' })
+  expect(await s.demoLogin('alice')).toBe('limited')
+  answers['/api/v1/auth/demo'] = json(null, 503, { 'Retry-After': '600' })
+  expect(await s.demoLogin('alice')).toBe('full')
+  answers['/api/v1/auth/demo/join'] = json(null, 404)
+  expect(await s.joinDemo('t'.repeat(20), 'bob')).toBe('ended')
+  answers['/api/v1/auth/demo/join'] = json(null, 400)
+  expect(await s.joinDemo('t'.repeat(20), 'bob')).toBe('ended')
 })
