@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '../lang/i18n'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { Modal } from '../shared/Modal'
 import { CopyIcon, EditIcon, TrashIcon } from '../shared/icons'
-import { useWide } from '../shared/useMedia'
+import { useMedia, useWide } from '../shared/useMedia'
 import { minutesLeft } from './messages'
 import { placeMenu } from './placeMenu'
 
@@ -11,7 +12,32 @@ import { placeMenu } from './placeMenu'
 export type MenuTarget = { id: string; content: string; created: number; mine: boolean; x: number; y: number }
 
 /**
- * Screens 306 and 307, with only Copy, Edit and Delete so far: a popover at the pointer on a wide screen, a bottom sheet on a phone.
+ * Phone: a copy of the pressed message sits above the scrim, where the original is (nudged up if the sheet would cover it).
+ * It is a decoration: hidden from screen readers and the keyboard. The copy is made with cloneNode, never from markup text.
+ */
+function Lifted({ id }: { id: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const still = useMedia('(prefers-reduced-motion: reduce)')
+  useLayoutEffect(() => {
+    const el = box.current
+    const row = [...document.querySelectorAll<HTMLElement>('li[data-id]')].find((r) => r.dataset.id === id)
+    if (!el || !row) return
+    const r = row.getBoundingClientRect()
+    const copy = row.cloneNode(true) as HTMLElement
+    copy.querySelectorAll('.msg-tools').forEach((n) => n.remove())
+    copy.removeAttribute('tabindex')
+    copy.removeAttribute('data-id')
+    el.replaceChildren(copy)
+    const sheetTop = document.querySelector('.modal-sheet')?.getBoundingClientRect().top ?? innerHeight
+    el.style.setProperty('--x', `${r.left}px`)
+    el.style.setProperty('--y', `${Math.min(r.top, Math.max(0, sheetTop - r.height - 8))}px`)
+    el.style.setProperty('--w', `${r.width}px`)
+  }, [id])
+  return createPortal(<div ref={box} className={`msg-lift${still ? ' is-still' : ''}`} aria-hidden="true" inert />, document.body)
+}
+
+/**
+ * Screens 306 and 307, with only Copy, Edit and Delete so far: a popover at the pointer on a wide screen; on a phone the message is lifted above the scrim with a bottom sheet under it.
  * Edit shows for your own message while its hour lasts; Delete for your own, or any message when you are a group's admin.
  */
 export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { target: MenuTarget; canDelete: boolean; onEdit: (t: MenuTarget) => void; onDelete: (t: MenuTarget) => void; onClose: () => void }) {
@@ -48,8 +74,11 @@ export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { 
       <Popover onClose={onClose}>{items}</Popover>
     </div>
   ) : (
-    <Modal variant="sheet" title={t('messageActions')} onClose={onClose}>
-      {items}
-    </Modal>
+    <>
+      <Modal variant="sheet" title={t('messageActions')} onClose={onClose}>
+        {items}
+      </Modal>
+      <Lifted id={target.id} />
+    </>
   )
 }

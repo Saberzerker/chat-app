@@ -163,3 +163,48 @@ test('an edited message says so; messages still on their way have no menu', () =
   fireEvent.contextMenu(screen.getByText('wait'))
   expect(screen.queryByRole('menu')).toBeNull()
 })
+
+// Phone (jsdom has no matchMedia, so the phone layout is the default): the pressed message is copied above the scrim.
+const lifted = () => document.querySelector<HTMLElement>('.msg-lift')
+
+test('phone menu lifts a copy of the message above the scrim; Esc removes it and focus returns to the row', async () => {
+  render(<MessageList {...props} messages={[mine(1), mine(2)]} />)
+  expect(lifted()).toBeNull()
+  const row = screen.getAllByRole('listitem').filter((r) => r.hasAttribute('data-nav'))[1]
+  row.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: /Copy/ })).toHaveFocus()
+  const copy = lifted()!
+  expect(copy).toHaveAttribute('aria-hidden', 'true')
+  expect(copy).toHaveTextContent('message 2')
+  expect(copy.querySelector('[tabindex],[data-id]')).toBeNull()
+  expect(screen.getAllByText('message 2')).toHaveLength(2) // the copy and the real one
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(lifted()).toBeNull()
+  expect(row).toHaveFocus()
+})
+
+test('the lifted copy does not animate when the person prefers reduced motion', () => {
+  const media = (reduce: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') ? reduce : false, addEventListener() {}, removeEventListener() {} }))
+  media(true)
+  const view = render(<MessageList {...props} messages={[mine(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(lifted()).toHaveClass('is-still')
+  view.unmount()
+  media(false)
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(lifted()).not.toHaveClass('is-still')
+  vi.unstubAllGlobals()
+})
+
+test('the wide layout keeps the popover and lifts nothing', () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), addEventListener() {}, removeEventListener() {} }))
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  expect(lifted()).toBeNull()
+  vi.unstubAllGlobals()
+})

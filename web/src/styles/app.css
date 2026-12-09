@@ -473,6 +473,11 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 /* S3-8: message menu (306, 307), hover toolbar (308), edit bar (309), delete confirmation (310) */
 .msg-menu{position:fixed;left:var(--x,0);top:var(--y,0);z-index:5} /* window coordinates: physical left/top on purpose */
 .msg-menu .popover{position:static}
+/* Phone: the pressed message, copied above the modal scrim (z 20) at its own place; physical left/top: window coordinates */
+.msg-lift{position:fixed;left:var(--x,0);top:var(--y,0);width:var(--w,auto);z-index:21;pointer-events:none;display:flex;flex-direction:column}
+.msg-lift .msg{max-width:none;width:100%}
+.msg-lift:not(.is-still){animation:lift-in var(--duration-menu) var(--ease-out)}
+@keyframes lift-in{from{transform:scale(1)}50%{transform:scale(1.03)}to{transform:scale(1)}}
 .menu-danger{color:var(--color-danger)}
 .msg:focus-visible{outline:var(--space-2) solid var(--color-accent);outline-offset:var(--space-2);border-radius:var(--radius-14)}
 .msg-edited{font-size:var(--font-size-12);color:var(--color-muted);white-space:nowrap}
