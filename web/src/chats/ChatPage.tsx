@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member } from '../api/api'
 import { useApp } from '../app/context'
 import { inArchive } from '../app/route'
@@ -9,11 +9,18 @@ import { BackIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
+import { AttachMenu } from '../attach/AttachMenu'
+import { viewables } from '../attach/files'
+import { MediaViewer } from '../attach/MediaViewer'
+import { UploadTray } from '../attach/UploadTray'
+import { useUploads } from '../attach/useUploads'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { remember } from './people'
 import { onUp } from './realtime'
 import { useChat } from './useChat'
+
+const SNIPPET = '```\n\n```'
 
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ok'; chat: Conversation }
 
@@ -106,9 +113,13 @@ export function ChatPage({ id }: { id: string }) {
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
 function Thread({ id, title, group, members, meId, wide, onSystem }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void }) {
-  const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+  const { state, pending, accept, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
+  const uploads = useUploads(id, accept)
+  const choose = useRef<(() => void) | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
+  const media = useMemo(() => viewables(state.messages), [state.messages])
   const ok = state.status === 'ok'
   const empty = ok && state.messages.length === 0 && pending.length === 0
   // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
@@ -157,9 +168,11 @@ function Thread({ id, title, group, members, meId, wide, onSystem }: { id: strin
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} />
       )}
-      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
+      <UploadTray items={uploads.items} notice={uploads.notice} onCancel={uploads.cancel} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
+      {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} />}
+      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
     </>
   )
 }
