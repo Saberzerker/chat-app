@@ -102,15 +102,15 @@ export function NotificationSettings({ embedded = false }: { embedded?: boolean 
               </p>
             )}
           </section>
-          <fieldset className="dnd-modes">
+          <fieldset className="lang-list dnd-modes">
             <legend className="dnd-legend">{t('dndTitle')}</legend>
             {(['off', 'always', 'hours'] as const).map((m) => (
               <label key={m} className="dnd-row">
+                <input type="radio" name="dnd-mode" checked={mode === m} onChange={() => setMode(m)} />
                 <span className="dnd-label">
                   <span>{t(`dndMode_${m}`)}</span>
                   <span className="muted">{t(`dndModeHelp_${m}`)}</span>
                 </span>
-                <input type="radio" name="dnd-mode" checked={mode === m} onChange={() => setMode(m)} />
               </label>
             ))}
           </fieldset>
@@ -138,7 +138,7 @@ export function NotificationSettings({ embedded = false }: { embedded?: boolean 
               {t(problem === 'times' ? 'dndTimes' : 'dndFailed')}
             </p>
           )}
-          <div className="dnd-actions">
+          <div className="gi-confirm">
             <Button variant="secondary" size="md" onClick={closeModal}>
               {t('cancel')}
             </Button>
