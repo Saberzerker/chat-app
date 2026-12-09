@@ -43,7 +43,7 @@ class CloudflareTranslator implements Translator {
                             + "/ai/run/@cf/meta/m2m100-1.2b"))
                     .timeout(TIMEOUT).header("Authorization", "Bearer " + props.apiToken().strip())
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("text", text, "target_lang", LANGUAGES.get(target)))))
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body(text, target))))
                     .build();
             var res = http.send(req, HttpResponse.BodyHandlers.ofString());
             JsonNode out = res.statusCode() == 200 ? JSON.readTree(res.body()).path("result").path("translated_text") : null;
@@ -61,5 +61,17 @@ class CloudflareTranslator implements Translator {
             log.warn("Cloudflare translation failed: {}", e.getClass().getSimpleName());
             throw new Unavailable(e.getClass().getSimpleName());
         }
+    }
+
+    /** m2m100 guesses badly without a source language, so name it when the script gives it away (Latin text is left to the model). */
+    static Map<String, String> body(String text, String target) {
+        String source = text.codePoints().mapToObj(Character.UnicodeScript::of).map(sc -> switch (sc) {
+            case ARABIC -> "arabic";
+            case DEVANAGARI -> "hindi";
+            case HIRAGANA, KATAKANA, HAN -> "japanese";
+            default -> null;
+        }).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        return source == null ? Map.of("text", text, "target_lang", LANGUAGES.get(target))
+                : Map.of("text", text, "source_lang", source, "target_lang", LANGUAGES.get(target));
     }
 }
