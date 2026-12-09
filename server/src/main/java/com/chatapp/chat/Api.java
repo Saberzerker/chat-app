@@ -33,8 +33,13 @@ final class Api {
             String name, Long leftAtSeq, Instant archivedAt, List<UUID> folderIds,
             boolean hasPhoto, boolean muted, Instant mutedUntil) {}
 
+    /** hasMoreAfter: only for ?around= (newer messages exist past this page); null otherwise, where hasMore says more exist in the direction asked for. */
     /** changeSeq: the chat's change counter as it was before these messages were read; keep it and ask GET /changes?since= on reconnect. */
-    record Page(List<Message> messages, boolean hasMore, long changeSeq) {}
+    record Page(List<Message> messages, boolean hasMore, long changeSeq,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean hasMoreAfter) {}
+
+    /** What POST /conversations/{id}/search answers: hits newest first (the same message JSON as the feed), total_count capped at 1000. */
+    record SearchResult(List<Message> results, int totalCount, boolean hasMore) {}
 
     /** What GET /changes answers: edited or erased messages (one entry each, as they are now), and the counter to ask from next time. */
     record Changes(List<Message> messages, boolean hasMore, long changeSeq) {}

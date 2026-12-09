@@ -30,8 +30,10 @@ class MessageChangeService {
     private final TransactionTemplate tx;
     private final AttachmentService attachments;
     private final MessageLinks links;
+    private final Mentions mentions;
 
-    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments, MessageLinks links) {
+    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments, MessageLinks links, Mentions mentions) {
+        this.mentions = mentions;
         this.links = links;
         this.attachments = attachments;
         this.db = db;
@@ -67,6 +69,7 @@ class MessageChangeService {
             long cs = bump(chat);
             Message saved = db.sql("update public.messages set content = :t, edited_at = clock_timestamp(), changed_seq = :cs where id = :id returning *")
                     .param("t", content).param("cs", cs).param("id", id).query(MessageService::message).single();
+            mentions.record(chat, id, me, content); // an edit never notifies anyone new
             event[0] = new MessageChanged(chat, id, saved.seq(), false, content, saved.editedAt(), null, cs, members.recipients(chat, saved.seq()));
             return saved;
         });
@@ -95,6 +98,7 @@ class MessageChangeService {
                     update public.messages set content = null, ciphertext = null, has_link = false, has_code = false,
                            deleted_at = clock_timestamp(), changed_seq = :cs where id = :id returning *""")
                     .param("cs", cs).param("id", id).query(MessageService::message).single();
+            mentions.erase(id);
             event[0] = new MessageChanged(chat, id, saved.seq(), true, null, null, saved.deletedAt(), cs, members.recipients(chat, saved.seq()));
         });
         // After the commit, and also on a repeat: the files go (unless a forward still uses them), and a failed removal is retried.

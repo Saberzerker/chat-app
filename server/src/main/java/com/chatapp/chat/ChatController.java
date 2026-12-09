@@ -98,14 +98,19 @@ class ChatController {
 
     record TypingRequest(@NotNull Boolean isTyping) {}
 
+    /** limit defaults to 50 (max 50), offset to 0. */
+    record SearchRequest(String query, Integer limit, Integer offset) {}
+
     private final TypingService typing;
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
+    private final SearchService search;
     private final GroupPhotoService photos;
     private final ReceiptService receipts;
 
-    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing, GroupPhotoService photos) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing, GroupPhotoService photos, SearchService search) {
+        this.search = search;
         this.photos = photos;
         this.typing = typing;
         this.receipts = receipts;
@@ -164,11 +169,12 @@ class ChatController {
 
     @GetMapping("/{id}/messages")
     Page messages(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
-            @RequestParam(required = false) @Min(0) Long before, @RequestParam(required = false) @Min(0) Long after) {
-        if (before != null && after != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use before or after, not both");
+            @RequestParam(required = false) @Min(0) Long before, @RequestParam(required = false) @Min(0) Long after,
+            @RequestParam(required = false) @Min(0) Long around) {
+        if ((before != null ? 1 : 0) + (after != null ? 1 : 0) + (around != null ? 1 : 0) > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use only one of before, after, around");
         }
-        return messages.page(me(jwt), id, before, after);
+        return messages.page(me(jwt), id, before, after, around);
     }
 
     /** 201 when saved now, 200 when this client_id was already saved (the original message is returned). */
@@ -189,6 +195,12 @@ class ChatController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void typing(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody TypingRequest body) {
         typing.typing(me(jwt), id, body.isTyping());
+    }
+
+    /** Words are prefixes, newest first. 400 empty or too long, 404 not a member, 504 busy or too slow. A left member searches what they could see. */
+    @PostMapping("/{id}/search")
+    Api.SearchResult search(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SearchRequest body) {
+        return search.search(me(jwt), id, body.query(), body.limit() == null ? SearchService.MAX_LIMIT : body.limit(), body.offset() == null ? 0 : body.offset());
     }
 
     private static UUID me(Jwt jwt) {

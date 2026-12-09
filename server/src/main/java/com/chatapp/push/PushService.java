@@ -28,7 +28,8 @@ import org.springframework.stereotype.Service;
  * Chat never waits on any of this.
  * <p>
  * Also dropped at send time: a muted chat (conversation_members.muted_until in the future, 'infinity' = until unmuted), and do-not-disturb:
- * the switch on and, if hours are set, the person's local time (dnd_timezone) inside from-until (may cross midnight).
+ * the switch on and, if hours are set, the person's local time (dnd_timezone) inside from-until (may cross midnight). A waiting push
+ * that holds a message @mentioning the person passes do-not-disturb when they kept "let mentions through" (dnd_allow_mentions); mute still wins.
  * shortcut: one server instance, like OutboxPublisher.
  */
 @Service
@@ -60,19 +61,21 @@ public class PushService {
             return;
         }
         db.sql("""
-                insert into public.push_state as p (user_id, conversation_id, last_event_id, pending, sender_id, first_at, send_after)
-                select m.user_id, :conv, :id, 1, :sender, now(), now()
+                insert into public.push_state as p (user_id, conversation_id, last_event_id, pending, sender_id, first_at, send_after, mentioned)
+                select m.user_id, :conv, :id, 1, :sender, now(), now(),
+                       exists (select 1 from public.message_mentions mm where mm.message_id = :msg and mm.user_id = m.user_id)
                 from public.conversation_members m
                 where m.conversation_id = :conv and m.left_at_seq is null and m.user_id <> :sender
                   and exists (select 1 from public.user_devices d where d.user_id = m.user_id and d.is_active)
                 on conflict (user_id, conversation_id) do update set
                     last_event_id = excluded.last_event_id,
                     pending = p.pending + 1,
+                    mentioned = case when p.pending = 0 then excluded.mentioned else p.mentioned or excluded.mentioned end,
                     sender_id = case when p.pending = 0 then excluded.sender_id when p.sender_id = excluded.sender_id then p.sender_id end,
                     first_at = case when p.pending = 0 then now() else p.first_at end,
                     send_after = case when p.pending = 0 then greatest(now(), p.last_sent_at + make_interval(secs => :group)) else p.send_after end
                 where p.last_event_id < excluded.last_event_id""")
-                .param("conv", e.conversationId()).param("id", e.id()).param("sender", e.userId()).param("group", groupSeconds).update();
+                .param("conv", e.conversationId()).param("id", e.id()).param("msg", e.messageId()).param("sender", e.userId()).param("group", groupSeconds).update();
     }
 
     @Scheduled(fixedDelayString = "${app.push.poll-ms:5000}", initialDelayString = "${app.push.poll-ms:5000}")
@@ -81,29 +84,29 @@ public class PushService {
             return;
         }
         try {
-            record Due(UUID user, UUID conversation, int pending, UUID senderId, boolean tooOld, boolean wanted) {}
+            record Due(UUID user, UUID conversation, int pending, UUID senderId, boolean tooOld, boolean wanted, boolean mentioned) {}
             List<Due> due = db.sql("""
                     select p.user_id, p.conversation_id, p.pending, p.sender_id,
                            p.first_at < clock_timestamp() - make_interval(secs => :age) as too_old,
-                           not (pr.dnd and (pr.dnd_from is null or case
+                           not (pr.dnd and not (p.mentioned and pr.dnd_allow_mentions) and (pr.dnd_from is null or case
                                 when pr.dnd_from < pr.dnd_until then (clock_timestamp() at time zone pr.dnd_timezone)::time >= pr.dnd_from and (clock_timestamp() at time zone pr.dnd_timezone)::time < pr.dnd_until
                                 else (clock_timestamp() at time zone pr.dnd_timezone)::time >= pr.dnd_from or (clock_timestamp() at time zone pr.dnd_timezone)::time < pr.dnd_until end))
                            and not exists (select 1 from public.conversation_members cm where cm.conversation_id = p.conversation_id
                                 and cm.user_id = p.user_id and cm.muted_until > clock_timestamp())
                            and not exists (select 1 from public.user_devices d where d.user_id = p.user_id and d.is_active
-                                and d.last_seen_at > clock_timestamp() - make_interval(secs => :online)) as wanted
+                                and d.last_seen_at > clock_timestamp() - make_interval(secs => :online)) as wanted, p.mentioned
                     from public.push_state p join public.profiles pr on pr.id = p.user_id
                     where p.pending > 0 and p.send_after <= clock_timestamp() order by p.send_after limit 50""")
                     .param("age", maxAgeSeconds).param("online", ONLINE_SECONDS)
                     .query((rs, n) -> new Due(rs.getObject("user_id", UUID.class), rs.getObject("conversation_id", UUID.class), rs.getInt("pending"),
-                            rs.getObject("sender_id", UUID.class), rs.getBoolean("too_old"), rs.getBoolean("wanted")))
+                            rs.getObject("sender_id", UUID.class), rs.getBoolean("too_old"), rs.getBoolean("wanted"), rs.getBoolean("mentioned")))
                     .list();
             for (Due d : due) {
                 if (d.tooOld() || !d.wanted()) {
                     clear(d.user(), d.conversation(), false);
                     continue;
                 }
-                if (deliver(d.user(), d.conversation(), d.pending(), d.senderId())) {
+                if (deliver(d.user(), d.conversation(), d.pending(), d.senderId(), d.mentioned())) {
                     clear(d.user(), d.conversation(), true);
                 } else {
                     db.sql("update public.push_state set send_after = clock_timestamp() + make_interval(secs => :s) where user_id = :u and conversation_id = :c")
@@ -116,7 +119,7 @@ public class PushService {
     }
 
     /** True when the push is finished with (sent to at least one device, or there was nowhere to send); false to try again later. */
-    private boolean deliver(UUID user, UUID conversation, int pending, UUID senderId) {
+    private boolean deliver(UUID user, UUID conversation, int pending, UUID senderId, boolean mentioned) {
         record Dev(UUID id, String token) {}
         List<Dev> devices = db.sql("select id, fcm_token from public.user_devices where user_id = :u and is_active")
                 .param("u", user).query((rs, n) -> new Dev(rs.getObject("id", UUID.class), rs.getString("fcm_token"))).list();
@@ -127,10 +130,11 @@ public class PushService {
                 ? db.sql("select coalesce(name, 'New messages') from public.conversations where id = :c").param("c", conversation).query(String.class).single()
                 : db.sql("select display_name from public.profiles where id = :s").param("s", senderId).query(String.class).optional().orElse("New message");
         // English for now: the web app can build its own text from the data fields.
-        String body = senderId == null ? pending + " new messages" : pending == 1 ? "sent a message" : "sent " + pending + " messages";
+        String body = mentioned ? "mentioned you" : senderId == null ? pending + " new messages" : pending == 1 ? "sent a message" : "sent " + pending + " messages";
         Map<String, String> data = new LinkedHashMap<>();
         data.put("conversation_id", conversation.toString());
         data.put("count", String.valueOf(pending));
+        data.put("mention", String.valueOf(mentioned));
         String messageId = db.sql("select message_id from public.outbox_events where conversation_id = :c and event_type = 'message.created' order by id desc limit 1")
                 .param("c", conversation).query(UUID.class).optional().map(UUID::toString).orElse("");
         data.put("message_id", messageId);
@@ -154,7 +158,7 @@ public class PushService {
     }
 
     private void clear(UUID user, UUID conversation, boolean sent) {
-        db.sql("update public.push_state set pending = 0, sender_id = null, last_sent_at = case when :sent then clock_timestamp() else last_sent_at end"
+        db.sql("update public.push_state set pending = 0, mentioned = false, sender_id = null, last_sent_at = case when :sent then clock_timestamp() else last_sent_at end"
                 + " where user_id = :u and conversation_id = :c").param("sent", sent).param("u", user).param("c", conversation).update();
     }
 }

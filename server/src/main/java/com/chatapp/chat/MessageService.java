@@ -34,8 +34,10 @@ class MessageService {
     private final ApplicationEventPublisher events;
     private final AttachmentService attachments;
     private final MessageLinks links;
+    private final Mentions mentions;
 
-    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events, AttachmentService attachments, MessageLinks links) {
+    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events, AttachmentService attachments, MessageLinks links, Mentions mentions) {
+        this.mentions = mentions;
         this.links = links;
         this.attachments = attachments;
         this.db = db;
@@ -98,6 +100,7 @@ class MessageService {
             attachments.claim(saved.id(), me, files);
             saved = attachments.withFiles(saved);
         }
+        mentions.record(chat, saved.id(), me, content);
         return new Sent(saved, true, members.recipients(chat, saved.seq()));
     }
 
@@ -140,7 +143,10 @@ class MessageService {
      * 50 messages in seq order (oldest first). With after: the next ones past that seq. Otherwise the ones before
      * `before` (default: the newest). hasMore says whether more exist in the direction asked for.
      */
-    Page page(UUID me, UUID chat, Long before, Long after) {
+    Page page(UUID me, UUID chat, Long before, Long after, Long around) {
+        if (around != null) {
+            return around(me, chat, around);
+        }
         boolean forward = after != null;
         // Read first: a change committed after this is replayed by /changes, never missed.
         long changeSeq = db.sql("select change_seq from public.conversations where id = :c").param("c", chat).query(Long.class).optional().orElse(0L);
@@ -160,7 +166,26 @@ class MessageService {
         if (!forward) {
             Collections.reverse(page);
         }
-        return new Page(links.fill(me, attachments.withFiles(withStatus(me, chat, page))), more, changeSeq);
+        return new Page(links.fill(me, attachments.withFiles(withStatus(me, chat, page))), more, changeSeq, null);
+    }
+
+    /** To jump to a search hit: up to 25 messages up to and including `seq`, and up to 25 after it. hasMore: older exist; hasMoreAfter: newer exist. */
+    private Page around(UUID me, UUID chat, long seq) {
+        long changeSeq = db.sql("select change_seq from public.conversations where id = :c").param("c", chat).query(Long.class).optional().orElse(0L);
+        String from = "select x.* from public.messages x join public.conversation_members me on me.conversation_id = x.conversation_id"
+                + " and me.user_id = :me where x.conversation_id = :c and x.deleted_at is null and " + Members.sees("x.seq", "me") + " and ";
+        List<Message> older = db.sql(from + "x.seq <= :s order by x.seq desc limit :n").param("me", me).param("c", chat).param("s", seq).param("n", PAGE_SIZE / 2 + 2)
+                .query(MessageService::message).list();
+        List<Message> newer = db.sql(from + "x.seq > :s order by x.seq asc limit :n").param("me", me).param("c", chat).param("s", seq).param("n", PAGE_SIZE / 2 + 1)
+                .query(MessageService::message).list();
+        if (older.isEmpty() && newer.isEmpty() && !members.exists(chat, me)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        boolean moreBefore = older.size() > PAGE_SIZE / 2 + 1, moreAfter = newer.size() > PAGE_SIZE / 2;
+        List<Message> page = new ArrayList<>(older.subList(0, Math.min(older.size(), PAGE_SIZE / 2 + 1)));
+        Collections.reverse(page);
+        page.addAll(newer.subList(0, Math.min(newer.size(), PAGE_SIZE / 2)));
+        return new Page(links.fill(me, attachments.withFiles(withStatus(me, chat, page))), moreBefore, changeSeq, moreAfter);
     }
 
     /** Ticks for the caller's own messages on this page; costs one small query, and none when the page has none of theirs. */

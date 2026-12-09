@@ -414,4 +414,37 @@ class PushTests extends ChatTestBase {
         // Tokyo person is silenced across midnight; the other is outside (window is hours ahead), so gets a push.
         assertThat(fcm.sent).hasSize(1);
     }
+
+    @Test
+    void aMentionPassesDoNotDisturbUnlessTheyTurnedThatOff() throws Exception {
+        User a = user(), keeps = user(), refuses = user(), plain = user();
+        for (User u : List.of(keeps, refuses, plain)) {
+            device(u, token());
+            patchAs(u, "/api/v1/me", json(Map.of("dnd", true))).andExpect(status().isOk());
+        }
+        patchAs(refuses, "/api/v1/me", json(Map.of("dnd_allow_mentions", false))).andExpect(status().isOk());
+        String n = LocalSupabase.query("select username from public.profiles where id = ?::uuid", keeps.id());
+        String r = LocalSupabase.query("select username from public.profiles where id = ?::uuid", refuses.id());
+        UUID chat = UUID.fromString(body(postAs(a, "/api/v1/conversations", json(Map.of("type", "group", "name", "G", "user_ids", List.of(keeps.id(), refuses.id(), plain.id()))))
+                .andExpect(status().isCreated())).get("id").asString());
+        deliver(); // the group's own system message is not counted
+        send(a, chat, "@" + n + " and @" + r + " look").andExpect(status().isCreated());
+        deliver();
+        flush();
+        assertThat(fcm.sent).hasSize(1);
+        assertThat(fcm.sent.get(0).push().body()).isEqualTo("mentioned you");
+        assertThat(fcm.sent.get(0).push().data()).containsEntry("mention", "true");
+    }
+
+    @Test
+    void aMentionDoesNotPassAMute() throws Exception {
+        User a = user(), b = user();
+        device(b, token());
+        UUID chat = startChat(a, b);
+        LocalSupabase.exec("update public.conversation_members set muted_until = 'infinity' where conversation_id = ?::uuid and user_id = ?::uuid", chat, b.id());
+        send(a, chat, "@" + LocalSupabase.query("select username from public.profiles where id = ?::uuid", b.id())).andExpect(status().isCreated());
+        deliver();
+        flush();
+        assertThat(fcm.sent).isEmpty();
+    }
 }
