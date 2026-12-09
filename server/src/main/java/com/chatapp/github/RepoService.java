@@ -3,6 +3,7 @@ package com.chatapp.github;
 import com.chatapp.github.Api.Build;
 import com.chatapp.github.Api.FileEntry;
 import com.chatapp.github.Api.FileList;
+import com.chatapp.github.Api.GitHubPerson;
 import com.chatapp.github.Api.FileView;
 import com.chatapp.github.Api.Issue;
 import com.chatapp.github.Api.Label;
@@ -149,6 +150,24 @@ public class RepoService {
             return new Page<>(items, 1, r.hasNext());
         });
         return result(fetch(key, key + "|userrepos", false, user, l), null);
+    }
+
+    /** GitHub accounts whose login matches q (a login-shaped prefix), at most 8. Cached like everything else; charged to the caller. */
+    public List<GitHubPerson> searchUsers(String q, String user) {
+        Names.owner(q);
+        String key = "usersearch|" + q.toLowerCase();
+        Loader l = rest("/search/users?per_page=8&q=" + Names.enc(q) + "+in:login", JSON_MAX, false, r -> {
+            List<GitHubPerson> items = new ArrayList<>();
+            parse(r).path("items").forEach(j -> {
+                if ("User".equals(text(j, "type"))) {
+                    items.add(new GitHubPerson(text(j, "login"), text(j, "avatar_url"), text(j, "html_url"), null));
+                }
+            });
+            return items;
+        });
+        @SuppressWarnings("unchecked")
+        List<GitHubPerson> found = (List<GitHubPerson>) fetch(key, key, false, user, l).data();
+        return found;
     }
 
     /**

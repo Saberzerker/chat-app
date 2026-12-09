@@ -11,6 +11,7 @@ import { AlertIcon, CloseIcon, NoResultsIcon, SearchIcon, Spinner } from '../sha
 import { LoadAlert } from '../shared/LoadAlert'
 import { Modal } from '../shared/Modal'
 import { useWide } from '../shared/useMedia'
+import { GithubSearch } from './GithubSearch'
 import { SEARCH_MAX, useUserSearch } from './useUserSearch'
 
 type Start = { status: 'idle' } | { status: 'busy'; id: string } | { status: 'error'; user: User; kind: 'gone' | 'failed' }
@@ -189,6 +190,7 @@ export function NewChat() {
             </ul>
           </>
         )}
+        <GithubSearch query={search.query} onMessage={(u) => void begin(u)} />
       </div>
 
       {start.status === 'error' && (

@@ -60,6 +60,13 @@ final class Api {
     record Preview(String kind, Integer number, Meta repo) {}
 
     /** One of the caller's own public repos, to start a room from. */
+    /** A GitHub account from user search; onApp is set when someone here signed in with it. */
+    record GitHubPerson(String login, String avatarUrl, String htmlUrl, com.chatapp.profile.PublicProfile onApp) {
+        GitHubPerson withOnApp(com.chatapp.profile.PublicProfile p) {
+            return new GitHubPerson(login, avatarUrl, htmlUrl, p);
+        }
+    }
+
     record UserRepo(String fullName, String name, String description, String htmlUrl, int stars, boolean archived, boolean fork, String pushedAt) {}
 
     record Day(String date, int count) {}

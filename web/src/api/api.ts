@@ -45,6 +45,8 @@ export type LinkPreview = { data: { kind: string; number: number | null; repo: {
 export const getLinkPreview = (url: string) => call<LinkPreview>(`/api/v1/github/preview?url=${encodeURIComponent(url)}`)
 export const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+export type GitHubPerson = { login: string; avatar_url: string | null; html_url: string; on_app: (User & { github_username: string | null }) | null }
+export const searchGithub = (q: string, signal?: AbortSignal) => call<GitHubPerson[]>(`/api/v1/github/users?q=${encodeURIComponent(q)}`, { signal })
 export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/api/v1/users?q=${encodeURIComponent(q)}`, { signal })
 /** 201 (new) and 200 (already there) both give the chat. */
 export const startDirect = (userId: string, signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'direct', user_id: userId }), signal })

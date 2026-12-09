@@ -2,6 +2,7 @@ package com.chatapp.github;
 
 import com.chatapp.github.Api.Build;
 import com.chatapp.github.Api.FileList;
+import com.chatapp.github.Api.GitHubPerson;
 import com.chatapp.github.Api.FileView;
 import com.chatapp.github.Api.Issue;
 import com.chatapp.github.Api.Overview;
@@ -12,6 +13,8 @@ import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Result;
 import com.chatapp.github.Api.UserRepo;
 import com.chatapp.profile.ProfileService;
+import com.chatapp.profile.PublicProfile;
+import java.util.HashMap;
 import com.chatapp.sandbox.Wall;
 import java.time.Instant;
 import java.util.List;
@@ -82,6 +85,31 @@ class RepoController {
             throw GitHubFailure.notFound();
         }
         return service.profile(login, jwt.getSubject());
+    }
+
+    /**
+     * Find people on GitHub to message or invite. Only for someone signed in with GitHub (so never a demo account, which
+     * stays behind the sandbox wall). A result whose login belongs to someone here carries their public profile.
+     */
+    @GetMapping("/github/users")
+    List<GitHubPerson> githubUsers(@RequestParam String q, @AuthenticationPrincipal Jwt jwt) {
+        UUID me = UUID.fromString(jwt.getSubject());
+        profiles.ensureExists(me);
+        boolean github = db.sql("select github_username is not null and sandbox_id is null from public.profiles where id = :id").param("id", me)
+                .query(Boolean.class).optional().orElse(false);
+        if (!github) {
+            return List.of();
+        }
+        List<GitHubPerson> found = service.searchUsers(q.trim(), jwt.getSubject());
+        if (found.isEmpty()) {
+            return found;
+        }
+        Map<String, PublicProfile> here = new HashMap<>();
+        db.sql("select id, username, display_name, avatar_path, github_username from public.profiles where sandbox_id is null and id <> :me and lower(github_username) in (:logins)")
+                .param("me", me).param("logins", found.stream().map(p -> p.login().toLowerCase()).toList())
+                .query((rs, i) -> new PublicProfile(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), false))
+                .list().forEach(p -> here.put(p.githubUsername().toLowerCase(), p));
+        return found.stream().map(p -> p.withOnApp(here.get(p.login().toLowerCase()))).toList();
     }
 
     @GetMapping("/github/preview")
