@@ -37,4 +37,7 @@ final class Api {
 
     /** memberIds: who is told about a new message, read in the transaction that saved it (empty for a retry). */
     record Sent(Message message, boolean created, List<UUID> memberIds) {}
+
+    /** What POST /messages/{id}/forward answers: the copies, in the order of the destinations. */
+    record Forwarded(List<Message> messages) {}
 }

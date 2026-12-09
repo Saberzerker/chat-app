@@ -20,7 +20,7 @@ class TryAgainTests extends ChatTestBase {
 
     @Test
     void databaseTroubleIs503WithRetryAfter() throws Exception {
-        Mockito.when(messageService.send(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
+        Mockito.when(messageService.send(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
         mvc.perform(post("/api/v1/conversations/" + UUID.randomUUID() + "/messages")
                         .with(jwt().jwt(j -> j.subject(UUID.randomUUID().toString())))

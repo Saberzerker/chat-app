@@ -38,7 +38,8 @@ class MessageTests extends ChatTestBase {
         JsonNode m1 = body(send(a, chat, cid, "one").andExpect(status().isCreated()));
         JsonNode m2 = body(send(b, chat, "two").andExpect(status().isCreated()));
         assertThat(m1.propertyNames()).containsExactlyInAnyOrder(
-                "id", "conversation_id", "sender_id", "seq", "client_id", "kind", "content", "created_at", "status", "edited_at", "deleted_at", "changed_seq", "attachments");
+                "id", "conversation_id", "sender_id", "seq", "client_id", "kind", "content", "created_at", "status", "edited_at", "deleted_at", "changed_seq", "attachments",
+                "reply_to_id", "thread_root_id", "forwarded_from_user_id", "forwarded_from_conversation_id", "reply_to", "forwarded_from");
         assertThat(m1.get("seq").asLong()).isEqualTo(1);
         assertThat(m2.get("seq").asLong()).isEqualTo(2);
         assertThat(m1.get("client_id").asString()).isEqualTo(cid.toString());

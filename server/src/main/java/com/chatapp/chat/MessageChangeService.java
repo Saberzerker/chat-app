@@ -29,8 +29,10 @@ class MessageChangeService {
     private final MessageService messages;
     private final TransactionTemplate tx;
     private final AttachmentService attachments;
+    private final MessageLinks links;
 
-    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments) {
+    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments, MessageLinks links) {
+        this.links = links;
         this.attachments = attachments;
         this.db = db;
         this.members = members;
@@ -71,7 +73,7 @@ class MessageChangeService {
         if (event[0] != null) {
             messages.publish(event[0]);
         }
-        return out;
+        return links.fill(me, out);
     }
 
     /** The sender (even after leaving), or an active admin of a group or repo room. The row stays, the text is gone. Twice is harmless. */
@@ -116,7 +118,7 @@ class MessageChangeService {
                 .param("me", me).param("c", chat).param("since", since).param("cs", cs).query(MessageService::message).list();
         boolean more = rows.size() > PAGE;
         List<Message> page = more ? rows.subList(0, PAGE) : rows;
-        return new Changes(attachments.withFiles(page), more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
+        return new Changes(links.fill(me, attachments.withFiles(page)), more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
     }
 
     private UUID chatOf(UUID message) {
