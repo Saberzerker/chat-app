@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useApp } from '../app/context'
 import { openModal } from '../app/route'
 import { t } from '../lang/i18n'
@@ -6,17 +7,19 @@ import { Avatar } from '../shared/Avatar'
 import { CloseIcon } from '../shared/icons'
 import './rooms.css'
 
-/** The room details panel (desktop): the repo, who is in the room, and (admins) the join requests. */
+/** The room details panel (beside the views on a wide screen, the whole page on a small one): the repo, who is in the room, and (admins) the join requests. */
 export function RoomDetails({ room, waiting, onClose }: { room: Conversation; waiting: number; onClose: () => void }) {
   const { me } = useApp()
   const repo = room.repo!
   const name = `${repo.owner}/${repo.name}`
   const admin = room.members.some((m) => m.id === me.id && m.role === 'admin')
+  const close = useRef<HTMLButtonElement>(null)
+  useEffect(() => close.current?.focus(), []) // what opened the panel is hidden or gone now
   return (
     <aside className="room-details" aria-label={t('roomDetails')}>
       <header className="chat-head">
         <h2 className="chat-name">{t('roomDetails')}</h2>
-        <button type="button" aria-label={t('roomDetailsClose')} className="avatar avatar-36 icon-btn" onClick={onClose}>
+        <button ref={close} type="button" aria-label={t('roomDetailsClose')} className="avatar avatar-36 icon-btn" onClick={onClose}>
           <CloseIcon />
         </button>
       </header>

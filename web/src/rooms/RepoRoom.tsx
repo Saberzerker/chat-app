@@ -34,6 +34,13 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
   const waiting = requests.state.status === 'ok' ? requests.state.items.length : 0
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus({ preventScroll: true }), [room.id])
+  const nameBtn = useRef<HTMLButtonElement>(null)
+  const opened = useRef(false)
+  useEffect(() => {
+    // closing the details hands focus back to the room name (the button that opened them may be gone)
+    if (opened.current && !details) nameBtn.current?.focus()
+    opened.current = details
+  }, [details])
 
   const pick = (x: RepoTab) => {
     setTab(x)
@@ -77,17 +84,23 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
     </>
   )
 
+  const detailsPanel = <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
   return (
     <main className="chat-page room-page">
-      <section className="room-main" aria-label={name}>
+      {!split && details && detailsPanel}
+      {/* hidden, not removed, while a small screen shows the details: the chat's draft survives */}
+      <section className="room-main" aria-label={name} hidden={!split && details}>
         <header className="chat-head">
           {!split && back}
-          <span className="room-head-icon" aria-hidden="true">
+          {/* the name button below is the keyboard way in; the icon is a bigger target for the pointer */}
+          <span className="room-head-icon" aria-hidden="true" onClick={() => setDetails(true)}>
             <RepoIcon size={20} />
           </span>
           <div className="room-head-who">
             <h1 ref={heading} tabIndex={-1} className="chat-name mono" dir="ltr" title={name}>
-              {name}
+              <button ref={nameBtn} type="button" className="person-link" onClick={() => setDetails(true)}>
+                {name}
+              </button>
             </h1>
             <span className="room-head-sub">{t('roomMembers', { n: room.members.length })}</span>
           </div>
@@ -122,7 +135,7 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       {split && (
         <section className="room-chat" aria-label={t('roomChat')}>
           {details ? (
-            <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
+            detailsPanel
           ) : (
             <>
               <header className="chat-head">
