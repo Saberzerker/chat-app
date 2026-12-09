@@ -144,7 +144,7 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
   }
   const media = useMemo(() => viewables(state.messages), [state.messages])
   const ok = state.status === 'ok'
-  const empty = ok && state.messages.length === 0 && pending.length === 0
+  const empty = ok && state.messages.length === 0 && pending.length === 0 && uploads.items.length === 0
   // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
   // a system message newer than what was there at load; older ones also appear while scrolling back.
   const known = useRef<number | null>(null)
@@ -191,9 +191,9 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} actions={actions} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} />
       )}
-      <UploadTray items={uploads.items} notice={uploads.notice} onCancel={uploads.cancel} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
+      <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
       {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
       <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={(v) => send(v, replyTo?.id) && (setReplyTo(null), true)} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />

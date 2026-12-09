@@ -18,10 +18,10 @@ function put(url: string, file: File, onProgress: (loaded: number) => void, sign
 }
 
 /** Record, upload, then send the message. Throws ApiError, or AbortError when cancelled (the unsent file stays unattached; the server sweeps it). */
-export async function uploadAndSend(chatId: string, file: File, onProgress: (loaded: number) => void, signal: AbortSignal): Promise<Message> {
+export async function uploadAndSend(chatId: string, file: File, onProgress: (loaded: number) => void, signal: AbortSignal, clientId = crypto.randomUUID()): Promise<Message> {
   const { attachment, upload_url } = await requestUpload(chatId, file, signal)
   await put(upload_url, file, onProgress, signal)
-  return sendFiles(chatId, crypto.randomUUID(), [attachment.id])
+  return sendFiles(chatId, clientId, [attachment.id])
 }
 
 const links = new Map<string, { url: string; until: number }>()

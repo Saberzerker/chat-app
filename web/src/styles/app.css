@@ -434,6 +434,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .attach-menu{inset-block-end:100%;inset-inline-start:0;margin-block-end:var(--space-6)}
 .upload-tray{flex:none;display:flex;flex-direction:column;gap:var(--space-6);margin-block-start:var(--space-8);margin-inline:var(--space-10)}
 .upload-card,.upload-notice,.file-card{display:flex;align-items:center;gap:var(--space-12);padding:var(--space-10);background:var(--color-surface);border-radius:var(--radius-14);box-shadow:var(--shadow-ring-hairline);text-align:start}
+.msg-bubble .upload-card{padding:0;background:none;box-shadow:none;min-width:200px}
 .upload-notice{box-shadow:var(--shadow-outline-danger)}
 .upload-info{flex:1;min-width:0;display:flex;flex-direction:column}
 .upload-name{font-weight:var(--font-weight-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

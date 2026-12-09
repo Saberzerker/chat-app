@@ -4,7 +4,7 @@ import { refusal } from './files'
 import { uploadAndSend } from './upload'
 import { noUploads, uploadsReducer } from './uploadsState'
 
-/** The files being sent in one chat. Each is its own message once uploaded; `onSaved` hands that message to the chat. */
+/** The files being sent in one chat. Each is its own message once uploaded (its client_id is the upload id); `onSaved` hands that message to the chat. */
 export function useUploads(chatId: string, onSaved: (m: Message) => void) {
   const [state, dispatch] = useReducer(uploadsReducer, noUploads)
   const ctls = useRef(new Map<string, AbortController>())
@@ -23,8 +23,8 @@ export function useUploads(chatId: string, onSaved: (m: Message) => void) {
         const id = crypto.randomUUID()
         const ctl = new AbortController()
         ctls.current.set(id, ctl)
-        dispatch({ t: 'add', upload: { id, name: file.name, size: file.size, loaded: 0 } })
-        uploadAndSend(chatId, file, (loaded) => dispatch({ t: 'progress', id, loaded }), ctl.signal).then(
+        dispatch({ t: 'add', upload: { id, name: file.name, size: file.size, loaded: 0, at: Date.now() } })
+        uploadAndSend(chatId, file, (loaded) => dispatch({ t: 'progress', id, loaded }), ctl.signal, id).then(
           (m) => (dispatch({ t: 'remove', id }), saved.current(m)),
           (e) => {
             if (ctl.signal.aborted) return

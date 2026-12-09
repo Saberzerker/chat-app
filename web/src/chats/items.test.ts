@@ -19,6 +19,15 @@ describe('buildItems', () => {
     expect(rows).toHaveLength(2)
     expect(rows[1]).toMatchObject({ content: 'hello', mine: true, time: null, state: 'sending' })
   })
+  test('a file going up is my own unsent row after the pending text, and gives way to its saved message (same client_id)', () => {
+    const up = { id: 'u1', name: 'a.pdf', size: 100, loaded: 10, at: Date.now() }
+    const pending = [{ clientId: 'x', content: 'hello', at: Date.now(), failed: false }]
+    const rows = (messages: ReturnType<typeof msg>[]) => buildItems(messages, pending, 'me', false, undefined, undefined, [up]).filter((i) => !('day' in i))
+    expect(rows([msg(1)])).toHaveLength(3)
+    expect(rows([msg(1)]).at(-1)).toMatchObject({ key: 'uu1', mine: true, state: 'sending', time: null, upload: up })
+    const saved = rows([msg(1), msg(2, { kind: 'media', sender_id: 'me', client_id: 'u1' })])
+    expect(saved.map((i) => i.key)).toEqual(['m1', 'm2', 'px'])
+  })
   test('in a group the first message of someone else’s run carries their name, and system lines break runs', () => {
     const items = buildItems(
       [msg(1, { sender_id: 'ana' }), msg(2, { sender_id: 'ana' }), msg(3, { sender_id: 'me' }), msg(4, { sender_id: 'bob' }), msg(5, { kind: 'system' }), msg(6, { sender_id: 'bob' })],

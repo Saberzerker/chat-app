@@ -1,9 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, Member, Message } from '../api/api'
 import { Files } from '../attach/AttachmentFiles'
+import { formatSize, percent } from '../attach/files'
+import type { Upload } from '../attach/uploadsState'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
-import { AlertIcon, ClockIcon, Spinner, ThreadIcon } from '../shared/icons'
+import { AlertIcon, ClockIcon, CloseIcon, Spinner, ThreadIcon } from '../shared/icons'
 import { buildItems, type Item, type RowState } from './items'
 import { MessageBubbleExtras, RowActions, type Actions } from './RowParts'
 import { MAX_KEPT, type Pending } from './messages'
@@ -11,7 +13,9 @@ import { nameOf } from './people'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
 import { systemText } from './system'
 
-const Row = memo(function Row({ content, files, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView }: { saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+const none: Upload[] = [] // a stable default, so the memo below holds
+
+const Row = memo(function Row({ content, files, upload, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView, onCancel }: { upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
@@ -20,11 +24,24 @@ const Row = memo(function Row({ content, files, mine, gap, time, sender, you, st
         {sender && <bdi className="msg-sender">{sender}</bdi>}
         {saved && <MessageBubbleExtras forwarded={saved.forwarded} quote={saved.quote} />}
         {files && files.length > 0 && <Files files={files} onView={onView} />}
+        {upload && (
+          <div className="upload-card">
+            <div className="upload-info">
+              <bdi className="upload-name">{upload.name}</bdi>
+              <span className="upload-meta" role="progressbar" aria-label={t('uploading', { name: upload.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload.loaded, upload.size)}>
+                {t('uploadProgress', { pct: String(percent(upload.loaded, upload.size)), size: formatSize(upload.size) })}
+              </span>
+            </div>
+            <button type="button" className="avatar avatar-30 icon-btn" aria-label={t('uploadCancel', { name: upload.name })} onClick={() => onCancel?.(upload.id)}>
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        )}
         {content}
       </div>
       {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} />}
       {time && <div className="msg-meta">{time}</div>}
-      {state === 'sending' && (
+      {state === 'sending' && !upload && (
         <div className="msg-meta">
           <ClockIcon size={14} />
           {t('sending')}
@@ -63,13 +80,16 @@ type Props = {
   onTrim: () => void
   onView: (fileId: string) => void
   actions: Actions
+  /** Files still going up: shown as the sender's own bubbles after the pending text. */
+  uploads?: Upload[]
+  onCancelUpload?: (id: string) => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions, uploads = none, onCancelUpload }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -80,14 +100,15 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
   const [unseen, setUnseen] = useState(0)
   const [heard, setHeard] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
-  const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf), [messages, pending, meId, group, members, lang])
+  const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf, uploads), [messages, pending, uploads, meId, group, members, lang])
   const first = messages[0]?.seq
   const last = messages.at(-1)?.seq ?? 0
 
   useLayoutEffect(() => {
     const el = box.current!
     const before = seen.current
-    seen.current = { last, pending: pending.length }
+    const unsent = pending.length + uploads.length
+    seen.current = { last, pending: unsent }
     if (snap.current) {
       el.scrollTop = scrollTopAfterPrepend(snap.current, el.scrollHeight)
       snap.current = null
@@ -96,7 +117,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
     const added = before && last > before.last ? messages.filter((m) => m.seq > before.last && m.sender_id !== meId && m.kind === 'text') : []
     const news = before && last > before.last ? messages.findLast((m) => m.seq > before.last && (m.kind === 'system' || added.includes(m))) : undefined
     if (news) setHeard(news.kind === 'system' ? (systemText(news, meId) ?? '') : `${group ? nameOf(news.sender_id) : name}: ${news.content}`)
-    if (!before || stick.current || pending.length > before.pending) {
+    if (!before || stick.current || unsent > before.pending) {
       el.scrollTop = el.scrollHeight
       stick.current = true
       setAway(false)
@@ -105,7 +126,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
       setUnseen((n) => n + added.length)
     }
     if (stick.current && messages.length > MAX_KEPT) onTrim()
-  }, [first, last, pending.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
+  }, [first, last, pending.length, uploads.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
 
   // The button that was pressed disappears: keep the keyboard place in the list.
   const act = (fn: (id: string) => void, id?: string) => {
@@ -186,7 +207,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 </button>
               </li>
             ) : (
-              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
+              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
             ),
           )}
         </ul>

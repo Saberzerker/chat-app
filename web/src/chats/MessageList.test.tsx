@@ -25,6 +25,20 @@ test('opens at the newest message', () => {
   expect(box().scrollTop).toBe(5000)
 })
 
+test('a file going up is a bubble with its progress; cancel works; the saved message takes its place without a copy', async () => {
+  const cancel = vi.fn()
+  const up = { id: 'u1', name: 'a.pdf', size: 1000, loaded: 500, at: Date.now() }
+  const view = render(<MessageList actions={{ reply() {}, thread() {}, forward() {} }} onView={() => {}} {...props} hasMore={false} messages={range(1, 3)} uploads={[up]} onCancelUpload={cancel} />)
+  expect(screen.getByRole('progressbar', { name: /a\.pdf/ })).toHaveAttribute('aria-valuenow', '50')
+  expect(screen.queryByText('Sending…')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /a\.pdf/ }))
+  expect(cancel).toHaveBeenCalledWith('u1')
+  const saved = msg(4, { kind: 'media', content: '', sender_id: 'me', client_id: 'u1', attachments: [{ id: 'd1', kind: 'document', file_name: 'a.pdf', mime_type: 'x', size_bytes: 1000, width: null, height: null, duration_ms: null, has_thumbnail: false }] })
+  view.rerender(<MessageList actions={{ reply() {}, thread() {}, forward() {} }} onView={() => {}} {...props} hasMore={false} messages={[...range(1, 3), saved]} uploads={[up]} onCancelUpload={cancel} />)
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(screen.getAllByText('a.pdf')).toHaveLength(1)
+})
+
 test('older messages added above leave the reader looking at the same message', () => {
   let beforeApply = () => {}
   const view = render(<MessageList actions={{ reply() {}, thread() {}, forward() {} }} onView={() => {}} {...props} messages={range(51, 100)} onOlder={(b) => (beforeApply = b)} />)

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { noUploads, uploadsReducer as r } from './uploadsState'
 
-const up = { id: 'u1', name: 'a.pdf', size: 100, loaded: 0 }
+const up = { id: 'u1', name: 'a.pdf', size: 100, loaded: 0, at: 0 }
 test('an upload is added, progresses (never backwards) and is removed', () => {
   let s = r(noUploads, { t: 'add', upload: up })
   s = r(s, { t: 'progress', id: 'u1', loaded: 60 })

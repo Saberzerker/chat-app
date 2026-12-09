@@ -1,6 +1,6 @@
 import type { Refusal } from './files'
 
-export type Upload = { id: string; name: string; size: number; loaded: number }
+export type Upload = { id: string; name: string; size: number; loaded: number; at: number }
 /** A file that was not sent, and why. It stays until dismissed. */
 export type Notice = { name: string; size: number; why: Refusal | 'failed' | 'busy' }
 export type UploadsState = { items: Upload[]; notice: Notice | null }

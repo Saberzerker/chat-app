@@ -27,6 +27,7 @@ test('an upload shows progress, then the saved message goes to the chat', async 
   act(() => result.current.add([file('a.pdf', 'application/pdf', 100)]))
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ seq: 5 })))
   expect(result.current.items).toEqual([])
+  expect(send.mock.calls[0][4]).toBeTruthy() // the upload id is the message's client_id
 })
 test('the server saying 413 shows the too large notice; cancelling shows nothing', async () => {
   send.mockRejectedValueOnce(new ApiError(413))
