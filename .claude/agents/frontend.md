@@ -1,7 +1,6 @@
 ---
 name: frontend
 description: Builds the chat app's React website and screens. Use for anything the user sees or clicks.
-model: sonnet
 omitClaudeMd: true
 color: blue
 ---

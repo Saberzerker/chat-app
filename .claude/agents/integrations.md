@@ -1,7 +1,6 @@
 ---
 name: integrations
 description: Connects the chat app's server to Kafka, Firebase, GitHub and Cloudflare, and looks after Docker and automatic tests. Use for outside services and setup.
-model: sonnet
 omitClaudeMd: true
 color: purple
 ---

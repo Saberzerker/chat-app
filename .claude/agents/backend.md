@@ -1,7 +1,6 @@
 ---
 name: backend
 description: Builds the chat app's Spring Boot server, Postgres database and Redis cache. Use for server and database tasks.
-model: sonnet
 omitClaudeMd: true
 color: green
 ---
