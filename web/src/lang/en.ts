@@ -649,4 +649,11 @@ export const en = {
   groupPhotoBad: 'Choose a JPEG, PNG or WebP picture of 2 MB or less.',
   groupSaveFailed: 'We couldn’t save the group. Try again.',
   groupAdminOnly: 'Only admins can change the group.',
+
+  paletteTitle: 'Search',
+  palettePlaceholder: 'Search chats and messages',
+  paletteChats: 'Chats',
+  paletteMessages: 'Messages in recent chats',
+  paletteOpen: 'to open',
+  paletteNone: 'No chats or messages match.',
 } satisfies Record<string, Label>
