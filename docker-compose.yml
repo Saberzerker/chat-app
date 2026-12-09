@@ -27,6 +27,9 @@ services:
       REDIS_URL: ${REDIS_URL:-}
       # Optional: blank = no push notifications (chat is unaffected). Secret: docs/setup.md, "Push notifications".
       FIREBASE_CREDENTIALS_BASE64: ${FIREBASE_CREDENTIALS_BASE64:-}
+      # Optional: blank = no message translation (the site shows the original). Cloudflare Workers AI; the token is a secret.
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
     restart: unless-stopped
 
   # Optional (profile "kafka"): a plain `docker compose up` does not start it. Start it with

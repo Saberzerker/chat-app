@@ -12,7 +12,7 @@ record PatchRequest(
         @Size(max = 80) String status,
         @Size(max = 200) String dndMessage,
         @Pattern(regexp = "[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}") String appLanguage,
-        @Pattern(regexp = "|[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}") String messageLanguage,
+        @Pattern(regexp = "|en|ar|hi|fr|ja") String messageLanguage,
         Boolean dnd,
         @Pattern(regexp = "|([01]\\d|2[0-3]):[0-5]\\d") String dndFrom,
         @Pattern(regexp = "|([01]\\d|2[0-3]):[0-5]\\d") String dndUntil,
