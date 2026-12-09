@@ -87,3 +87,29 @@ export const inArchive = (path: string) => path === '/archived' || path.startsWi
 /** The Repo rooms page is /rooms, and a room opened from it /rooms/{id}. */
 export const inRooms = (path: string) => path === '/rooms' || path.startsWith('/rooms/')
 export const chatIdOf = (path: string) => /^\/(?:chats|archived|rooms)\/([^/]+)\/?$/.exec(path)?.[1] ?? null
+
+// sessionStorage: who this tab's address belongs to, so a chat address is never opened as somebody else.
+const OWNER = 'chat.address-owner'
+/** Logged out on purpose: the next person starts at the chat list, and an address they open from here on is theirs. */
+export function clearAddress() {
+  try {
+    sessionStorage.removeItem(OWNER)
+  } catch {
+    // Storage blocked: the address is still cleared.
+  }
+  if (location.pathname !== '/') history.replaceState(null, '', '/')
+  emit()
+}
+/** A chat address left by someone else in this tab (their session ran out, then another person signed in) goes back to the list. */
+export function claimAddress(userId: string) {
+  try {
+    const owner = sessionStorage.getItem(OWNER)
+    if (owner && owner !== userId && chatIdOf(location.pathname)) {
+      history.replaceState(null, '', '/')
+      emit()
+    }
+    sessionStorage.setItem(OWNER, userId)
+  } catch {
+    // Storage blocked: nothing to compare with.
+  }
+}

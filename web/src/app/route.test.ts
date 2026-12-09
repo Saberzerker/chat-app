@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { closeModal, getRoute, navigate, openModal } from './route'
+import { claimAddress, clearAddress, closeModal, getRoute, navigate, openModal } from './route'
 
 const settle = () => new Promise((r) => setTimeout(r, 60)) // jsdom answers history.back() a moment later
 
@@ -43,6 +43,21 @@ test('opening another dialog while a close is under way shows it, once', async (
   await settle()
   expect(getRoute().modal).toBeNull()
   expect(location.pathname).toBe('/c')
+})
+
+test('a chat address left by another person in this tab goes back to the list; the same person, or a link opened after logout, keeps it (P-20)', async () => {
+  sessionStorage.clear()
+  navigate('/chats/mine')
+  claimAddress('alice') // first person in this tab: the address is theirs
+  expect(getRoute().path).toBe('/chats/mine')
+  claimAddress('alice') // session ran out, same person back
+  expect(getRoute().path).toBe('/chats/mine')
+  claimAddress('carol') // session ran out, someone else signed in
+  expect(getRoute().path).toBe('/')
+  clearAddress() // carol logs out, then opens a shared link and signs in as dave
+  navigate('/chats/shared')
+  claimAddress('dave')
+  expect(getRoute().path).toBe('/chats/shared')
 })
 
 test('if the browser never answers, a close does not block everything forever', async () => {

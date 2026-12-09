@@ -1,3 +1,4 @@
+import { claimAddress } from './route'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getConversation, listConversations, type ListItem, type Message } from '../api/api'
 import { applyChange, applyMessage, mergeList } from '../chats/listState'
@@ -63,6 +64,7 @@ export function useAppData() {
         if (!live.current) return
         remember(chats.flatMap((c) => c.other_user ?? []))
         adoptProfileLanguage(me)
+        claimAddress(me.id)
         chatsRef.current = chats
         ready.current = true
         deliverUnread(chats)

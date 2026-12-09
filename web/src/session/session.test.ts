@@ -140,6 +140,15 @@ test('logout forgets the remembered account; a refresh that finishes afterwards 
   expect(localStorage.getItem('chat.account')).toBeNull()
 })
 
+test('logging out clears the chat address, so whoever signs in next starts at the chat list (P-20)', async () => {
+  const s = await load(async (u) => (u.endsWith('/auth/logout') ? json(null, 204) : token('t')))
+  history.replaceState(null, '', '/chats/c-of-the-last-person')
+  expect(await s.logout()).toBe(true)
+  expect(location.pathname).toBe('/')
+  const { getRoute } = await import('../app/route')
+  expect(getRoute().path).toBe('/')
+})
+
 test('logging out on purpose deletes unsent messages; a session that ends by itself keeps them', async () => {
   const key = 'chat.unsent.someone'
   localStorage.setItem(key, '[]')
