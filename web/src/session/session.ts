@@ -1,3 +1,4 @@
+import { clearAddress } from '../app/route'
 import { clearAllUnsent } from '../chats/unsent'
 import { DEMO_NAMES, forgetAccount, getAccount, getPending, isProvider, rememberAccount, setPending, type Provider } from './remembered'
 
@@ -179,6 +180,7 @@ function endLocally() {
   forgetAccount()
   clearAllUnsent() // logging out on purpose: unsent messages go too (a session that ends by itself keeps them)
   setPending(null)
+  clearAddress() // the chat open now was the last person's: sign-in must not send the next one back to it
   set({ status: 'out', failed: null })
 }
 
