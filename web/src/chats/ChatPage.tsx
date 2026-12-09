@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
-import { closeModal, inArchive, openModal, useRoute } from '../app/route'
+import { closeModal, inArchive, inRooms, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
 import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
@@ -86,7 +86,7 @@ export function ChatPage({ id }: { id: string }) {
   useEffect(() => (opened ? markRead(opened) : undefined), [opened, markRead]) // opening a chat clears its unread count on this screen
 
   const back = !wide && (
-    <Link to={inArchive(location.pathname) ? '/archived' : '/'} className="icon-link" aria-label={t('backToChats')}>
+    <Link to={inArchive(location.pathname) ? '/archived' : inRooms(location.pathname) ? '/rooms' : '/'} className="icon-link" aria-label={t('backToChats')}>
       <BackIcon size={22} />
     </Link>
   )

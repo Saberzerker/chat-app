@@ -12,11 +12,11 @@ import { InviteLink } from '../rooms/InviteLink'
 import { JoinRequests } from '../rooms/JoinRequests'
 import { NewRepoRoom } from '../rooms/NewRepoRoom'
 import { OpenInvite } from '../rooms/OpenInvite'
+import { RoomsPane } from '../rooms/RoomsPane'
 import { ProfileCard } from '../profile/ProfileCard'
 import { Settings } from '../settings/Settings'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
-import { ComingSoon } from '../shared/ComingSoon'
 import { ChatIcon, RepoIcon } from '../shared/icons'
 import { Splash } from '../shared/Splash'
 import { Link } from '../shared/Link'
@@ -26,7 +26,7 @@ import { GroupDetails } from '../groups/GroupDetails'
 import { startPresence } from '../notify/push'
 import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
-import { chatIdOf, openModal, useRoute } from './route'
+import { chatIdOf, inRooms, useRoute } from './route'
 import { useAppData } from './useAppData'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
@@ -52,7 +52,7 @@ export function Frame() {
 
   const { me, chats } = data
   const chatId = chatIdOf(route.path)
-  const soon = () => openModal({ kind: 'soon', topic: 'repoRooms' })
+  const rooms = inRooms(route.path)
   const modal = route.modal
 
   return (
@@ -61,18 +61,18 @@ export function Frame() {
         {wide ? (
           <>
             <nav aria-label={t('mainNav')} className="rail">
-              <Link to="/" aria-label={t('chats')} aria-current="page" className="rail-link is-current">
+              <Link to="/" aria-label={t('chats')} aria-current={rooms ? undefined : 'page'} className={rooms ? 'rail-link' : 'rail-link is-current'}>
                 <ChatIcon />
               </Link>
-              <button type="button" aria-label={t('repoRooms')} className="rail-link" onClick={soon}>
+              <Link to="/rooms" aria-label={t('repoRooms')} aria-current={rooms ? 'page' : undefined} className={rooms ? 'rail-link is-current' : 'rail-link'}>
                 <RepoIcon />
-              </button>
+              </Link>
               <ProfileMenu me={me} placement="up" className="avatar-btn avatar-btn--rail" />
             </nav>
             <div className="app-main">
               <ReconnectingBanner />
               <div className="app-panes">
-                <ChatsPane wide />
+                {rooms ? <RoomsPane wide /> : <ChatsPane wide />}
                 {chatId ? <ChatPage id={chatId} key={chatId} /> : <PickChat />}
               </div>
             </div>
@@ -85,16 +85,16 @@ export function Frame() {
         ) : (
           <>
             <ReconnectingBanner />
-            <ChatsPane wide={false} />
+            {rooms ? <RoomsPane wide={false} /> : <ChatsPane wide={false} />}
             <nav aria-label={t('mainNav')} className="tabbar">
-              <Link to="/" aria-current="page" className="tab is-current">
+              <Link to="/" aria-current={rooms ? undefined : 'page'} className={rooms ? 'tab' : 'tab is-current'}>
                 <ChatIcon />
                 {t('chats')}
               </Link>
-              <button type="button" className="tab" onClick={soon}>
+              <Link to="/rooms" aria-current={rooms ? 'page' : undefined} className={rooms ? 'tab is-current' : 'tab'}>
                 <RepoIcon />
                 {t('repoRooms')}
-              </button>
+              </Link>
             </nav>
           </>
         )}
@@ -116,7 +116,6 @@ export function Frame() {
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
       {modal?.kind === 'settings' && <Settings section={modal.section} />}
       {modal?.kind === 'profile' && <ProfileCard id={modal.id} />}
-      {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
       {modal?.kind === 'new-repo-room' && <NewRepoRoom />}
       {modal?.kind === 'invite-link' && <InviteLink id={modal.id} name={modal.name} />}
       {modal?.kind === 'open-invite' && <OpenInvite />}

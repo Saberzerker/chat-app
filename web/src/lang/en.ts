@@ -649,4 +649,8 @@ export const en = {
   groupPhotoBad: 'Choose a JPEG, PNG or WebP picture of 2 MB or less.',
   groupSaveFailed: 'We couldn’t save the group. Try again.',
   groupAdminOnly: 'Only admins can change the group.',
+  // Repo rooms page
+  newRoom: 'New room',
+  noRoomsTitle: 'No repo rooms yet',
+  noRoomsBody: 'A repo room puts a GitHub repo’s pull requests, issues and chat in one place.',
 } satisfies Record<string, Label>

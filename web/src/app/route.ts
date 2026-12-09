@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
 // The address and the open dialog, kept in the browser's history so Back closes a dialog and a reload keeps the page.
-export type SoonTopic = 'repoRooms'
 export type SettingsSection = 'profile' | 'language' | 'appearance' | 'notifications'
 export type Modal =
   | { kind: 'new-chat' }
@@ -13,7 +12,6 @@ export type Modal =
   | { kind: 'group-add' }
   | { kind: 'settings'; section: SettingsSection | null }
   | { kind: 'profile'; id: string }
-  | { kind: 'soon'; topic: SoonTopic }
   | { kind: 'new-repo-room' }
   | { kind: 'invite-link'; id: string; name: string }
   | { kind: 'open-invite' }
@@ -86,4 +84,6 @@ export function closeModal() {
 
 /** Archived chats open under /archived/{id}, so the archived list stays beside them. */
 export const inArchive = (path: string) => path === '/archived' || path.startsWith('/archived/')
-export const chatIdOf = (path: string) => /^\/(?:chats|archived)\/([^/]+)\/?$/.exec(path)?.[1] ?? null
+/** The Repo rooms page is /rooms, and a room opened from it /rooms/{id}. */
+export const inRooms = (path: string) => path === '/rooms' || path.startsWith('/rooms/')
+export const chatIdOf = (path: string) => /^\/(?:chats|archived|rooms)\/([^/]+)\/?$/.exec(path)?.[1] ?? null
