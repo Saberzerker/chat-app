@@ -85,7 +85,7 @@ test('Done opens the room', async () => {
   const user = userEvent.setup()
   render(<InviteLink id={id} name="acme/router" />)
   await user.click(screen.getByRole('button', { name: 'Done' }))
-  expect(location.pathname).toBe(`/chats/${id}`)
+  expect(location.pathname).toBe(`/rooms/${id}`)
 })
 
 test('Open an invite link: a link to a chat opens it, anything else is refused', async () => {

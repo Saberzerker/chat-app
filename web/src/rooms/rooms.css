@@ -94,3 +94,7 @@
 .room-details-name{font-weight:var(--font-weight-600);overflow-wrap:anywhere}
 .room-details-btn{flex:none;width:var(--size-40);height:var(--size-40);border-radius:var(--radius-12);display:flex;align-items:center;justify-content:center;color:var(--color-muted)}
 @media (hover:hover) and (pointer:fine){.room-details-btn:hover{background:var(--color-raised);color:var(--color-text)}}
+/* Repo rooms page list (screen 505): an icon tile in place of the avatar, the repo name in mono. */
+.room-row-icon{width:var(--size-40);height:var(--size-40);border-radius:var(--radius-12);background:var(--color-raised);display:flex;align-items:center;justify-content:center;flex:none}
+.chat-link[aria-current="page"] .room-row-icon{background:var(--color-surface)}
+.room-row-name{font-family:var(--font-mono);font-size:var(--font-size-14);text-align:start}

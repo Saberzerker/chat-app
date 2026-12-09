@@ -19,7 +19,8 @@ import { ChatRows } from './ChatRows'
 
 /** The chat list column: title, New, and the chats (screens 12, 13 and 14). */
 export function ChatsPane({ wide }: { wide: boolean }) {
-  const { me, chats, reloadChats } = useApp()
+  const { me, chats: all, reloadChats } = useApp()
+  const chats = all.filter((c) => c.type !== 'repo') // repo rooms have their own page
   const route = useRoute()
   const menuOpen = route.modal?.kind === 'new-menu'
   const archivedView = inArchive(route.path)

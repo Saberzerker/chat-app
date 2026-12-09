@@ -50,7 +50,7 @@ export function InviteLink({ id, name }: { id: string; name: string }) {
             {t('shareLink')}
           </Button>
         )}
-        <Button variant="primary" size="md" onClick={() => navigate(`/chats/${encodeURIComponent(id)}`)}>
+        <Button variant="primary" size="md" onClick={() => navigate(`/rooms/${encodeURIComponent(id)}`)}>
           {t('done')}
         </Button>
       </div>
