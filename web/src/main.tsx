@@ -14,7 +14,7 @@ import './styles/app.css'
 applySavedTheme()
 document.title = APP_NAME
 startSession()
-// <html lang> and <html dir> are set before the first React render, so the first paint is already right.
+// <html lang> is set before the first React render, so the first paint is already right.
 void setLanguage(chosenLanguage() ?? deviceLanguage()).then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

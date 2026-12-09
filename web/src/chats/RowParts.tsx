@@ -27,7 +27,7 @@ export function MessageBubbleExtras({ forwarded, quote }: { forwarded?: { displa
       {quote && (
         <div className={quote.deleted ? 'msg-quote is-deleted' : 'msg-quote'}>
           <bdi className="msg-quote-who">{nameOf(quote.sender_id)}</bdi>
-          <span className="msg-quote-text">{quoteText(quote)}</span>
+          <span className="msg-quote-text" dir="auto">{quoteText(quote)}</span>
         </div>
       )}
     </>

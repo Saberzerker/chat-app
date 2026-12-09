@@ -83,9 +83,9 @@ export const CloseIcon = ({ size = 16 }: IconProps) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Svg>
 )
-/** Points to the start side; flipped in right to left. */
+/** Points to the start side. */
 export const BackIcon = (p: IconProps) => (
-  <span className="mirror-rtl icon-box">
+  <span className="icon-box">
     <Svg {...p}>
       <path d="M15 5l-7 7 7 7" />
     </Svg>
@@ -137,9 +137,9 @@ export const DownloadIcon = (p: IconProps) => (
     <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
   </Svg>
 )
-/** Points to the end side; flipped in right to left. */
+/** Points to the end side. */
 export const NextIcon = (p: IconProps) => (
-  <span className="mirror-rtl icon-box">
+  <span className="icon-box">
     <Svg {...p}>
       <path d="M9 5l7 7-7 7" />
     </Svg>

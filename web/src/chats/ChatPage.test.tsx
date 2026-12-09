@@ -6,9 +6,12 @@ import { enqueue } from './outbox'
 import { AppCtx } from '../app/context'
 import { ChatPage } from './ChatPage'
 import { msg } from './testData'
+import { setLanguage, t } from '../lang/i18n'
+import { translateMessage } from '../translate/translate'
 
 const live = vi.hoisted(() => ({ message: new Set<(m: Message) => void>(), up: new Set<() => void>() }))
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getChanges: vi.fn(), editMessage: vi.fn(), deleteMessage: vi.fn(), getThread: vi.fn() }))
+vi.mock('../translate/translate', async (real) => ({ ...(await real<object>()), translateMessage: vi.fn() }))
 vi.mock('./outbox', async (real) => ({ ...(await real<object>()), enqueue: vi.fn(() => true) }))
 vi.mock('./realtime', async (real) => ({
   ...(await real<object>()),
@@ -188,4 +191,29 @@ test('a reconnect fetches the chat again for receipt cursors only: group info an
   await waitFor(() => expect(getConversation).toHaveBeenCalledTimes(before + 1))
   expect(screen.getByRole('heading', { name: 'Crew' })).toBeInTheDocument()
   expect(box()).toHaveValue('my draft')
+})
+
+test('Translate reads into the app language (Arabic), while auto-translate keeps the Settings language', async () => {
+  // This IntersectionObserver reports every row as seen at once, so auto-translate runs.
+  vi.stubGlobal('IntersectionObserver', class {
+    cb: (e: { isIntersecting: boolean }[]) => void
+    constructor(cb: (e: { isIntersecting: boolean }[]) => void) { this.cb = cb }
+    observe() { this.cb([{ isIntersecting: true }]) }
+    disconnect() {}
+  })
+  vi.mocked(translateMessage).mockClear()
+  render(
+    <AppCtx.Provider value={{ me: { ...me, message_language: 'fr' }, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
+      <ChatPage id="c1" />
+    </AppCtx.Provider>,
+  )
+  await screen.findByText('message 2')
+  expect(translateMessage).toHaveBeenCalledWith('c1', 'id-2', 'fr', true)
+  await act(async () => void (await setLanguage('ar')))
+  try {
+    await userEvent.click(screen.getByRole('button', { name: t('translateNamed', { text: 'message 2' }) }))
+    expect(translateMessage).toHaveBeenLastCalledWith('c1', 'id-2', 'ar', undefined)
+  } finally {
+    await act(async () => void (await setLanguage('en')))
+  }
 })

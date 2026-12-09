@@ -49,7 +49,8 @@ export function deviceLanguage(): LanguageCode {
   return 'en'
 }
 
-/** Loads the language, then switches text, <html lang> and <html dir> together. If the file cannot load (a tab left open
+/** Loads the language, then switches text and <html lang> together. The layout never mirrors: <html dir> stays ltr and only
+ *  text runs right to left, through dir="auto" on text (P-16). If the file cannot load (a tab left open
  *  across a deploy, or no network) nothing changes: the current language stays and the page stays usable. Returns whether it switched. */
 export async function setLanguage(code: LanguageCode): Promise<boolean> {
   let strings: Strings
@@ -59,9 +60,7 @@ export async function setLanguage(code: LanguageCode): Promise<boolean> {
     return false
   }
   current = { code, strings }
-  const html = document.documentElement
-  html.lang = code
-  html.dir = LANGUAGES.find((l) => l.code === code)!.dir
+  document.documentElement.lang = code
   listeners.forEach((l) => l())
   return true
 }
