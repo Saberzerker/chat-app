@@ -73,6 +73,10 @@ The project includes Vitest and Testing Library tests for the web application, s
 - [Setup and development](docs/setup.md)
 - [Chat application report (PDF)](docs/Chat-app-report-Makarand-Gokhale.pdf)
 
+## License
+
+Original source code in this repository is licensed under the [MIT License](LICENSE). Design files, screenshots, fonts, and other third-party assets may have separate terms; see their accompanying notices.
+
 ## Project Structure
 
 ```text
