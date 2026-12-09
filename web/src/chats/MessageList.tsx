@@ -15,10 +15,10 @@ import { systemText } from './system'
 
 const none: Upload[] = [] // a stable default, so the memo below holds
 
-const Row = memo(function Row({ content, files, upload, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView, onCancel }: { upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+const Row = memo(function Row({ lit, content, files, upload, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView, onCancel }: { lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
   const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
   return (
-    <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
+    <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}${lit ? ' is-found' : ''}`} data-mid={saved?.id} tabIndex={saved ? -1 : undefined}>
       {you && <span className="visually-hidden">{t('you')}</span>}
       <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
         {sender && <bdi className="msg-sender">{sender}</bdi>}
@@ -92,13 +92,18 @@ type Props = {
   uploads?: Upload[]
   onCancelUpload?: (id: string) => void
   onRetryUpload?: (id: string) => void
+  /** Scroll to this message and mark it for a moment (a search result). A new object each time, so the same message can be asked for twice. */
+  found?: { id: string } | null
+  /** Showing a window around a search result: the button goes to the newest messages by asking for them. */
+  detached?: boolean
+  onLatest?: () => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions, uploads = none, onCancelUpload, onRetryUpload }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions, uploads = none, onCancelUpload, onRetryUpload , found, detached, onLatest }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -110,6 +115,19 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
   const [heard, setHeard] = useState('')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
   const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf, uploads), [messages, pending, uploads, meId, group, members, lang])
+  const [lit, setLit] = useState<string | null>(null)
+  useEffect(() => {
+    if (!found) return
+    const el = [...box.current!.querySelectorAll<HTMLElement>('[data-mid]')].find((e) => e.dataset.mid === found.id)
+    if (!el) return
+    stick.current = false
+    setAway(true)
+    el.scrollIntoView?.({ block: 'center' })
+    el.focus({ preventScroll: true })
+    setLit(found.id)
+    const timer = setTimeout(() => setLit(null), 3000)
+    return () => clearTimeout(timer)
+  }, [found])
   const first = messages[0]?.seq
   const last = messages.at(-1)?.seq ?? 0
 
@@ -216,16 +234,16 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 </button>
               </li>
             ) : (
-              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
+              <Row key={it.key} lit={!!it.saved && it.saved.id === lit} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
             ),
           )}
         </ul>
       </div>
-      {away && (
+      {(away || detached) && (
         <button
           type="button"
           className="chip btn-secondary jump"
-          onClick={() => box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+          onClick={() => detached ? onLatest?.() : box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         >
           {t('jumpToLatest')}
           {unseen > 0 && (

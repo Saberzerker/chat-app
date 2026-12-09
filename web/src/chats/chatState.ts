@@ -25,7 +25,7 @@ export function chatReducer(s: ChatState, a: ChatAction): ChatState {
     case 'failed':
       return s.status === 'ok' ? s : { ...s, status: 'error' }
     case 'loading':
-      return { ...s, status: 'loading' }
+      return { ...s, status: 'loading', messages: [], hasMore: false } // a fresh start (retry, or back to the newest after a search)
     case 'older':
       return { ...s, messages: mergeBySeq(s.messages, a.page.messages), hasMore: a.page.has_more }
     case 'incoming': {

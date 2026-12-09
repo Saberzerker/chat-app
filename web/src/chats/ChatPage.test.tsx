@@ -1,14 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { ApiError, getConversation, getMessages, getThread, type Message } from '../api/api'
+import { ApiError, getConversation, getMessages, getThread, searchChat, type Message } from '../api/api'
 import { enqueue } from './outbox'
 import { AppCtx } from '../app/context'
 import { ChatPage } from './ChatPage'
 import { msg } from './testData'
 
 const live = vi.hoisted(() => ({ message: new Set<(m: Message) => void>(), up: new Set<() => void>() }))
-vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getThread: vi.fn() }))
+vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getThread: vi.fn(), searchChat: vi.fn() }))
 vi.mock('./outbox', async (real) => ({ ...(await real<object>()), enqueue: vi.fn(() => true) }))
 vi.mock('./realtime', async (real) => ({
   ...(await real<object>()),
@@ -107,4 +107,35 @@ test('Reply on a message that is already in a thread opens the thread, aimed at 
   )
   await userEvent.click(await screen.findByRole('button', { name: 'Reply to: message 2' }))
   expect(await screen.findByText('Replying to bob')).toBeInTheDocument()
+})
+
+test('a search result far back shows the messages around it; live messages wait; Latest comes back to the newest', async () => {
+  await openWithDraft()
+  const old = msg(50, { id: 'id-50', content: 'old router talk' })
+  vi.mocked(searchChat).mockResolvedValue({ results: [old], total_count: 1, has_more: false })
+  vi.mocked(getMessages).mockImplementation(async (_id, from) =>
+    from?.around === 50 ? { messages: [msg(49), old, msg(51)], has_more: true, has_more_after: true } : { messages: from?.after === undefined ? [system(1, 'created', 'Crew'), msg(2)] : [], has_more: false },
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Search in this chat' }))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'router' } })
+  await userEvent.click(await screen.findByRole('button', { name: /old router talk/ }))
+  expect(await screen.findByText('old router talk')).toBeInTheDocument()
+  expect(getMessages).toHaveBeenCalledWith('c1', { around: 50 })
+  expect(screen.queryByText('message 2')).toBeNull()
+  await act(async () => live.message.forEach((f) => f(msg(90))))
+  expect(screen.queryByText('message 90')).toBeNull() // not added to a window in the past
+  await userEvent.click(screen.getByRole('button', { name: 'Latest' }))
+  expect(await screen.findByText('message 2')).toBeInTheDocument()
+  expect(screen.queryByText('old router talk')).toBeNull()
+})
+
+test('a result already on screen is only scrolled to: nothing is fetched', async () => {
+  await openWithDraft()
+  vi.mocked(searchChat).mockResolvedValue({ results: [msg(2, { id: 'id-2' })], total_count: 1, has_more: false })
+  const calls = vi.mocked(getMessages).mock.calls.length
+  await userEvent.click(screen.getByRole('button', { name: 'Search in this chat' }))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'message' } })
+  await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /message 2/ }))
+  expect(getMessages).toHaveBeenCalledTimes(calls)
+  await waitFor(() => expect(screen.getByText('message 2').closest('li')).toHaveClass('is-found'))
 })

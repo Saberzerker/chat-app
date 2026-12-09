@@ -5,7 +5,7 @@ import { inArchive } from '../app/route'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { BackIcon, Spinner } from '../shared/icons'
+import { BackIcon, SearchIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -19,6 +19,7 @@ import { ForwardPicker } from './ForwardPicker'
 import { MessageList } from './MessageList'
 import { onUp } from './realtime'
 import { previewOf, ReplyBar } from './RowParts'
+import { SearchPanel } from './SearchPanel'
 import { ThreadPanel } from './ThreadPanel'
 import { nameOf, remember } from './people'
 import { useChat } from './useChat'
@@ -35,7 +36,8 @@ export function ChatPage({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0)
   const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
-  const [thread, setThread] = useState<{ root: string; target: string } | null>(null) // the open thread: its first message, and what the next reply answers
+  const [panel, setPanel] = useState<{ kind: 'thread'; root: string; target: string } | { kind: 'search' } | null>(null) // one panel beside the chat: a thread (its first message, and what the next reply answers) or the search
+  const jumpTo = useRef<((m: Message) => Promise<void>) | null>(null) // set by Thread, which holds the messages
 
   useEffect(() => {
     const ctl = new AbortController()
@@ -110,17 +112,38 @@ export function ChatPage({ id }: { id: string }) {
           </h1>
           {group && <p className="chat-sub">{t('groupMembers', { n: state.chat.members.length })}</p>}
         </div>
+        <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={panel?.kind === 'search'} onClick={() => setPanel(panel?.kind === 'search' ? null : { kind: 'search' })}>
+          <SearchIcon size={19} />
+        </button>
       </header>
-      <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} onThread={(root, target = root) => setThread({ root, target })} />
+      <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} onThread={(root, target = root) => setPanel({ kind: 'thread', root, target })} jumpTo={jumpTo} />
     </main>
-    {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+    {panel?.kind === 'thread' && <ThreadPanel key={panel.root} chatId={state.chat.id} root={panel.root} target={panel.target} meId={me.id} wide={wide} onTarget={(target) => setPanel({ kind: 'thread', root: panel.root, target })} onClose={() => setPanel(null)} />}
+    {panel?.kind === 'search' && (
+      <SearchPanel
+        chatId={state.chat.id}
+        meId={me.id}
+        wide={wide}
+        onClose={() => setPanel(null)}
+        onJump={(m) => {
+          if (!wide) setPanel(null) // the sheet covers the chat: close it to show the message
+          void jumpTo.current?.(m)
+        }}
+      />
+    )}
     </div>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
-  const { state, pending, accept, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+function Thread({ id, title, group, members, meId, wide, onSystem, onThread, jumpTo }: { jumpTo: React.RefObject<((m: Message) => Promise<void>) | null>; id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
+  const { state, pending, accept, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim, detached, jump, latest } = useChat(id)
+  const [found, setFound] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    jumpTo.current = async (m) => {
+      if (await jump(m.seq)) setFound({ id: m.id })
+    }
+  })
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const uploads = useUploads(id, accept)
@@ -191,12 +214,12 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} found={found} detached={detached} onLatest={latest} />
       )}
       <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
       {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
-      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={(v) => send(v, replyTo?.id) && (setReplyTo(null), true)} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
+      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} mentions={members.filter((m) => m.id !== meId)} onSend={(v) => (detached && latest(), send(v, replyTo?.id) && (setReplyTo(null), true))} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
     </>
   )
 }

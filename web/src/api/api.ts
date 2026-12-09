@@ -22,7 +22,8 @@ export type Message = {
   forwarded_from?: { display_name: string | null; conversation_name: string | null } | null
 }
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[] }
-export type MessagePage = { messages: Message[]; has_more: boolean }
+/** `has_more` is older messages; `has_more_after` (only in an `around` answer) is newer ones. */
+export type MessagePage = { messages: Message[]; has_more: boolean; has_more_after?: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
@@ -46,8 +47,8 @@ export const patchMe = (body: { display_name?: string; bio?: string; app_languag
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** 50 messages, oldest first: the newest ones, or those before / after a seq. has_more says whether more exist in that direction. */
-export const getMessages = (id: string, from: { before?: number; after?: number } = {}, signal?: AbortSignal) => {
-  const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : ''
+export const getMessages = (id: string, from: { before?: number; after?: number; around?: number } = {}, signal?: AbortSignal) => {
+  const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : from.around !== undefined ? `?around=${from.around}` : ''
   return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
 }
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
@@ -94,3 +95,9 @@ export const sendFiles = (chatId: string, clientId: string, attachmentIds: strin
   call<Message>(`/api/v1/conversations/${encodeURIComponent(chatId)}/messages`, json({ client_id: clientId, attachment_ids: attachmentIds }))
 /** A link that works for 5 minutes. */
 export const getAttachmentUrl = (id: string) => call<{ url: string; expires_in: number }>(`/api/v1/attachments/${encodeURIComponent(id)}`)
+
+/** Search inside one chat: newest first, words match as prefixes. `total_count` stops at 1000. 504 = busy or too slow. */
+export type SearchPage = { results: Message[]; total_count: number; has_more: boolean }
+export const SEARCH_MAX = 200
+export const searchChat = (chatId: string, query: string, offset = 0, signal?: AbortSignal) =>
+  call<SearchPage>(`/api/v1/conversations/${encodeURIComponent(chatId)}/search`, { ...json({ query, limit: 20, offset }), signal })
