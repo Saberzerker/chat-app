@@ -72,7 +72,7 @@ The project includes Vitest and Testing Library tests for the web application, s
 - [Agent conversation history](docs/agent%20conversation/)
 - [Setup and development](docs/setup.md)
 - [Chat application report (PDF)](docs/Chat-app-report-Makarand-Gokhale.pdf)
-- [Design files](docs/designs/)
+- [Design files](docs/Designs/)
 
 ## License
 
