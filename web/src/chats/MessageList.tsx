@@ -3,23 +3,26 @@ import type { Attachment, Member, Message } from '../api/api'
 import { Files } from '../attach/AttachmentFiles'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
-import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
-import { buildItems, type RowState } from './items'
+import { AlertIcon, ClockIcon, Spinner, ThreadIcon } from '../shared/icons'
+import { buildItems, type Item, type RowState } from './items'
+import { MessageBubbleExtras, RowActions, type Actions } from './RowParts'
 import { MAX_KEPT, type Pending } from './messages'
 import { nameOf } from './people'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
 import { systemText } from './system'
 
-const Row = memo(function Row({ content, files, mine, gap, time, sender, you, state, onRetry, onDelete, onView }: { files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+const Row = memo(function Row({ content, files, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView }: { saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
       {you && <span className="visually-hidden">{t('you')}</span>}
       <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
         {sender && <bdi className="msg-sender">{sender}</bdi>}
+        {saved && <MessageBubbleExtras forwarded={saved.forwarded} quote={saved.quote} />}
         {files && files.length > 0 && <Files files={files} onView={onView} />}
         {content}
       </div>
+      {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} />}
       {time && <div className="msg-meta">{time}</div>}
       {state === 'sending' && (
         <div className="msg-meta">
@@ -59,13 +62,14 @@ type Props = {
   onDeleteUnsent: (clientId: string) => void
   onTrim: () => void
   onView: (fileId: string) => void
+  actions: Actions
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -173,8 +177,16 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
               <li key={it.key} className="msg-day msg-system">
                 {it.system}
               </li>
+            ) : 'notice' in it ? (
+              <li key={it.key} className="msg-day msg-system msg-notice">
+                <ThreadIcon size={15} />
+                <span>{t('repliedInThread', { name: it.notice })}</span>
+                <button type="button" className="msg-notice-link" onClick={() => actions.thread(it.root)}>
+                  {t('viewThread')}
+                </button>
+              </li>
             ) : (
-              <Row key={it.key} files={it.files} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
+              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
             ),
           )}
         </ul>

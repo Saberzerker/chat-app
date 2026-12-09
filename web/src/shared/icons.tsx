@@ -133,3 +133,8 @@ export const NextIcon = (p: IconProps) => (
     </Svg>
   </span>
 )
+export const ThreadIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 4v10a4 4 0 0 0 4 4h8M14 14l4 4-4 4" />
+  </Svg>
+)
