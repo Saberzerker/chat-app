@@ -72,10 +72,12 @@ class ChatController {
         }
     }
 
-    record SendRequest(@NotNull UUID clientId, String content) {
+    /** Text, or files (attachment_ids from POST /uploads, text then optional as a caption), or both. */
+    record SendRequest(@NotNull UUID clientId, String content, List<UUID> attachmentIds) {
         @AssertTrue
         boolean isContentUsable() {
-            return Text.usable(content, MessageService.MAX_TEXT);
+            boolean files = attachmentIds != null && !attachmentIds.isEmpty();
+            return files && content == null || Text.usable(content, MessageService.MAX_TEXT);
         }
     }
 
@@ -161,7 +163,7 @@ class ChatController {
     /** 201 when saved now, 200 when this client_id was already saved (the original message is returned). */
     @PostMapping("/{id}/messages")
     ResponseEntity<Message> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody SendRequest body) {
-        Sent s = messages.send(me(jwt), id, body.clientId(), body.content());
+        Sent s = messages.send(me(jwt), id, body.clientId(), body.content(), body.attachmentIds());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.message());
     }
 

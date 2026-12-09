@@ -32,8 +32,10 @@ class MessageService {
     private final Members members;
     private final TransactionTemplate tx;
     private final ApplicationEventPublisher events;
+    private final AttachmentService attachments;
 
-    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events) {
+    MessageService(JdbcClient db, Members members, TransactionTemplate tx, ApplicationEventPublisher events, AttachmentService attachments) {
+        this.attachments = attachments;
         this.db = db;
         this.members = members;
         this.tx = tx;
@@ -46,9 +48,27 @@ class MessageService {
      * seq back, so numbers have no gaps.
      */
     Sent send(UUID me, UUID conversationId, UUID clientId, String content) {
+        return send(me, conversationId, clientId, content, List.of());
+    }
+
+    Sent send(UUID me, UUID conversationId, UUID clientId, String content, List<UUID> fileIds) {
+        List<UUID> files = fileIds == null ? List.of() : fileIds;
+        if (!files.isEmpty()) {
+            if (files.size() > AttachmentService.MAX_PER_MESSAGE || files.contains(null) || files.stream().distinct().count() != files.size()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid_attachment");
+            }
+            if (!members.exists(conversationId, me)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            }
+            // A retry of a saved message must not look at its files again (they belong to it now).
+            boolean saved = db.sql("select exists (select 1 from public.messages where sender_id = :u and client_id = :id)").param("u", me).param("id", clientId).query(Boolean.class).single();
+            if (!saved) {
+                attachments.verify(me, files);
+            }
+        }
         Sent sent;
         try {
-            sent = tx.execute(status -> saveInTransaction(me, conversationId, clientId, content));
+            sent = tx.execute(status -> saveInTransaction(me, conversationId, clientId, content, files));
         } catch (DuplicateKeyException e) {
             // Two sends of one client_id into different chats raced; the loser's seq was rolled back.
             throw clientIdUsedElsewhere();
@@ -59,17 +79,21 @@ class MessageService {
         return sent;
     }
 
-    private Sent saveInTransaction(UUID me, UUID chat, UUID clientId, String content) {
+    private Sent saveInTransaction(UUID me, UUID chat, UUID clientId, String content, List<UUID> files) {
         members.lock(chat, me).active();
         Optional<Message> existing = db.sql("select " + COLUMNS + " from public.messages where sender_id = :u and client_id = :id")
                 .param("u", me).param("id", clientId).query(MessageService::message).optional();
         if (existing.isPresent()) {
             if (existing.get().conversationId().equals(chat)) {
-                return new Sent(existing.get(), false, List.of());
+                return new Sent(attachments.withFiles(existing.get()), false, List.of());
             }
             throw clientIdUsedElsewhere();
         }
-        Message saved = append(chat, me, clientId, "text", content);
+        Message saved = append(chat, me, clientId, files.isEmpty() ? "text" : "media", content);
+        if (!files.isEmpty()) {
+            attachments.claim(saved.id(), me, files);
+            saved = attachments.withFiles(saved);
+        }
         return new Sent(saved, true, members.recipients(chat, saved.seq()));
     }
 
@@ -117,7 +141,7 @@ class MessageService {
         if (!forward) {
             Collections.reverse(page);
         }
-        return new Page(withStatus(me, chat, page), more, changeSeq);
+        return new Page(attachments.withFiles(withStatus(me, chat, page)), more, changeSeq);
     }
 
     /** Ticks for the caller's own messages on this page; costs one small query, and none when the page has none of theirs. */

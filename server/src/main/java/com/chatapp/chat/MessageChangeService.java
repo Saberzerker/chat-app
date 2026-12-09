@@ -28,8 +28,10 @@ class MessageChangeService {
     private final Members members;
     private final MessageService messages;
     private final TransactionTemplate tx;
+    private final AttachmentService attachments;
 
-    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx) {
+    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments) {
+        this.attachments = attachments;
         this.db = db;
         this.members = members;
         this.messages = messages;
@@ -93,6 +95,8 @@ class MessageChangeService {
                     .param("cs", cs).param("id", id).query(MessageService::message).single();
             event[0] = new MessageChanged(chat, id, saved.seq(), true, null, null, saved.deletedAt(), cs, members.recipients(chat, saved.seq()));
         });
+        // After the commit, and also on a repeat: the files go (unless a forward still uses them), and a failed removal is retried.
+        attachments.purge(id);
         if (event[0] != null) {
             messages.publish(event[0]);
         }
@@ -112,7 +116,7 @@ class MessageChangeService {
                 .param("me", me).param("c", chat).param("since", since).param("cs", cs).query(MessageService::message).list();
         boolean more = rows.size() > PAGE;
         List<Message> page = more ? rows.subList(0, PAGE) : rows;
-        return new Changes(page, more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
+        return new Changes(attachments.withFiles(page), more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
     }
 
     private UUID chatOf(UUID message) {

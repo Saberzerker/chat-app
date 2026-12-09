@@ -205,6 +205,16 @@ New messages reach the browser through Supabase Realtime. The server announces t
 
 Free plan limits (https://supabase.com/docs/guides/realtime/limits): 200 concurrent connections (one per open browser tab), 100 messages a second (one message to two people counts as 2), 100 channel joins a second, 100 channels per connection, 256 KB per message. A 1-to-1 chat uses one connection per open tab and one channel each.
 
+### 10. Files (Storage, stage 4)
+
+Attachments live in one **private** Storage bucket named `attachments`. The migration `20261209020000_attachments.sql` (applied by step 3's `db push`) makes the table and the bucket (private, 50 MiB per file, only the allowed types) and adds no policy on `storage.objects`, so browsers cannot list, read or write it: they only use short links the server makes with the secret key. Nothing more to set on the server. Docs: https://supabase.com/docs/guides/storage.
+
+1. Do step 3 again so `db push` applies the new migration.
+2. Check the bucket: **Storage** in the dashboard lists `attachments` as **Private**. If it does not, `db push` ran before Storage existed on the project: create it by hand (private, file size limit 50 MiB) or run the `insert into storage.buckets ...` part of the migration in the SQL editor.
+3. **Project Settings > Storage > Global file size limit** must be at least 50 MiB (the free plan's own maximum is 50 MiB; 50 MiB is also the bucket's limit). Never make the bucket public and never add a policy on `storage.objects`.
+4. The Content Security Policy in `web/vercel.json` must list the project address in `img-src` and `media-src` (file previews, audio, video) and in `connect-src` (uploads, downloads), as `https://<project-ref>.supabase.co`. The Supabase `wss://` entry stays.
+5. A server that is running keeps working with Storage off: only uploads and file views fail (503).
+
 ### Upgrading the live site (from stage 1)
 
 Do these in order. Pushing `main` before the server is upgraded breaks the live site, because the new website calls login and chat routes that the old server does not have.
