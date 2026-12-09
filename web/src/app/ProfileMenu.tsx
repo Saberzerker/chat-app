@@ -65,6 +65,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
               }}
             />
             <MenuItem
+              title={t('notifySettings')}
+              onSelect={() => {
+                setOpen(false)
+                openModal({ kind: 'settings', section: 'notifications' })
+              }}
+            />
+            <MenuItem
               title={busy ? t('loggingOut') : t('logout')}
               onSelect={async () => {
                 if (busy) return

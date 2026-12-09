@@ -13,7 +13,7 @@ export type User = { id: string; username: string; display_name: string }
 /** The cursors and joined_at are what the ticks of your own messages are worked out from. */
 export type Member = User & { role: string; delivered_seq?: number; read_seq?: number; joined_at?: string }
 /** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
-export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null }
+export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null; description?: string | null; has_photo?: boolean; muted?: boolean; muted_until?: string | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Attachment = { id: string; kind: 'image' | 'video' | 'audio' | 'document'; file_name: string; mime_type: string; size_bytes: number; width: number | null; height: number | null; duration_ms: number | null; has_thumbnail: boolean }
 /** The message a reply answers, cut to 200 characters; `deleted` or null content shows "Message deleted". */
@@ -23,8 +23,9 @@ export type Message = {
   reply_to_id?: string | null; thread_root_id?: string | null; reply_to?: Quote | null; forwarded_from_user_id?: string | null
   forwarded_from?: { display_name: string | null; conversation_name: string | null } | null
 }
-export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[] }
-export type MessagePage = { messages: Message[]; has_more: boolean; change_seq?: number }
+export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[]; muted?: boolean; muted_until?: string | null }
+/** `has_more` is older messages; `has_more_after` (only in an `around` answer) is newer ones. */
+export type MessagePage = { messages: Message[]; has_more: boolean; has_more_after?: boolean; change_seq?: number }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
@@ -44,12 +45,13 @@ export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/a
 export const startDirect = (userId: string, signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'direct', user_id: userId }), signal })
 export const getConversation = (id: string, signal?: AbortSignal) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { signal })
 export const listConversations = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations', { signal })
-export const patchMe = (body: { display_name?: string; bio?: string; status?: string; app_language?: string }) =>
+export type MePatch = { display_name?: string; bio?: string; status?: string; app_language?: string; dnd?: boolean; dnd_from?: string; dnd_until?: string; dnd_timezone?: string; dnd_allow_mentions?: boolean }
+export const patchMe = (body: MePatch) =>
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** 50 messages, oldest first: the newest ones, or those before / after a seq. has_more says whether more exist in that direction. */
-export const getMessages = (id: string, from: { before?: number; after?: number } = {}, signal?: AbortSignal) => {
-  const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : ''
+export const getMessages = (id: string, from: { before?: number; after?: number; around?: number } = {}, signal?: AbortSignal) => {
+  const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : from.around !== undefined ? `?around=${from.around}` : ''
   return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
 }
 /** Edited and deleted messages since a change number, oldest change first (a deleted one has no content). Repeat while has_more. */
@@ -73,10 +75,10 @@ export type Folder = { id: string; kind: 'suggested' | 'own'; name: string | nul
 export type FolderList = { folders: Folder[]; archived_count: number }
 
 // The folder and archive writes answer 204 with no body.
-async function send(url: string, method: string) {
+async function send(url: string, method: string, body?: unknown) {
   let r: Response
   try {
-    r = await authFetch(url, { method })
+    r = await authFetch(url, { method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
   } catch {
     throw new ApiError(0)
   }
@@ -123,3 +125,28 @@ export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(
 /** What any signed-in person may see of another: never email or settings. */
 export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null }
 export const getUser = (id: string, signal?: AbortSignal) => call<UserCard>(`/api/v1/users/${encodeURIComponent(id)}`, { signal })
+
+/** Search inside one chat: newest first, words match as prefixes. `total_count` stops at 1000. 504 = busy or too slow. */
+export type SearchPage = { results: Message[]; total_count: number; has_more: boolean }
+export const SEARCH_MAX = 200
+export const searchChat = (chatId: string, query: string, offset = 0, signal?: AbortSignal) =>
+  call<SearchPage>(`/api/v1/conversations/${encodeURIComponent(chatId)}/search`, { ...json({ query, limit: 20, offset }), signal })
+/** The own profile again, with the do-not-disturb fields. */
+export const getMeFresh = () => call<Me>('/api/v1/me')
+
+/** Mute a chat until a time (ISO, in the future), or until it is turned back on. 204, and 204 again when already so. */
+export const muteChat = (chatId: string, until?: string) => send(`/api/v1/conversations/${encodeURIComponent(chatId)}/mute`, 'PUT', until ? { until } : undefined)
+export const unmuteChat = (chatId: string) => send(`/api/v1/conversations/${encodeURIComponent(chatId)}/mute`, 'DELETE')
+
+/** This browser allowed notifications. `push_available` false: the server has no Firebase key yet, so nothing will be sent. */
+export const registerDevice = (fcmToken: string) => call<{ id: string; push_available: boolean }>('/api/v1/devices', json({ fcm_token: fcmToken, device_type: 'web' }))
+/** Called about once a minute while the app is open: a device seen in the last two minutes gets no push. 404 means the device is gone. */
+export const deviceSeen = (id: string) => send(`/api/v1/devices/${encodeURIComponent(id)}/seen`, 'POST')
+export const removeDevice = (id: string) => send(`/api/v1/devices/${encodeURIComponent(id)}`, 'DELETE')
+
+/** Group photo, step 1: the server records it (jpeg, png or webp, 2 MiB at most) and hands out a link to PUT the bytes to. */
+export const requestGroupPhoto = (f: { type: string; size: number }) => call<{ photo_id: string; upload_url: string }>('/api/v1/group-photos', json({ mime_type: f.type, size_bytes: f.size }))
+/** Admin only. `description` "" clears it; `remove_photo` removes the photo; 409 means the photo was not uploaded. */
+export const patchConversation = (id: string, body: { description?: string; photo_id?: string; remove_photo?: boolean }) =>
+  call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export const getGroupPhotoUrl = (id: string) => call<{ url: string; expires_in: number }>(`/api/v1/conversations/${encodeURIComponent(id)}/photo`)

@@ -6,7 +6,7 @@ import { GroupViews } from '../groups/GroupViews'
 import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { BackIcon, InfoIcon, PanelIcon, Spinner } from '../shared/icons'
+import { BackIcon, InfoIcon, PanelIcon, SearchIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -28,6 +28,9 @@ import { markRead as markSeen } from './receipts'
 import { previewOf, ReplyBar } from './RowParts'
 import { goneInfo } from './system'
 import { ThreadPanel } from './ThreadPanel'
+import { SearchPanel } from './SearchPanel'
+import { NotifyPrompt } from '../notify/NotifyPrompt'
+import { shouldAsk } from '../notify/push'
 import { cursorsOf, raiseSeen } from './ticks'
 import { useTypers, useTypingSender } from './typing'
 import { useChat } from './useChat'
@@ -45,6 +48,8 @@ export function ChatPage({ id }: { id: string }) {
   const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
   const [thread, setThread] = useState<{ root: string; target: string } | null>(null) // the open thread: its first message, and what the next reply answers
+  const [searching, setSearching] = useState(false)
+  const jumpTo = useRef<((m: Message) => Promise<void>) | null>(null)
   const infoBtn = useRef<HTMLButtonElement>(null)
   const panelOpen = useRoute().modal?.kind === 'group-info'
   const reload = () => setAttempt((n) => n + 1)
@@ -150,24 +155,46 @@ export function ChatPage({ id }: { id: string }) {
             </h1>
             {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
           </div>
+          <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={searching} onClick={() => setSearching(!searching)}>
+            <SearchIcon size={19} />
+          </button>
           {group && !left && (
             <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
               <PanelIcon size={20} />
             </button>
           )}
         </header>
-        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} onThread={(root, target = root) => setThread({ root, target })} />
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} onThread={(root, target = root) => setThread({ root, target })} jumpTo={jumpTo} />
       </main>
       {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
       {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+      {searching && (
+        <SearchPanel
+          chatId={state.chat.id}
+          meId={me.id}
+          wide={wide}
+          onClose={() => setSearching(false)}
+          onJump={(m) => {
+            if (!wide) setSearching(false)
+            void jumpTo.current?.(m)
+          }}
+        />
+      )}
     </div>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem, onThread }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
-  const { state, pending, accept, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem, onThread, jumpTo }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void; onThread: (root: string, target?: string) => void; jumpTo: React.RefObject<((m: Message) => Promise<void>) | null> }) {
+  const { state, pending, accept, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim, detached, jump, latest } = useChat(id)
+  const [found, setFound] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    jumpTo.current = async (m) => {
+      if (await jump(m.seq)) setFound({ id: m.id })
+    }
+  })
   const [text, setText] = useState('')
+  const [prompting, setPrompting] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const uploads = useUploads(id, accept)
   const choose = useRef<(() => void) | null>(null)
@@ -287,16 +314,17 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} found={found} detached={detached} onLatest={latest} />
       )}
       <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
       {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
       {deleting && <DeleteDialog content={deleting.content} onDelete={() => remove(deleting.id)} onClose={() => setDeleting(null)} />}
+      {prompting && <NotifyPrompt meId={meId} onDone={() => setPrompting(false)} />}
       {leftAt === null ? (
         <>
           {editing && <EditBar created={editing.created} error={editError} onCancel={endEdit} onSave={() => void box.current?.form?.requestSubmit()} />}
-          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v, replyTo?.id) && (setReplyTo(null), true))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} bar={!editing && replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok || !!editing} chooseRef={choose} />} />
+          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v, replyTo?.id) && (setReplyTo(null), shouldAsk(meId) && setPrompting(true), true))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} bar={!editing && replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok || !!editing} chooseRef={choose} />} />
         </>
       ) : (
         <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />

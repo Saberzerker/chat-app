@@ -25,7 +25,7 @@ type Open = (t: MenuTarget) => void
 const LONG_PRESS_MS = 500
 const MOVED_PX = 10
 
-const Row = memo(function Row({ k, tab, id, created, edited, text, nav, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
+const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
   const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
   const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, text, x, y })
@@ -62,8 +62,9 @@ const Row = memo(function Row({ k, tab, id, created, edited, text, nav, content,
   }
   return (
     <li
-      className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}
+      className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}${lit ? ' is-found' : ''}`}
       data-nav={nav || undefined}
+      data-mid={saved?.id}
       data-key={k}
       data-id={id}
       tabIndex={nav ? (tab ? 0 : -1) : undefined}
@@ -181,13 +182,17 @@ type Props = {
   uploads?: Upload[]
   onCancelUpload?: (id: string) => void
   onRetryUpload?: (id: string) => void
+  /** A search result to scroll to and mark, and a window in the past that needs Latest. */
+  found?: { id: string } | null
+  detached?: boolean
+  onLatest?: () => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage, onView, actions, uploads = none, onCancelUpload, onRetryUpload }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage, onView, actions, uploads = none, onCancelUpload, onRetryUpload, found, detached = false, onLatest }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -199,6 +204,19 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
   const [heard, setHeard] = useState('')
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [cur, setCur] = useState<string | null>(null) // the message the arrow keys are on (one tab stop for the whole list)
+  const [lit, setLit] = useState<string | null>(null)
+  useEffect(() => {
+    if (!found) return
+    const el = [...box.current!.querySelectorAll<HTMLElement>('[data-mid]')].find((e) => e.dataset.mid === found.id)
+    if (!el) return
+    stick.current = false
+    setAway(true)
+    el.scrollIntoView?.({ block: 'center' })
+    el.focus({ preventScroll: true })
+    setLit(found.id)
+    const timer = setTimeout(() => setLit(null), 3000)
+    return () => clearTimeout(timer)
+  }, [found])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
   const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf, uploads, (m) => (m.kind === 'text' || m.kind === 'media' ? tickOf(Date.parse(m.created_at), m.seq, cursors) : null)), [messages, pending, uploads, meId, group, members, cursors, lang])
   const first = messages[0]?.seq
@@ -330,18 +348,18 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 </button>
               </li>
             ) : (
-              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} text={it.text} nav={!!it.id && !it.state} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} tick={it.tick} onOpen={open} onEdit={edit} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
+              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} text={it.text} nav={!!it.id && !it.state} lit={!!it.saved && it.saved.id === lit} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} tick={it.tick} onOpen={open} onEdit={edit} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
             ),
           )}
         </ul>
       </div>
       {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
       {typers.length > 0 && <Typing ids={typers} group={group} name={name} />}
-      {away && (
+      {(away || detached) && (
         <button
           type="button"
           className="chip btn-secondary jump"
-          onClick={() => box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+          onClick={() => detached ? onLatest?.() : box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         >
           {t('jumpToLatest')}
           {unseen > 0 && (

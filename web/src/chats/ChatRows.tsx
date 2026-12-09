@@ -5,8 +5,8 @@ import { chatIdOf, useRoute } from '../app/route'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Link } from '../shared/Link'
-import { ChatMenu } from '../folders/ChatMenu'
-import { MoreIcon } from '../folders/icons'
+import { ChatMenu, isMuted } from '../folders/ChatMenu'
+import { BellOffIcon, MoreIcon } from '../folders/icons'
 import { rowTime } from './format'
 import { chatName, isKnown, nameOf } from './people'
 import { systemText } from './system'
@@ -72,6 +72,11 @@ function ChatRow({ chat, meId, current, size, archived }: { archived: boolean; c
               <bdi>{line}</bdi>
             ) : null}
           </span>
+          {isMuted(chat) && (
+            <span className="chat-muted" role="img" aria-label={t('mutedLabel')}>
+              <BellOffIcon size={14} />
+            </span>
+          )}
           {unread > 0 && (
             <span className="badge">
               <span aria-hidden="true">{badge(unread)}</span>
