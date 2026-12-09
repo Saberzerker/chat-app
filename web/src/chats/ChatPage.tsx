@@ -9,6 +9,7 @@ import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
+import { RepoRoom } from '../rooms/RepoRoom'
 import { MessageList } from './MessageList'
 import { useChat } from './useChat'
 
@@ -70,6 +71,11 @@ export function ChatPage({ id }: { id: string }) {
     )
   }
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
+  if (state.chat.type === 'repo' && state.chat.repo) {
+    // A repo room: the repo's views beside the chat. The room's chat is named after the repo.
+    const room = { ...other, display_name: `${state.chat.repo.owner}/${state.chat.repo.name}` }
+    return <RepoRoom room={state.chat} back={back} chat={<Thread id={state.chat.id} other={room} meId={me.id} wide={wide} />} />
+  }
   return (
     <main className="chat-page">
       <header className="chat-head">
