@@ -194,7 +194,7 @@ class DemoLoginTests {
         assertThat(count("select count(distinct username) from public.profiles where sandbox_id is not null")).isEqualTo(2);
         assertThat(count("select count(*) from auth.users u join public.demo_sandboxes s on u.id in (s.alice_id, s.bob_id) "
                 + "where u.raw_app_meta_data ->> 'demo_sandbox' = s.id::text")).isEqualTo(2);
-        assertThat(count("select count(*) from public.messages m join public.profiles p on p.id = m.sender_id where p.sandbox_id is not null")).isEqualTo(6);
+        assertThat(count("select count(*) from public.messages m join public.profiles p on p.id = m.sender_id where p.sandbox_id is not null")).isEqualTo(10);
         // The database holds the key's hash only.
         assertThat(count("select count(*) from public.demo_sandbox_keys where key_hash = ?", b.key)).isZero();
         assertThat(count("select count(*) from public.demo_sandbox_keys where key_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')", b.key)).isEqualTo(1);
@@ -208,7 +208,7 @@ class DemoLoginTests {
         String alice = b.token("alice");
         String bob = b.token("bob");
         JsonNode chats = api("GET", "/api/v1/conversations", alice, null);
-        assertThat(chats).hasSize(1);
+        assertThat(chats).hasSize(2);
         String chat = chats.get(0).get("id").asString();
         assertThat(api("GET", "/api/v1/conversations/" + chat + "/messages", bob, null).get("messages")).hasSize(6);
         assertThat(status("POST", "/api/v1/conversations/" + chat + "/messages", alice, sandboxPost(chat))).isEqualTo(201);
@@ -393,7 +393,7 @@ class DemoLoginTests {
             pool.shutdownNow();
         }
         assertThat(Sandboxes.count()).isEqualTo(8);
-        assertThat(count("select count(*) from public.messages m join public.profiles p on p.id = m.sender_id where p.sandbox_id is not null")).isEqualTo(8 * 6);
+        assertThat(count("select count(*) from public.messages m join public.profiles p on p.id = m.sender_id where p.sandbox_id is not null")).isEqualTo(8 * 10);
     }
 
     @Test
@@ -456,7 +456,7 @@ class DemoLoginTests {
         assertThat(refresh(first).statusCode()).isEqualTo(401);
         assertThat(refresh(second).statusCode()).isEqualTo(200);
         assertThat(Sandboxes.count()).isEqualTo(1);
-        assertThat(count("select count(*) from public.messages")).isEqualTo(6);
+        assertThat(count("select count(*) from public.messages")).isEqualTo(10);
         ok(b.demo("alice")); // the browser still has its sandbox
         assertThat(Sandboxes.count()).isEqualTo(1);
     }
@@ -692,7 +692,7 @@ class DemoLoginTests {
         assertThat(one.logout().statusCode()).isEqualTo(204);
         cleanup.deleteExpired();
         assertThat(id(friend.token("bob"))).isEqualTo(id(bob));
-        assertThat(api("GET", "/api/v1/conversations", bob, null)).hasSize(1);
+        assertThat(api("GET", "/api/v1/conversations", bob, null)).hasSize(2);
         // The one who logged out starts clean.
         assertThat(id(one.token("alice"))).isNotEqualTo(id(alice));
         assertThat(Sandboxes.count()).isEqualTo(2);
@@ -753,7 +753,7 @@ class DemoLoginTests {
 
         // idle: no login and no message for 30 hours. busy: no login either, but a message an hour ago.
         exec("update public.demo_sandboxes set last_used_at = now() - interval '30 hours' where id in (?, ?)", idleSandbox, sandboxOf(id(busyAlice)));
-        exec("update public.messages set created_at = now() - interval '30 hours' where conversation_id = ?::uuid", chat);
+        exec("update public.messages set created_at = now() - interval '30 hours' where conversation_id in (select conversation_id from public.conversation_members where user_id = ?::uuid)", idleId);
         cleanup.deleteExpired();
 
         assertThat(count("select count(*) from public.demo_sandboxes where id = ?", idleSandbox)).isZero();

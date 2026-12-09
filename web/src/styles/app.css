@@ -689,6 +689,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 
 /* Merge of S3 (message tools) and S4 (reply/thread/forward bar): both float over the bubble's top corner, so they take opposite sides. */
 @media (hover:hover) and (pointer:fine){
-  .msg--out .msg-actions{inset-inline-end:auto;inset-inline-start:var(--space-8)}
-  .msg--in .msg-actions{inset-inline-start:auto;inset-inline-end:var(--space-8)}
+  .msg-actions{white-space:nowrap;inset-block-start:50%;translate:0 -50%}
+  .msg--out .msg-actions{inset-inline-start:auto;inset-inline-end:calc(100% + var(--space-8))}
+  .msg--in .msg-actions{inset-inline-end:auto;inset-inline-start:calc(100% + var(--space-8))}
 }

@@ -70,6 +70,14 @@ public class Sandboxes {
             new String[] {"a", "To watch it happen, share this sandbox and open the link in a private window as Bob."},
             new String[] {"b", "Have fun, and thanks for stopping by!"});
 
+    /** The demo's repo room: this app's own public repo, so its Overview, Files, pull requests and issues have something to show. */
+    private static final String[] DEMO_REPO = {"Saberzerker", "chat-app"};
+    private static final List<String[]> ROOM_SAMPLES = List.of(
+            new String[] {"a", "This room is about the chat app's own repo. Open the tabs above to browse its files, pull requests and issues."},
+            new String[] {"b", "Nice. Links get a card too: https://github.com/Saberzerker/chat-app"},
+            new String[] {"a", "Messages can use **bold**, *italic*, ~~strike~~, `inline code` and code blocks:\n```java\nrecord Message(String text) {}\n```"},
+            new String[] {"b", "Try replying to a message, or start a thread from its menu."});
+
     private final JdbcClient db;
     private final byte[] ipKey;
 
@@ -233,12 +241,28 @@ public class Sandboxes {
                 .param("last", Timestamp.from(at(SAMPLES.size()))).query(UUID.class).single();
         db.sql("insert into public.conversation_members (conversation_id, user_id) values (:c, :a), (:c, :b)")
                 .param("c", chat).param("a", box.aliceId()).param("b", box.bobId()).update();
-        for (int i = 0; i < SAMPLES.size(); i++) {
+        post(box, chat, SAMPLES);
+
+        // shortcut: every demo room is checked for repo activity like a real one (more GitHub calls per demo); fine while demos are few.
+        UUID room = db.sql("""
+                insert into public.conversations (type, name, created_by, last_seq, last_message_at)
+                values ('repo', :n, :a, :seq, :last) returning id""")
+                .param("n", DEMO_REPO[0] + "/" + DEMO_REPO[1]).param("a", box.aliceId()).param("seq", ROOM_SAMPLES.size())
+                .param("last", Timestamp.from(at(ROOM_SAMPLES.size()))).query(UUID.class).single();
+        db.sql("insert into public.conversation_members (conversation_id, user_id, role) values (:c, :a, 'admin'), (:c, :b, 'member')")
+                .param("c", room).param("a", box.aliceId()).param("b", box.bobId()).update();
+        db.sql("insert into public.repo_rooms (conversation_id, repo_owner, repo_name, last_checked_at) values (:c, :o, :r, now())")
+                .param("c", room).param("o", DEMO_REPO[0]).param("r", DEMO_REPO[1]).update();
+        post(box, room, ROOM_SAMPLES);
+    }
+
+    private void post(Box box, UUID chat, List<String[]> samples) {
+        for (int i = 0; i < samples.size(); i++) {
             db.sql("""
                     insert into public.messages (conversation_id, sender_id, seq, client_id, content, created_at)
                     values (:c, :s, :seq, gen_random_uuid(), :text, :at)""")
-                    .param("c", chat).param("s", SAMPLES.get(i)[0].equals("a") ? box.aliceId() : box.bobId()).param("seq", i + 1)
-                    .param("text", SAMPLES.get(i)[1]).param("at", Timestamp.from(at(i + 1))).update();
+                    .param("c", chat).param("s", samples.get(i)[0].equals("a") ? box.aliceId() : box.bobId()).param("seq", i + 1)
+                    .param("text", samples.get(i)[1]).param("at", Timestamp.from(at(i + 1))).update();
         }
     }
 
