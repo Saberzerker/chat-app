@@ -17,3 +17,10 @@ test('a refusal stays until dismissed, and a new upload clears it', () => {
   expect(r(s, { t: 'add', upload: up }).notice).toBeNull()
   expect(r(s, { t: 'notice', notice: null }).notice).toBeNull()
 })
+test('a failed upload stays, and retry makes it start again from zero', () => {
+  let s = r(noUploads, { t: 'add', upload: up })
+  s = r(s, { t: 'progress', id: 'u1', loaded: 60 })
+  s = r(s, { t: 'fail', id: 'u1' })
+  expect(s.items[0]).toMatchObject({ failed: true, loaded: 60 })
+  expect(r(s, { t: 'retry', id: 'u1' }).items[0]).toMatchObject({ failed: false, loaded: 0 })
+})

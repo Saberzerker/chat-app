@@ -16,7 +16,7 @@ import { systemText } from './system'
 const none: Upload[] = [] // a stable default, so the memo below holds
 
 const Row = memo(function Row({ content, files, upload, mine, gap, time, sender, you, state, saved, actions, onRetry, onDelete, onView, onCancel }: { upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
-  const named = Array.from(content).slice(0, 40).join('')
+  const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
       {you && <span className="visually-hidden">{t('you')}</span>}
@@ -24,7 +24,15 @@ const Row = memo(function Row({ content, files, upload, mine, gap, time, sender,
         {sender && <bdi className="msg-sender">{sender}</bdi>}
         {saved && <MessageBubbleExtras forwarded={saved.forwarded} quote={saved.quote} />}
         {files && files.length > 0 && <Files files={files} onView={onView} />}
-        {upload && (
+        {upload?.failed && (
+          <div className="upload-card">
+            <div className="upload-info">
+              <bdi className="upload-name">{upload.name}</bdi>
+              <span className="upload-meta">{formatSize(upload.size)}</span>
+            </div>
+          </div>
+        )}
+        {upload && !upload.failed && (
           <div className="upload-card">
             <div className="upload-info">
               <bdi className="upload-name">{upload.name}</bdi>
@@ -83,13 +91,14 @@ type Props = {
   /** Files still going up: shown as the sender's own bubbles after the pending text. */
   uploads?: Upload[]
   onCancelUpload?: (id: string) => void
+  onRetryUpload?: (id: string) => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions, uploads = none, onCancelUpload }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView, actions, uploads = none, onCancelUpload, onRetryUpload }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -207,7 +216,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 </button>
               </li>
             ) : (
-              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
+              <Row key={it.key} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
             ),
           )}
         </ul>

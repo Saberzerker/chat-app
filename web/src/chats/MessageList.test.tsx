@@ -39,6 +39,23 @@ test('a file going up is a bubble with its progress; cancel works; the saved mes
   expect(screen.getAllByText('a.pdf')).toHaveLength(1)
 })
 
+test('a failed upload is an unsent bubble with Retry and Delete; retry after it was saved shows one message', async () => {
+  const retry = vi.fn()
+  const del = vi.fn()
+  const up = { id: 'u1', name: 'a.pdf', size: 1000, loaded: 300, at: Date.now(), failed: true }
+  const list = (messages: ReturnType<typeof range>, uploads = [up]) => <MessageList actions={{ reply() {}, thread() {}, forward() {} }} onView={() => {}} {...props} hasMore={false} messages={messages} uploads={uploads} onCancelUpload={del} onRetryUpload={retry} />
+  const view = render(list(range(1, 3)))
+  expect(screen.getByText('Not sent')).toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /Retry sending: a\.pdf/ }))
+  expect(retry).toHaveBeenCalledWith('u1')
+  await userEvent.click(screen.getByRole('button', { name: /Delete unsent message: a\.pdf/ }))
+  expect(del).toHaveBeenCalledWith('u1')
+  // the first send had reached the server after all: its message arrives and the failed bubble goes
+  view.rerender(list([...range(1, 3), msg(4, { kind: 'media', content: '', sender_id: 'me', client_id: 'u1' })]))
+  expect(screen.queryByText('Not sent')).toBeNull()
+})
+
 test('older messages added above leave the reader looking at the same message', () => {
   let beforeApply = () => {}
   const view = render(<MessageList actions={{ reply() {}, thread() {}, forward() {} }} onView={() => {}} {...props} messages={range(51, 100)} onOlder={(b) => (beforeApply = b)} />)

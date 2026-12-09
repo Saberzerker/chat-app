@@ -40,7 +40,7 @@ export function buildItems(messages: Message[], pending: Pending[], meId: string
     ...pending.map((p) => ({ key: `p${p.clientId}`, content: p.content, mine: true, who: meId, at: new Date(p.at), clientId: p.clientId, state: p.failed ? ('failed' as const) : ('sending' as const) })),
     ...uploads
       .filter((u) => !messages.some((m) => m.client_id === u.id))
-      .map((u) => ({ key: `u${u.id}`, content: '', mine: true, who: meId, at: new Date(u.at), state: 'sending' as const, upload: u })),
+      .map((u) => ({ key: `u${u.id}`, content: '', mine: true, who: meId, at: new Date(u.at), state: u.failed ? ('failed' as const) : ('sending' as const), upload: u })),
   ]
   const items: Item[] = []
   entries.forEach((e, i) => {
