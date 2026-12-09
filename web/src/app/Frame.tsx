@@ -36,12 +36,12 @@ import { LIST } from '../shared/paneWidth'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
 export function Frame() {
-  const { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead } = useAppData()
+  const { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, onChat, markRead, dropChat } = useAppData()
   const [step, setSetup] = useSetupStep(data.status === 'ready' ? { me: data.me, chatCount: data.chats.length } : null)
   const route = useRoute()
   const wide = useWide()
   const palette = usePalette() // Ctrl+K / Cmd+K search
-  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt, onEdit)
+  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt, onEdit, onChat)
 
   const meId = data.status === 'ready' ? data.me.id : null
   useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats
@@ -62,7 +62,7 @@ export function Frame() {
   const modal = route.modal
 
   return (
-    <AppCtx.Provider value={{ me, chats, reloadChats, markRead, setMe }}>
+    <AppCtx.Provider value={{ me, chats, reloadChats, markRead, setMe, dropChat }}>
       <div className={wide ? 'app app--wide' : 'app'} data-blur={step === 'done' ? undefined : step} inert={step !== 'done' || undefined}>
         {wide ? (
           <>

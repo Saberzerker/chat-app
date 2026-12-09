@@ -731,3 +731,5 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .share-link{width:100%;box-sizing:border-box;min-height:var(--size-44);padding-inline:var(--space-10);border:var(--size-1) solid var(--color-line);border-radius:var(--radius-14);background:transparent;color:var(--color-text);font-size:var(--font-size-13)}
 .profile-note{padding-block:var(--space-8);padding-inline:var(--space-10);text-align:start}
 
+/* a held finger opens the row menu (ChatRows), not the browser's link callout or a text selection */
+@media (pointer:coarse){.chat-link{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}

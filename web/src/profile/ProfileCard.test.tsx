@@ -14,7 +14,7 @@ const reloadChats = vi.fn()
 const open = (id: string, wide: boolean) => {
   vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
   render(
-    <AppCtx.Provider value={{ me, chats: [], reloadChats, markRead: () => {}, setMe: () => {} }}>
+    <AppCtx.Provider value={{ me, chats: [], reloadChats, markRead: () => {}, dropChat: () => {}, setMe: () => {} }}>
       <ProfileCard id={id} />
     </AppCtx.Provider>,
   )

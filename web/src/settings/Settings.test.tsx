@@ -14,7 +14,7 @@ const setMe = vi.fn()
 function open(section: 'profile' | 'language' | 'appearance' | null, wide = true, who = me) {
   vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
   render(
-    <AppCtx.Provider value={{ me: who, chats: [], reloadChats: () => {}, markRead: () => {}, setMe }}>
+    <AppCtx.Provider value={{ me: who, chats: [], reloadChats: () => {}, markRead: () => {}, dropChat: () => {}, setMe }}>
       <Settings section={section} />
     </AppCtx.Provider>,
   )

@@ -714,4 +714,18 @@ export const en = {
   langHi: 'Hindi',
   langFr: 'French',
   langJa: 'Japanese',
+  // Delete a chat (P-6)
+  deleteChat: 'Delete chat',
+  deleteChatTitle: 'Delete this chat?',
+  deleteChatBody: 'Messages are removed for you only.',
+  exitAndDelete: 'Exit and delete',
+  exitDeleteTitle: 'Exit and delete this group?',
+  exitDeleteBody: 'You’ll leave the group, and its history will be removed for you.',
+  leaveRoom: 'Leave room',
+  leaveRoomTitle: 'Leave this room?',
+  leaveRoomBody: 'You’ll leave the room, and its history will be removed for you.',
+  deleteRoom: 'Delete room',
+  deleteRoomTitle: 'Delete this room?',
+  deleteRoomBody: 'The room, its messages and its files are deleted for everyone. This can’t be undone.',
+  deleteRoomType: 'Type {name} to confirm',
 } satisfies Record<string, Label>

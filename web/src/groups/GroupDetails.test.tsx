@@ -11,7 +11,7 @@ vi.mock('../app/route', async (real) => ({ ...(await real<object>()), closeModal
 
 const me = { id: 'me' } as Me
 const group = (role: string, over: Partial<Conversation> = {}): Conversation => ({ id: 'g1', type: 'group', name: 'Crew', description: 'Climbing', has_photo: false, members: [{ id: 'me', username: 'me', display_name: 'Me', role }], ...over })
-const open = () => render(<AppCtx.Provider value={{ me, chats: [], reloadChats() {}, markRead() {}, setMe() {} }}><GroupDetails id="g1" /></AppCtx.Provider>)
+const open = () => render(<AppCtx.Provider value={{ me, chats: [], reloadChats() {}, markRead() {}, dropChat() {}, setMe() {} }}><GroupDetails id="g1" /></AppCtx.Provider>)
 beforeEach(() => {
   vi.mocked(getConversation).mockReset()
   vi.mocked(patchConversation).mockReset().mockResolvedValue(group('admin'))

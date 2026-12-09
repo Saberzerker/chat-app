@@ -120,6 +120,8 @@ export const updateGroup = (id: string, body: { name?: string; history_open?: bo
 export const addMembers = (id: string, userIds: string[]) => call<Conversation>(members(id), json({ user_ids: userIds }))
 /** Admin only: 409 if no admin would be left. */
 export const setRole = (id: string, userId: string, role: 'admin' | 'member') => call<Conversation>(`${members(id)}/${encodeURIComponent(userId)}`, patch({ role }))
+/** Delete a chat for me: a 1-1 is hidden with its history (a new message brings it back), a group is left first, then hidden for good. 204, repeatable; 404 not a member. */
+export const hideChat = (id: string) => call<void>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' })
 /** Leave (your own id) or, as an admin, remove someone. 204 also when they were already gone. */
 export const removeMember = (id: string, userId: string) => call<void>(`${members(id)}/${encodeURIComponent(userId)}`, { method: 'DELETE' })
 

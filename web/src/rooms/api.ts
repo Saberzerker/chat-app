@@ -23,6 +23,9 @@ export const previewRepo = (url: string, signal?: AbortSignal) => call<GitHubRes
 /** A new room for a public repo; you are its admin. 400/404 = not a public repo, 429 = too many rooms, 503 = GitHub is busy. */
 export const createRepoRoom = (repoUrl: string) => call<Conversation>('/api/v1/conversations', json({ type: 'repo', repo_url: repoUrl }))
 
+/** Admins only: deletes the room for everyone. `repoFullName` must be the repo's owner/name exactly (400 otherwise), 403 not an admin. */
+export const deleteRoom = (id: string, repoFullName: string) => call<void>(`/api/v1/rooms/${enc(id)}`, { ...json({ repo_full_name: repoFullName }), method: 'DELETE' })
+
 // ---- the repo viewer (GET /repos/...) and a room's activity ----
 export type Readme = { name: string; format: string; text: string; truncated: boolean }
 export type Release = { tag: string; name: string | null; published_at: string | null; prerelease: boolean; html_url: string | null }

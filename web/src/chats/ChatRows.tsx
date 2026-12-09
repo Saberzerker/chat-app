@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type PointerEvent } from 'react'
 import type { Folder, ListItem } from '../api/api'
 import { useApp } from '../app/context'
 import { chatIdOf, useRoute } from '../app/route'
@@ -19,10 +19,29 @@ export function ChatRows({ wide, items, own = [], archived = false, onChanged }:
   const menuChat = chats.find((c) => c.id === menuFor)
   const open = chatIdOf(useRoute().path)
   useLanguage() // times and "Yesterday" follow the language
+  // The row menu also opens on right-click, the Menu key, Android's long press (all "contextmenu") and a finger held still for 500 ms (iOS sends no contextmenu).
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
+  const held = useRef(false) // the press opened the menu: the click that follows must not open the chat
+  const unpress = () => (press.current && clearTimeout(press.current.timer), (press.current = null))
+  const onDown = (e: PointerEvent, id: string) => {
+    held.current = false
+    if (e.pointerType === 'mouse') return
+    press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => ((press.current = null), (held.current = true), setMenuFor(id)), 500) }
+  }
+  const onMove = (e: PointerEvent) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10 && unpress()
   return (
     <ul className="chat-rows">
       {chats.map((c) => (
-        <li key={c.id} className="chat-item">
+        <li
+          key={c.id}
+          className="chat-item"
+          onContextMenu={(e) => (e.preventDefault(), unpress(), setMenuFor(c.id))}
+          onPointerDown={(e) => onDown(e, c.id)}
+          onPointerMove={onMove}
+          onPointerUp={unpress}
+          onPointerCancel={unpress}
+          onClickCapture={(e) => held.current && (e.preventDefault(), e.stopPropagation(), (held.current = false))}
+        >
           <ChatRow archived={archived} chat={c} meId={me.id} current={c.id === open} size={wide ? 38 : 40} />
           <button type="button" className="chat-more" aria-haspopup="menu" aria-label={t('chatOptions', { name: chatName(c) })} onClick={() => setMenuFor(c.id)}>
             <MoreIcon />

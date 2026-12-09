@@ -15,7 +15,7 @@ function Host() {
 test('Ctrl+K opens the palette; typing filters chats and finds messages; Enter opens the chosen chat', async () => {
   vi.mocked(searchChat).mockImplementation(async (id) => ({ results: id === 'Bob' ? [msg(7, { content: 'ship the router', sender_id: 'me' })] : [], total_count: 1, has_more: false }))
   render(
-    <AppCtx.Provider value={{ me: { id: 'me' } as Me, chats: [item('Alice'), item('Bob')], reloadChats() {}, markRead() {}, setMe() {} }}>
+    <AppCtx.Provider value={{ me: { id: 'me' } as Me, chats: [item('Alice'), item('Bob')], reloadChats() {}, markRead() {}, dropChat() {}, setMe() {} }}>
       <Host />
     </AppCtx.Provider>,
   )

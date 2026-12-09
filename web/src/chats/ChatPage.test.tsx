@@ -36,7 +36,7 @@ beforeEach(() => {
 
 async function openWithDraft() {
   render(
-    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
+    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, dropChat: () => {}, setMe: () => {} }}>
       <ChatPage id="c1" />
     </AppCtx.Provider>,
   )
@@ -105,7 +105,7 @@ test('Reply on a message that is already in a thread opens the thread, aimed at 
   vi.mocked(getThread).mockResolvedValue({ root: msg(1, { id: 'id-1' }), messages: [msg(2, { reply_to_id: 'id-1', thread_root_id: 'id-1' })], has_more: false })
   vi.mocked(getMessages).mockImplementation(async (_id, from) => ({ messages: from?.after === undefined ? [msg(2, { reply_to_id: 'id-1', thread_root_id: 'id-1' })] : [], has_more: false }))
   render(
-    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
+    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, dropChat: () => {}, setMe: () => {} }}>
       <ChatPage id="c1" />
     </AppCtx.Provider>,
   )
@@ -203,7 +203,7 @@ test('Translate reads into the app language (Arabic), while auto-translate keeps
   })
   vi.mocked(translateMessage).mockClear()
   render(
-    <AppCtx.Provider value={{ me: { ...me, message_language: 'fr' }, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
+    <AppCtx.Provider value={{ me: { ...me, message_language: 'fr' }, chats: [], reloadChats: () => {}, markRead: () => {}, dropChat: () => {}, setMe: () => {} }}>
       <ChatPage id="c1" />
     </AppCtx.Provider>,
   )

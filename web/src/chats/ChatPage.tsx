@@ -4,6 +4,7 @@ import { useApp } from '../app/context'
 import { translateMessage } from '../translate/translate'
 import { closeModal, inArchive, inRooms, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
+import { ChatHeaderMenu } from '../folders/ChatMenu'
 import { rich, t, useLanguage } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
@@ -190,6 +191,7 @@ export function ChatPage({ id }: { id: string }) {
           <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={searching} onClick={() => setSearching(!searching)}>
             <SearchIcon size={19} />
           </button>
+          <ChatHeaderMenu chat={state.chat} name={title} />
           {group && !left && (
             <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
               <PanelIcon size={20} />

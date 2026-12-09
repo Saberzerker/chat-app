@@ -33,7 +33,7 @@ test('do not disturb maps to the server: Off, On with no hours, On with hours in
   expect([modeOf({}), modeOf({ dnd: true }), modeOf({ dnd: true, dnd_from: '22:00', dnd_until: '07:00' })]).toEqual(['off', 'always', 'hours'])
 })
 
-const settings = () => render(<AppCtx.Provider value={{ me, chats: [], reloadChats() {}, markRead() {}, setMe() {} }}><NotificationSettings /></AppCtx.Provider>)
+const settings = () => render(<AppCtx.Provider value={{ me, chats: [], reloadChats() {}, markRead() {}, dropChat() {}, setMe() {} }}><NotificationSettings /></AppCtx.Provider>)
 
 test('the settings load the saved state, show times only for On with hours, and save the chosen one', async () => {
   vi.mocked(getMeFresh).mockResolvedValue({ ...me, dnd: true, dnd_from: '22:00', dnd_until: '07:00', dnd_allow_mentions: true })

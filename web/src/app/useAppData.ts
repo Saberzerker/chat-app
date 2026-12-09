@@ -4,7 +4,8 @@ import { applyChange, applyMessage, mergeList } from '../chats/listState'
 import { isKnown, remember } from '../chats/people'
 import { deliverUnread, markDelivered } from '../chats/receipts'
 import type { Change } from '../chats/messages'
-import type { OwnReceipt } from '../chats/realtime'
+import type { ChatEvent, OwnReceipt } from '../chats/realtime'
+import { chatIdOf, getRoute, inArchive, inRooms, navigate } from './route'
 import { loadMe, type Me } from '../session/session'
 import { createCatchUp } from '../chats/recover'
 import { adoptProfileLanguage } from '../setup/setupState'
@@ -121,5 +122,23 @@ export function useAppData() {
     },
     [put],
   )
-  return { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead }
+  /** A chat deleted for me: off the list at once, and its page closes. A 1-1 comes back with the next message (onMessage fetches the list for a chat it does not have). */
+  const dropChat = useCallback(
+    (id: string) => {
+      const path = getRoute().path
+      if (chatIdOf(path) === id) navigate(inRooms(path) ? '/rooms' : inArchive(path) ? '/archived' : '/')
+      if (chatsRef.current.some((c) => c.id === id)) put(chatsRef.current.filter((c) => c.id !== id))
+      reloadChats() // a list fetch already on its way may still hold it: ask again after it
+    },
+    [put, reloadChats],
+  )
+  /** chat.updated: hidden (deleted on one of my devices) and deleted (a repo room, for everyone) take the chat away; left changes the row. */
+  const onChat = useCallback(
+    (e: ChatEvent) => {
+      if (e.reason === 'hidden' || e.reason === 'deleted') dropChat(e.conversation_id)
+      else if (e.reason === 'left') reloadChats()
+    },
+    [dropChat, reloadChats],
+  )
+  return { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, onChat, markRead, dropChat }
 }

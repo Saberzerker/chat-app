@@ -20,6 +20,10 @@ export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
 export type JoinEvent = { request_id: string; conversation_id: string; user_id: string; status: string }
 const joinFns = new Set<(e: JoinEvent) => void>()
 export const onJoinRequest = (fn: (e: JoinEvent) => void) => add(joinFns, fn)
+/** chat.updated: a chat of mine changed. `hidden` (I deleted it on some device), `deleted` (a repo room is gone for everyone), `left`, and others (renamed, photo...). */
+export type ChatEvent = { conversation_id: string; reason: string }
+const chatFns = new Set<(e: ChatEvent) => void>()
+export const onChatUpdated = (fn: (e: ChatEvent) => void) => add(chatFns, fn)
 /** An edit or an erase of any message of this person's chats. */
 export const onChange = (fn: (c: Change & { conversation_id: string }) => void) => add(changeFns, fn)
 /** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
@@ -94,6 +98,10 @@ export function connectLive(userId: string): () => void {
     })
     for (const event of ['message.updated', 'message.deleted'])
       ch.on('broadcast', { event }, (e) => isChange(e.payload) && changeFns.forEach((f) => f(e.payload as Change & { conversation_id: string })))
+    ch.on('broadcast', { event: 'chat.updated' }, (e) => {
+      const p = e.payload as ChatEvent | null
+      if (p && typeof p.conversation_id === 'string') chatFns.forEach((f) => f(p))
+    })
     ch.on('broadcast', { event: 'receipt.updated' }, (e) => ownFns.forEach((f) => f(e.payload as OwnReceipt)))
     ch.on('broadcast', { event: 'receipt.member_updated' }, (e) => memberFns.forEach((f) => f(e.payload as MemberReceipt)))
     channel = ch

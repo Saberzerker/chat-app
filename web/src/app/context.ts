@@ -10,6 +10,8 @@ export type AppContext = {
   reloadChats: () => void
   /** The person opened a chat: its unread count clears (on this screen only, until read receipts). */
   markRead: (chatId: string) => void
+  /** A chat deleted for me (here or on another device): off the list now, and its page closes if it is open. */
+  dropChat: (chatId: string) => void
   /** Replace your own profile after saving it. */
   setMe: (me: Me) => void
 }

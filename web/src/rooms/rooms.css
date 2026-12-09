@@ -139,3 +139,4 @@
 .ov-readme > summary{cursor:pointer}
 .ov-readme[open] > summary{margin-block-end:var(--space-8)}
 .ov-list{gap:var(--space-8)}
+.room-details .gi-foot{padding-block:var(--space-12) var(--space-20);padding-inline:var(--space-14)}
