@@ -17,12 +17,13 @@ import { GithubSection } from './GithubSection'
 /** Not drawn: built from the dialog / sheet, avatar and button. Opens from a chat header, a group member row or a sender name. */
 export function ProfileCard({ id }: { id: string }) {
   const { me, reloadChats, chats } = useApp()
-  // The chat the card was opened from: its settings sit under the card. Archiving takes it out of the list, so the last row seen is kept (as archived) to undo it.
+  // The 1-1 the card was opened from: its settings sit under the card. Archiving takes it out of the list, so the last row seen is kept (as archived) to undo it.
   const chatId = chatIdOf(useRoute().path)
-  const row = chats.find((c) => c.id === chatId)
+  // only for the other person of the open 1-1: never your own card, never a group sender's (group settings live in group info and the header menu)
+  const row = id === me.id ? undefined : chats.find((c) => c.id === chatId && c.type === 'direct' && c.other_user?.id === id)
   const [kept, setKept] = useState(row)
   if (row && row !== kept) setKept(row)
-  const chat = row ?? (kept?.id === chatId && kept ? { ...kept, archived_at: kept.archived_at ?? 'archived' } : null)
+  const chat = row ?? (kept && kept.id === chatId && kept.other_user?.id === id ? { ...kept, archived_at: kept.archived_at ?? 'archived' } : null)
   const settingsId = useId()
   const wide = useWide()
   const [card, setCard] = useState<UserCard | 'failed' | null>(null)

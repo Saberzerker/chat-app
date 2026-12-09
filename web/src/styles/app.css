@@ -480,6 +480,8 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 @media (hover:hover) and (pointer:fine){
   .filter-chip:hover:not([aria-pressed="true"]),.nf-row:hover{background:var(--color-raised)}
   .chat-item:hover .chat-tools,.chat-item:focus-within .chat-tools{position:absolute;inset-inline-end:var(--space-8);inset-block-start:50%;transform:translateY(-50%);display:flex;gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
+  /* the icons cover the time, mute mark and badge: fade those out (opacity: no reflow, and screen readers still read the unread count) */
+  .chat-item:is(:hover,:focus-within) :is(.chat-time,.chat-muted,.badge){opacity:0}
   .chat-head-btn:hover{background:var(--color-raised);color:var(--color-text)}
 }
 

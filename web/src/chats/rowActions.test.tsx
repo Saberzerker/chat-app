@@ -83,3 +83,16 @@ test('the profile card shows the open chat’s settings, and an archived chat ca
   act(() => setChats([])) // the list no longer has it
   expect(await settings.findByRole('menuitem', { name: 'Unarchive' })).toBeTruthy()
 })
+
+test.each([
+  ['your own card', 'me', item('ana')],
+  ['a group sender’s card', 'u-bob', item('ana', { type: 'group', name: 'Crew', other_user: null })],
+  ['someone else than the 1-1’s person', 'u-bob', item('ana')],
+])('no chat settings on %s', async (_, id, chat) => {
+  vi.mocked(getUser).mockResolvedValue({ id, username: 'x', display_name: 'Someone', avatar_path: null, github_username: null, bio: null, status: null })
+  history.pushState(null, '', '/chats/ana')
+  dispatchEvent(new PopStateEvent('popstate'))
+  render(<AppCtx.Provider value={ctx([chat])}><ProfileCard id={id} /></AppCtx.Provider>)
+  expect(await screen.findByRole('dialog', { name: 'Someone' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
+})
