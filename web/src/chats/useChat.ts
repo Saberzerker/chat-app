@@ -48,8 +48,11 @@ export function useChat(id: string) {
       if (m.seq > r.top + 1) return void catchUp() // a gap: ask the server rather than show a hole
       dispatch({ t: 'incoming', messages: [m] })
       r.top = Math.max(r.top, m.seq)
+      // A live message carries only ids: ask once for the copy with its quote and "forwarded from" filled in.
+      if ((m.reply_to_id && m.reply_to === undefined) || (m.forwarded_from_user_id && m.forwarded_from === undefined))
+        getMessages(id, { after: m.seq - 1 }).then((p) => dispatch({ t: 'incoming', messages: p.messages.filter((x) => x.seq === m.seq) }), () => {})
     },
-    [catchUp],
+    [catchUp, id],
   )
 
   useEffect(() => {
@@ -105,5 +108,5 @@ export function useChat(id: string) {
     dispatch({ t: 'loading' })
     setAttempt(attempt + 1)
   }
-  return { state, pending, accept, older, loadOlder, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
+  return { state, pending, accept, older, loadOlder, send: (content: string, replyTo?: string) => enqueue(id, content, replyTo), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
 }

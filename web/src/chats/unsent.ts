@@ -7,7 +7,7 @@ import { lengthOf, MAX_TEXT } from './messages'
  * own key and never overwrite each other's list. `n` is the order written: it never goes down, and ties (two tabs in
  * the same millisecond) are broken by client_id.
  */
-export type Unsent = { clientId: string; chatId: string; content: string; at: number; n: number; failed: boolean }
+export type Unsent = { clientId: string; chatId: string; content: string; at: number; n: number; failed: boolean; replyTo?: string }
 
 const PREFIX = 'chat.unsent.'
 export const MAX_UNSENT = 100
@@ -26,7 +26,8 @@ const valid = (e: unknown): e is Unsent => {
     typeof u.content === 'string' && u.content.length <= MAX_TEXT * 2 && /\S/.test(u.content) && lengthOf(u.content) <= MAX_TEXT &&
     typeof u.at === 'number' && Number.isFinite(u.at) &&
     typeof u.n === 'number' && Number.isFinite(u.n) &&
-    typeof u.failed === 'boolean'
+    typeof u.failed === 'boolean' &&
+    (u.replyTo === undefined || (typeof u.replyTo === 'string' && UUID.test(u.replyTo)))
   )
 }
 
@@ -36,7 +37,7 @@ export function parseUnsent(raw: string | null, clientId: string): Unsent | null
   try {
     const e = JSON.parse(raw)
     if (!valid(e) || e.clientId !== clientId) return null
-    return { clientId: e.clientId, chatId: e.chatId, content: e.content, at: e.at, n: e.n, failed: e.failed } // only our own fields
+    return { clientId: e.clientId, chatId: e.chatId, content: e.content, at: e.at, n: e.n, failed: e.failed, ...(e.replyTo ? { replyTo: e.replyTo } : {}) } // only our own fields
   } catch {
     return null
   }

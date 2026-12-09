@@ -106,8 +106,22 @@ describe('the unsent queue', () => {
     send.mockImplementation(async (_c: string, clientId: string, content: string) => saved(clientId, content, 1))
     stop = startOutbox('me')
     await settle()
-    expect(send).toHaveBeenCalledWith(CHAT, id, 'kept')
+    expect(send).toHaveBeenCalledWith(CHAT, id, 'kept', undefined)
     expect(getUnsent()).toEqual([])
+  })
+
+  test('a reply is sent with what it answers, also after a reload', async () => {
+    const parent = '00000000-0000-4000-8000-000000000007'
+    stop = startOutbox('me')
+    send.mockRejectedValue(new ApiError(0))
+    enqueue(CHAT, 'agreed', parent)
+    await settle()
+    stop()
+    send.mockReset()
+    send.mockImplementation(async (_c: string, clientId: string, content: string) => saved(clientId, content, 1))
+    stop = startOutbox('me')
+    await settle()
+    expect(send).toHaveBeenCalledWith(CHAT, expect.any(String), 'agreed', parent)
   })
 
   test('only this person\'s messages are sent', async () => {

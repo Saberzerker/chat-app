@@ -14,7 +14,13 @@ export type Member = User & { role: string }
 export type Conversation = { id: string; type: string; members: Member[]; name: string | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Attachment = { id: string; kind: 'image' | 'video' | 'audio' | 'document'; file_name: string; mime_type: string; size_bytes: number; width: number | null; height: number | null; duration_ms: number | null; has_thumbnail: boolean }
-export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; attachments?: Attachment[] }
+/** The message a reply answers, cut to 200 characters; `deleted` or null content shows "Message deleted". */
+export type Quote = { id: string; sender_id: string; kind: string; content: string | null; deleted: boolean; attachment: Attachment | null }
+export type Message = {
+  id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; attachments?: Attachment[]
+  reply_to_id?: string | null; thread_root_id?: string | null; reply_to?: Quote | null; forwarded_from_user_id?: string | null
+  forwarded_from?: { display_name: string | null; conversation_name: string | null } | null
+}
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[] }
 export type MessagePage = { messages: Message[]; has_more: boolean }
 
@@ -45,8 +51,14 @@ export const getMessages = (id: string, from: { before?: number; after?: number 
   return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
 }
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
-export const sendMessage = (id: string, clientId: string, content: string) =>
-  call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content }))
+export const sendMessage = (id: string, clientId: string, content: string, replyToId?: string) =>
+  call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content, ...(replyToId ? { reply_to_id: replyToId } : {}) }))
+
+/** The root (only on the first page, and only if the caller may see it) and its replies, oldest first, 50 a page. */
+export type Thread = { root: Message | null; messages: Message[]; has_more: boolean }
+export const getThread = (messageId: string, after = 0, signal?: AbortSignal) => call<Thread>(`/api/v1/messages/${encodeURIComponent(messageId)}/thread?after=${after}`, { signal })
+/** One copy per chat, each with its own client_id so a repeated request saves nothing twice. 1 to 5 chats. */
+export const forwardMessage = (messageId: string, to: { conversation_id: string; client_id: string }[]) => call<{ messages: Message[] }>(`/api/v1/messages/${encodeURIComponent(messageId)}/forward`, json({ destinations: to }))
 
 /** A chat filter: the suggested ones (unread, groups, repos) have a fixed id and no name; the person's own have a name. */
 export type Folder = { id: string; kind: 'suggested' | 'own'; name: string | null; position: number | null }

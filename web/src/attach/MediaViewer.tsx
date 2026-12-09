@@ -9,9 +9,9 @@ import { linkFor } from './upload'
 
 /**
  * The full-size viewer (screen 409), opened on one image or video of the chat. Arrow keys browse, Esc closes.
- * Left out: Forward (no forward picker yet), and the strip shows numbers, not thumbnails (no thumbnails are made yet).
+ * Forward hands the message to the chat's picker. Left out: the strip shows numbers, not thumbnails (no thumbnails are made yet).
  */
-export function MediaViewer({ items, startId, onClose }: { items: Viewable[]; startId: string; onClose: () => void }) {
+export function MediaViewer({ items, startId, onClose, onForward }: { items: Viewable[]; startId: string; onClose: () => void; onForward: (messageId: string) => void }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((v) => v.file.id === startId)))
   const [url, setUrl] = useState<{ id: string; href: string | null } | null>(null)
   const cur = items[Math.min(i, items.length - 1)]
@@ -43,6 +43,9 @@ export function MediaViewer({ items, startId, onClose }: { items: Viewable[]; st
               {dayLabel(at)} {clock(at)} · {t('viewerPosition', { i: String(i + 1), n: String(items.length) })}
             </span>
           </div>
+          <button type="button" className="btn-secondary viewer-forward" onClick={() => onForward(cur.messageId)}>
+            {t('forward')}
+          </button>
           {href && (
             <a className="avatar avatar-40 btn-secondary icon-btn" href={href} download={cur.file.file_name} target="_blank" rel="noopener" aria-label={t('viewerDownload')}>
               <DownloadIcon size={18} />

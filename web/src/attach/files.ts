@@ -22,9 +22,9 @@ export function formatSize(bytes: number): string {
 export const percent = (loaded: number, total: number) => (total <= 0 ? 0 : Math.min(100, Math.floor((loaded / total) * 100)))
 
 /** Everything the viewer can browse: the images and videos of the loaded messages, oldest first. */
-export type Viewable = { file: Attachment; sender: string; at: string }
+export type Viewable = { file: Attachment; sender: string; at: string; messageId: string }
 export const viewables = (messages: Message[]): Viewable[] =>
-  messages.flatMap((m) => (m.kind === 'media' ? (m.attachments ?? []).filter((a) => a.kind === 'image' || a.kind === 'video').map((file) => ({ file, sender: m.sender_id, at: m.created_at })) : []))
+  messages.flatMap((m) => (m.kind === 'media' ? (m.attachments ?? []).filter((a) => a.kind === 'image' || a.kind === 'video').map((file) => ({ file, sender: m.sender_id, at: m.created_at, messageId: m.id })) : []))
 
 /** Previous and next stop at the ends. */
 export const stepIndex = (i: number, dir: -1 | 1, n: number) => Math.max(0, Math.min(n - 1, i + dir))
