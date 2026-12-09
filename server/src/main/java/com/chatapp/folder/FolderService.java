@@ -162,6 +162,28 @@ class FolderService {
         publish(new Organized(me, "archive.updated", p));
     }
 
+    /**
+     * Silences pushes from this chat for the caller only: until `until`, or until unmuted when `until` is null ('infinity' in the
+     * database). `until` null with on=false unmutes. Repeating the same state changes and announces nothing; 404 if not a member.
+     */
+    void mute(UUID me, UUID chat, boolean on, Instant until) {
+        String value = !on ? null : until == null ? "infinity" : until.toString();
+        boolean changed = db.sql("update public.conversation_members set muted_until = cast(:v as timestamptz) where conversation_id = :c and user_id = :me"
+                + " and muted_until is distinct from cast(:v as timestamptz)").param("v", value, java.sql.Types.VARCHAR).param("c", chat).param("me", me).update() > 0;
+        if (!changed) {
+            if (!db.sql("select exists (select 1 from public.conversation_members where conversation_id = :c and user_id = :me)")
+                    .param("c", chat).param("me", me).query(Boolean.class).single()) {
+                throw notFound();
+            }
+            return;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("conversation_id", chat);
+        p.put("muted", on);
+        p.put("muted_until", on ? until : null); // muted with null = until unmuted
+        publish(new Organized(me, "mute.updated", p));
+    }
+
     private List<Folder> own(UUID me) {
         return db.sql("select id, name, position from public.chat_folders where user_id = :me order by position, id").param("me", me)
                 .query((rs, i) -> new Folder(rs.getString("id"), "own", rs.getString("name"), rs.getInt("position"))).list();

@@ -27,6 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 class ConversationService {
 
     static final int LIST_LIMIT = 200;
+    /** Mute state of the member row `me`. 'infinity' is read as null here: the driver turns it into a strange date. */
+    private static final String MUTE = " coalesce(me.muted_until > now(), false) as muted,"
+            + " case when me.muted_until > now() and me.muted_until <> 'infinity' then me.muted_until end as muted_until";
 
     private final JdbcClient db;
     private final Members members;
@@ -79,11 +82,14 @@ class ConversationService {
     /** The chat as `viewer` may know it: someone who left sees the name and members as they were at their last message. */
     Conversation detail(UUID id, UUID viewer) {
         var row = db.sql("select c.type, c.created_at, case when me.left_at_seq is null then c.history_open end as history_open, me.left_at_seq, "
-                        + Members.NAME_AS_SEEN + " as name from public.conversations c"
+                        + Members.NAME_AS_SEEN + " as name,"
+                        + " case when me.left_at_seq is null then c.description end as description, me.left_at_seq is null and c.avatar_path is not null as has_photo,"
+                        + MUTE + " from public.conversations c"
                         + " join public.conversation_members me on me.conversation_id = c.id and me.user_id = :me where c.id = :id")
                 .param("id", id).param("me", viewer)
                 .query((rs, i) -> new Object[] {rs.getString("type"), instant(rs, "created_at"), rs.getObject("history_open", Boolean.class),
-                        rs.getObject("left_at_seq", Long.class), rs.getString("name")}).single();
+                        rs.getObject("left_at_seq", Long.class), rs.getString("name"),
+                        rs.getString("description"), rs.getBoolean("has_photo"), rs.getBoolean("muted"), instant(rs, "muted_until")}).single();
         String type = (String) row[0];
         Long leftAt = (Long) row[3];
         List<Member> people = "group".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
@@ -95,7 +101,8 @@ class ConversationService {
                         rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("role"),
                         rs.getLong("delivered_seq"), rs.getLong("read_seq"), instant(rs, "joined_at")))
                 .list();
-        return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt);
+        return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt,
+                (String) row[5], (Boolean) row[6], (Boolean) row[7], (Instant) row[8]);
     }
 
     /** Who was in the group just before `leftAt`, worked out from the system messages up to then (nothing newer is read). */
@@ -154,6 +161,8 @@ class ConversationService {
                        p.id as other_id, p.username, p.display_name, p.avatar_path, p.github_username,
                        lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at, lm.edited_at as m_edited_at,
                        coalesce(u.n, 0) as unread, me.archived_at,
+                       me.left_at_seq is null and c.avatar_path is not null as has_photo,
+                       """ + MUTE + "," + """
                        (select coalesce(array_agg(fi.folder_id order by f.position), '{}') from public.chat_folder_items fi
                         join public.chat_folders f on f.id = fi.folder_id
                         where fi.conversation_id = c.id and f.user_id = me.user_id) as folder_ids
@@ -183,7 +192,8 @@ class ConversationService {
                             rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"));
                     return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
                             last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class),
-                            instant(rs, "archived_at"), List.of((UUID[]) rs.getArray("folder_ids").getArray()));
+                            instant(rs, "archived_at"), List.of((UUID[]) rs.getArray("folder_ids").getArray()),
+                            rs.getBoolean("has_photo"), rs.getBoolean("muted"), instant(rs, "muted_until"));
                 })
                 .list();
     }

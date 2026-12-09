@@ -40,10 +40,12 @@ class GroupService {
     private final ConversationService conversations;
     private final ProfileService profiles;
     private final TransactionTemplate tx;
+    private final GroupPhotoService photos;
     private final JsonMapper json;
 
     GroupService(JdbcClient db, Members members, MessageService messages, ConversationService conversations,
-            ProfileService profiles, TransactionTemplate tx, JsonMapper json) {
+            ProfileService profiles, TransactionTemplate tx, JsonMapper json, GroupPhotoService photos) {
+        this.photos = photos;
         this.db = db;
         this.members = members;
         this.messages = messages;
@@ -60,7 +62,7 @@ class GroupService {
         events.forEach(messages::publish);
     }
 
-    Conversation create(UUID me, String name, List<UUID> userIds, boolean historyOpen) {
+    Conversation create(UUID me, String name, List<UUID> userIds, boolean historyOpen, String description, String photoPath) {
         profiles.ensureExists(me);
         Set<UUID> others = new LinkedHashSet<>(userIds);
         others.remove(me);
@@ -69,8 +71,8 @@ class GroupService {
             if (!others.isEmpty()) {
                 requireProfiles(others);
             }
-            chat[0] = db.sql("insert into public.conversations (type, name, history_open, created_by) values ('group', :n, :h, :me) returning id")
-                    .param("n", name).param("h", historyOpen).param("me", me).query(UUID.class).single();
+            chat[0] = db.sql("insert into public.conversations (type, name, history_open, created_by, description, avatar_path) values ('group', :n, :h, :me, :d, :a) returning id")
+                    .param("n", name).param("h", historyOpen).param("me", me).param("d", blankToNull(description), java.sql.Types.VARCHAR).param("a", photoPath, java.sql.Types.VARCHAR).query(UUID.class).single();
             db.sql("insert into public.conversation_members (conversation_id, user_id, role, joined_at) values (:c, :u, 'admin', clock_timestamp())").param("c", chat[0]).param("u", me).update();
             for (UUID u : others) {
                 db.sql("insert into public.conversation_members (conversation_id, user_id, joined_at) values (:c, :u, clock_timestamp())").param("c", chat[0]).param("u", u).update();
@@ -84,12 +86,20 @@ class GroupService {
         return conversations.get(me, chat[0]);
     }
 
-    /** Name and/or history_open. A value equal to the current one changes nothing and posts nothing. */
-    Conversation update(UUID me, UUID chat, String name, Boolean historyOpen) {
+    /**
+     * Name, history_open, description ("" clears it) and/or photo (photoPath: a verified new one; removePhoto: none). A value equal to
+     * the current one changes nothing and posts nothing. Only a rename posts a system message; description and photo changes send chat.updated.
+     */
+    Conversation update(UUID me, UUID chat, String name, Boolean historyOpen, String description, String photoPath, boolean removePhoto) {
+        String[] oldPhoto = new String[1];
         run(events -> {
             Locked l = members.lock(chat, me).group().requireAdmin();
             boolean rename = name != null && !name.equals(l.name());
             boolean reopen = historyOpen != null && historyOpen != l.historyOpen();
+            var now = db.sql("select description, avatar_path from public.conversations where id = :c").param("c", chat)
+                    .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)}).single();
+            boolean describe = description != null && !java.util.Objects.equals(blankToNull(description), now[0]);
+            boolean repic = photoPath != null || removePhoto && now[1] != null;
             if (rename) {
                 db.sql("update public.conversations set name = :n where id = :c").param("n", name).param("c", chat).update();
                 post(events, chat, me, "renamed", Map.of("actor_id", me, "name", name));
@@ -97,12 +107,26 @@ class GroupService {
             if (reopen) {
                 db.sql("update public.conversations set history_open = :h where id = :c").param("h", historyOpen).param("c", chat).update();
             }
-            if (rename || reopen) {
-                changed(events, chat, rename ? "renamed" : "history_open", Set.of(me));
+            if (describe) {
+                db.sql("update public.conversations set description = :d where id = :c").param("d", blankToNull(description), java.sql.Types.VARCHAR).param("c", chat).update();
+            }
+            if (repic) {
+                db.sql("update public.conversations set avatar_path = :a where id = :c").param("a", photoPath, java.sql.Types.VARCHAR).param("c", chat).update();
+                oldPhoto[0] = now[1];
+            }
+            if (rename || reopen || describe || repic) {
+                changed(events, chat, rename ? "renamed" : reopen ? "history_open" : describe ? "description" : "photo", Set.of(me));
             }
             return null;
         });
+        if (oldPhoto[0] != null) {
+            photos.delete(oldPhoto[0]);
+        }
         return conversations.get(me, chat);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
     }
 
     /** People already in are skipped, so adding twice is harmless. Nobody is added unless every id has a profile. */

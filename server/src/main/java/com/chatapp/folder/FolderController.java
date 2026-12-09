@@ -97,6 +97,26 @@ class FolderController {
         folders.archive(me(jwt), id, false);
     }
 
+    /** Body optional: {"until": ISO time in the future}; none = until unmuted. 204 also when already so. 404 for a chat the caller is not in. */
+    record MuteRequest(java.time.Instant until) {
+        @AssertTrue
+        boolean isUsable() {
+            return until == null || until.isAfter(java.time.Instant.now());
+        }
+    }
+
+    @PutMapping("/conversations/{id}/mute")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void mute(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody(required = false) MuteRequest body) {
+        folders.mute(me(jwt), id, true, body == null ? null : body.until());
+    }
+
+    @DeleteMapping("/conversations/{id}/mute")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unmute(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        folders.mute(me(jwt), id, false, null);
+    }
+
     private static UUID me(Jwt jwt) {
         return UUID.fromString(jwt.getSubject());
     }

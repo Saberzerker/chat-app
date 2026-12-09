@@ -29,12 +29,13 @@ public class ProfileService {
 
     private static final String COLUMNS = """
             id, username, github_username, display_name, avatar_path, bio, status, dnd_message,
-            app_language, message_language, dnd, last_seen_at, created_at""";
+            app_language, message_language, dnd, to_char(dnd_from, 'HH24:MI') as dnd_from, to_char(dnd_until, 'HH24:MI') as dnd_until,
+            dnd_timezone, dnd_allow_mentions, last_seen_at, created_at""";
     private static final RowMapper<Profile> PROFILE = (rs, i) -> new Profile(
             rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("github_username"),
             rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("bio"), rs.getString("status"),
             rs.getString("dnd_message"), rs.getString("app_language"), rs.getString("message_language"),
-            rs.getBoolean("dnd"),
+            rs.getBoolean("dnd"), rs.getString("dnd_from"), rs.getString("dnd_until"), rs.getString("dnd_timezone"), rs.getBoolean("dnd_allow_mentions"),
             rs.getTimestamp("last_seen_at") == null ? null : rs.getTimestamp("last_seen_at").toInstant(),
             rs.getTimestamp("created_at").toInstant());
 
@@ -114,7 +115,11 @@ public class ProfileService {
                   dnd_message = case when cast(:dndMessage as text) is null then dnd_message else nullif(cast(:dndMessage as text), '') end,
                   app_language = coalesce(cast(:appLanguage as text), app_language),
                   message_language = case when cast(:messageLanguage as text) is null then message_language else nullif(cast(:messageLanguage as text), '') end,
-                  dnd = coalesce(cast(:dnd as boolean), dnd)
+                  dnd = coalesce(cast(:dnd as boolean), dnd),
+                  dnd_from = case when cast(:dndFrom as text) is null then dnd_from else cast(nullif(cast(:dndFrom as text), '') as time) end,
+                  dnd_until = case when cast(:dndUntil as text) is null then dnd_until else cast(nullif(cast(:dndUntil as text), '') as time) end,
+                  dnd_timezone = coalesce(cast(:dndTimezone as text), dnd_timezone),
+                  dnd_allow_mentions = coalesce(cast(:dndAllowMentions as boolean), dnd_allow_mentions)
                 where id = :id""")
                 .param("id", userId)
                 .param("displayName", p.displayName() == null ? null : p.displayName().strip(), java.sql.Types.VARCHAR)
@@ -124,6 +129,10 @@ public class ProfileService {
                 .param("appLanguage", p.appLanguage(), java.sql.Types.VARCHAR)
                 .param("messageLanguage", p.messageLanguage(), java.sql.Types.VARCHAR)
                 .param("dnd", p.dnd(), java.sql.Types.BOOLEAN)
+                .param("dndFrom", p.dndFrom(), java.sql.Types.VARCHAR)
+                .param("dndUntil", p.dndUntil(), java.sql.Types.VARCHAR)
+                .param("dndTimezone", p.dndTimezone(), java.sql.Types.VARCHAR)
+                .param("dndAllowMentions", p.dndAllowMentions(), java.sql.Types.BOOLEAN)
                 .update();
         return find(userId).orElseThrow();
     }

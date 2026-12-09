@@ -27,7 +27,8 @@ import org.springframework.stereotype.Service;
  * take it, it counts as sent (shortcut: no per-device retry; add one if a lost push on the second device ever matters).
  * Chat never waits on any of this.
  * <p>
- * Mute (S4-2) is not here yet: the one place to add it is the "still wanted" query in flushOnce.
+ * Also dropped at send time: a muted chat (conversation_members.muted_until in the future, 'infinity' = until unmuted), and do-not-disturb:
+ * the switch on and, if hours are set, the person's local time (dnd_timezone) inside from-until (may cross midnight).
  * shortcut: one server instance, like OutboxPublisher.
  */
 @Service
@@ -84,7 +85,12 @@ public class PushService {
             List<Due> due = db.sql("""
                     select p.user_id, p.conversation_id, p.pending, p.sender_id,
                            p.first_at < clock_timestamp() - make_interval(secs => :age) as too_old,
-                           not pr.dnd and not exists (select 1 from public.user_devices d where d.user_id = p.user_id and d.is_active
+                           not (pr.dnd and (pr.dnd_from is null or case
+                                when pr.dnd_from < pr.dnd_until then (clock_timestamp() at time zone pr.dnd_timezone)::time >= pr.dnd_from and (clock_timestamp() at time zone pr.dnd_timezone)::time < pr.dnd_until
+                                else (clock_timestamp() at time zone pr.dnd_timezone)::time >= pr.dnd_from or (clock_timestamp() at time zone pr.dnd_timezone)::time < pr.dnd_until end))
+                           and not exists (select 1 from public.conversation_members cm where cm.conversation_id = p.conversation_id
+                                and cm.user_id = p.user_id and cm.muted_until > clock_timestamp())
+                           and not exists (select 1 from public.user_devices d where d.user_id = p.user_id and d.is_active
                                 and d.last_seen_at > clock_timestamp() - make_interval(secs => :online)) as wanted
                     from public.push_state p join public.profiles pr on pr.id = p.user_id
                     where p.pending > 0 and p.send_after <= clock_timestamp() order by p.send_after limit 50""")

@@ -17,15 +17,21 @@ final class Api {
     /** What PUT /receipts answers: the caller's cursors as stored now. */
     record Cursors(long deliveredSeq, long readSeq) {}
 
+    /**
+     * description and has_photo are empty for someone who left (like history_open). muted: pushes from this chat are off for the caller;
+     * muted_until is the end time, null when muted until unmuted (or not muted).
+     */
     /** name and history_open are null in a 1-1 (history_open too for someone who left); left_at_seq is null while you are in. */
-    record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq) {}
+    record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq,
+            String description, boolean hasPhoto, boolean muted, Instant mutedUntil) {}
 
     /**
      * One row of the chat list. lastMessage is null in a chat with nothing visible yet; otherUser is null in a group.
      * archivedAt: when the caller archived it (null if not); folderIds: the caller's own folders holding it, in folder order.
      */
     record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount,
-            String name, Long leftAtSeq, Instant archivedAt, List<UUID> folderIds) {}
+            String name, Long leftAtSeq, Instant archivedAt, List<UUID> folderIds,
+            boolean hasPhoto, boolean muted, Instant mutedUntil) {}
 
     /** changeSeq: the chat's change counter as it was before these messages were read; keep it and ask GET /changes?since= on reconnect. */
     record Page(List<Message> messages, boolean hasMore, long changeSeq) {}

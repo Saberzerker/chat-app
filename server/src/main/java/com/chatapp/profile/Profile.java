@@ -16,5 +16,9 @@ record Profile(
         String appLanguage,
         String messageLanguage,
         boolean dnd,
+        String dndFrom,
+        String dndUntil,
+        String dndTimezone,
+        boolean dndAllowMentions,
         Instant lastSeenAt,
         Instant createdAt) {}

@@ -262,7 +262,7 @@ class AttachmentService {
                         for (Storage.Entry file : files) {
                             String path = folder.name() + "/" + file.name();
                             if (!file.folder() && file.createdAt() != null && file.createdAt().isBefore(cutoff) && !db.sql(
-                                    "select exists (select 1 from public.attachments where path = :p or thumbnail_path = :p)").param("p", path).query(Boolean.class).single()) {
+                                    "select exists (select 1 from public.attachments where path = :p or thumbnail_path = :p) or exists (select 1 from public.conversations where avatar_path = :p)").param("p", path).query(Boolean.class).single()) {
                                 stray.add(path);
                             }
                         }

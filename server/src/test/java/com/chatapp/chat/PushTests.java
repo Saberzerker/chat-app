@@ -335,4 +335,83 @@ class PushTests extends ChatTestBase {
         }
         assertThat(LocalSupabase.count("select count(*) from public.user_devices where user_id = ?::uuid", a.id())).isEqualTo(10);
     }
+
+    /** One message from a to b with b's device offline; true if a push went out. */
+    boolean pushed(User a, User b) throws Exception {
+        UUID chat = startChat(a, b);
+        send(a, chat, "hi").andExpect(status().isCreated());
+        deliver();
+        flush();
+        return !fcm.sent.isEmpty();
+    }
+
+    @Test
+    void aMutedChatGetsNothingButOthersStillDo() throws Exception {
+        User a = user(), b = user(), c = user();
+        device(b, token());
+        UUID chat = startChat(a, b);
+        UUID other = startChat(c, b);
+        LocalSupabase.exec("update public.conversation_members set muted_until = 'infinity' where conversation_id = ?::uuid and user_id = ?::uuid", chat, b.id());
+        send(a, chat, "hi").andExpect(status().isCreated());
+        send(c, other, "hi").andExpect(status().isCreated());
+        deliver();
+        flush();
+        assertThat(fcm.sent).hasSize(1);
+        assertThat(fcm.sent.get(0).push().data()).containsEntry("conversation_id", other.toString());
+    }
+
+    @Test
+    void aMuteThatHasEndedDoesNotBlockPushes() throws Exception {
+        User a = user(), b = user();
+        device(b, token());
+        UUID chat = startChat(a, b);
+        LocalSupabase.exec("update public.conversation_members set muted_until = now() - interval '1 minute' where conversation_id = ?::uuid and user_id = ?::uuid", chat, b.id());
+        send(a, chat, "hi").andExpect(status().isCreated());
+        deliver();
+        flush();
+        assertThat(fcm.sent).hasSize(1);
+    }
+
+    /** DND on, hours from now-1h to now+1h in UTC (or Tokyo, to prove the zone counts). */
+    void dnd(User u, boolean on, int fromHours, int untilHours, String zone) throws Exception {
+        java.time.LocalTime now = java.time.LocalTime.now(java.time.ZoneId.of(zone));
+        var f = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+        patchAs(u, "/api/v1/me", json(Map.of("dnd", on, "dnd_from", now.plusHours(fromHours).format(f), "dnd_until", now.plusHours(untilHours).format(f), "dnd_timezone", zone)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void doNotDisturbHoursSilenceOnlyInsideTheWindow() throws Exception {
+        User a = user(), in = user(), out = user(), off = user();
+        device(in, token());
+        device(out, token());
+        device(off, token());
+        dnd(in, true, -1, 1, "UTC");
+        dnd(out, true, 2, 4, "UTC");
+        dnd(off, false, -1, 1, "UTC"); // switch off: hours do not matter
+        for (User b : List.of(in, out, off)) {
+            send(a, startChat(a, b), "hi").andExpect(status().isCreated());
+        }
+        deliver();
+        flush();
+        assertThat(fcm.sent).hasSize(2);
+    }
+
+    @Test
+    void doNotDisturbHoursCrossingMidnightAndInOtherZones() throws Exception {
+        User a = user(), tokyo = user(), wrongZone = user();
+        device(tokyo, token());
+        device(wrongZone, token());
+        // From 4 hours ahead round the clock to 1 hour ahead: every clock time except the next 3 hours, so "now" is inside, mostly across midnight.
+        dnd(tokyo, true, -20, 1, "Asia/Tokyo");
+        // A window 3 to 5 hours ahead on Tokyo's clock, but read in UTC (9 hours behind): "now" is outside it.
+        patchAs(wrongZone, "/api/v1/me", json(Map.of("dnd", true))).andExpect(status().isOk());
+        LocalSupabase.exec("update public.profiles set dnd_from = (now() at time zone 'Asia/Tokyo')::time + interval '3 hours', dnd_until = (now() at time zone 'Asia/Tokyo')::time + interval '5 hours', dnd_timezone = 'UTC' where id = ?::uuid", wrongZone.id());
+        send(a, startChat(a, tokyo), "hi").andExpect(status().isCreated());
+        send(a, startChat(a, wrongZone), "hi").andExpect(status().isCreated());
+        deliver();
+        flush();
+        // Tokyo person is silenced across midnight; the other is outside (window is hours ahead), so gets a push.
+        assertThat(fcm.sent).hasSize(1);
+    }
 }

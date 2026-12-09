@@ -35,12 +35,12 @@ import org.springframework.web.server.ResponseStatusException;
 class ChatController {
 
     /** type "direct" needs user_id; type "group" needs name and user_ids (up to MAX_ADD others; may be empty), history_open is optional. */
-    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen) {
+    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen, String description, UUID photoId) {
         @AssertTrue
         boolean isUsable() {
             return switch (type == null ? "" : type) {
                 case "direct" -> userId != null;
-                case "group" -> Text.usable(name, GroupService.MAX_NAME) && userIds != null && (userIds.isEmpty() || validIds(userIds));
+                case "group" -> Text.usable(name, GroupService.MAX_NAME) && descriptionOk(description) && userIds != null && (userIds.isEmpty() || validIds(userIds));
                 default -> false;
             };
         }
@@ -50,11 +50,18 @@ class ChatController {
         return ids != null && !ids.isEmpty() && ids.size() <= GroupService.MAX_ADD && !ids.contains(null);
     }
 
-    /** At least one of the two. A name, when given, is checked like any text. */
-    record UpdateRequest(String name, Boolean historyOpen) {
+    static final int MAX_DESCRIPTION = 200;
+
+    static boolean descriptionOk(String d) {
+        return d == null || Text.clean(d) && d.codePointCount(0, d.length()) <= MAX_DESCRIPTION;
+    }
+
+    /** At least one field. A name, when given, is checked like any text; description "" clears it; photo_id (from POST /group-photos) or remove_photo, not both. */
+    record UpdateRequest(String name, Boolean historyOpen, String description, UUID photoId, Boolean removePhoto) {
         @AssertTrue
         boolean isUsable() {
-            return (name != null || historyOpen != null) && (name == null || Text.usable(name, GroupService.MAX_NAME));
+            return (name != null || historyOpen != null || description != null || photoId != null || removePhoto != null)
+                    && (name == null || Text.usable(name, GroupService.MAX_NAME)) && descriptionOk(description) && !(photoId != null && removePhoto != null);
         }
     }
 
@@ -95,9 +102,11 @@ class ChatController {
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
+    private final GroupPhotoService photos;
     private final ReceiptService receipts;
 
-    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing, GroupPhotoService photos) {
+        this.photos = photos;
         this.typing = typing;
         this.receipts = receipts;
         this.conversations = conversations;
@@ -114,8 +123,9 @@ class ChatController {
     @PostMapping
     ResponseEntity<Conversation> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody StartRequest body) {
         if ("group".equals(body.type())) {
+            String photo = body.photoId() == null ? null : photos.verify(me(jwt), body.photoId());
             return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen())));
+                    .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen()), body.description(), photo));
         }
         Started s = conversations.startDirect(me(jwt), body.userId());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.conversation());
@@ -129,7 +139,8 @@ class ChatController {
     /** Admin only. Same values change nothing. */
     @PatchMapping("/{id}")
     Conversation update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody UpdateRequest body) {
-        return groups.update(me(jwt), id, body.name(), body.historyOpen());
+        String photo = body.photoId() == null ? null : photos.verify(me(jwt), body.photoId());
+        return groups.update(me(jwt), id, body.name(), body.historyOpen(), body.description(), photo, Boolean.TRUE.equals(body.removePhoto()));
     }
 
     /** Admin only. People already in are skipped; answers with the chat as it is now. */
