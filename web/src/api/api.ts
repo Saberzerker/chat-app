@@ -13,7 +13,8 @@ export type User = { id: string; username: string; display_name: string }
 export type Member = User & { role: string }
 export type Conversation = { id: string; type: string; members: Member[]; name: string | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
-export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
+export type Attachment = { id: string; kind: 'image' | 'video' | 'audio' | 'document'; file_name: string; mime_type: string; size_bytes: number; width: number | null; height: number | null; duration_ms: number | null; has_thumbnail: boolean }
+export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; attachments?: Attachment[] }
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null; archived_at?: string | null; folder_ids?: string[] }
 export type MessagePage = { messages: Message[]; has_more: boolean }
 
@@ -72,3 +73,12 @@ export const listArchived = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/
 
 /** A new group; the creator is its admin. 201 gives the chat. */
 export const createGroup = (name: string, userIds: string[], signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'group', name, user_ids: userIds }), signal })
+
+/** Step 1 of a file: the server records it and hands out a one-time link to PUT the bytes to. 413 too big, 415 type, 429 too many unfinished. */
+export const requestUpload = (chatId: string, f: { name: string; type: string; size: number }, signal?: AbortSignal) =>
+  call<{ attachment: Attachment; upload_url: string }>('/api/v1/uploads', { ...json({ conversation_id: chatId, file_name: f.name, mime_type: f.type, size_bytes: f.size }), signal })
+/** Step 3: the message that holds the uploaded files. Caption optional. 409 `upload_incomplete` means a file was not fully sent. */
+export const sendFiles = (chatId: string, clientId: string, attachmentIds: string[]) =>
+  call<Message>(`/api/v1/conversations/${encodeURIComponent(chatId)}/messages`, json({ client_id: clientId, attachment_ids: attachmentIds }))
+/** A link that works for 5 minutes. */
+export const getAttachmentUrl = (id: string) => call<{ url: string; expires_in: number }>(`/api/v1/attachments/${encodeURIComponent(id)}`)

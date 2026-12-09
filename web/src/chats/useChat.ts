@@ -105,5 +105,5 @@ export function useChat(id: string) {
     dispatch({ t: 'loading' })
     setAttempt(attempt + 1)
   }
-  return { state, pending, older, loadOlder, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
+  return { state, pending, accept, older, loadOlder, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
 }

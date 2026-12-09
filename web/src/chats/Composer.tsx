@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { rich, t } from '../lang/i18n'
 import { useMedia } from '../shared/useMedia'
 import { cleanText, lengthOf, MAX_TEXT } from './messages'
@@ -8,7 +8,7 @@ import { cleanText, lengthOf, MAX_TEXT } from './messages'
  * except on a touchscreen, where Enter is a new line and the Send button sends (the keyboard has no Shift).
  * `value` lives in the chat, so "Say hi" can fill it.
  */
-export function Composer({ placeholder, value, onChange, onSend, disabled, boxRef }: { placeholder: string; value: string; onChange: (v: string) => void; onSend: (text: string) => boolean; disabled: boolean; boxRef: React.RefObject<HTMLTextAreaElement | null> }) {
+export function Composer({ placeholder, value, onChange, onSend, disabled, boxRef, attach }: { attach?: ReactNode; placeholder: string; value: string; onChange: (v: string) => void; onSend: (text: string) => boolean; disabled: boolean; boxRef: React.RefObject<HTMLTextAreaElement | null> }) {
   const [full, setFull] = useState(false)
   const touch = useMedia('(pointer: coarse)')
   const over = lengthOf(value) - MAX_TEXT
@@ -64,6 +64,7 @@ export function Composer({ placeholder, value, onChange, onSend, disabled, boxRe
         {over > 0 ? t('tooLong', { n: over, max: MAX_TEXT }) : full ? t('unsentFull') : ''}
       </p>
       <div className="composer-bar">
+        {attach}
         {!touch && <span className="composer-hint">{rich('sendHint', { enter: <kbd>{t('keyEnter')}</kbd>, shift: <kbd>{t('keyShiftEnter')}</kbd> })}</span>}
         <button type="submit" className={canSend ? 'btn-primary composer-send' : 'composer-send'} disabled={!canSend} onMouseDown={(e) => e.preventDefault()}>
           {t('send')}

@@ -97,3 +97,39 @@ export const ClockIcon = ({ size = 14 }: IconProps) => (
     <path d="M12 7.5V12l3 2" />
   </Svg>
 )
+export const PlusIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+export const PhotoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect height="14" rx="2" width="16" x="4" y="5" />
+    <circle cx="9" cy="10" r="1.5" />
+    <path d="M4 17l5-4 4 3 3-2 4 3" />
+  </Svg>
+)
+export const FileIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M7 3h8l4 4v14H7z" />
+    <path d="M14 3v5h5" />
+  </Svg>
+)
+export const SnippetIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 18l-6-6 6-6M15 6l6 6-6 6" />
+  </Svg>
+)
+export const DownloadIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+  </Svg>
+)
+/** Points to the end side; flipped in right to left. */
+export const NextIcon = (p: IconProps) => (
+  <span className="mirror-rtl icon-box">
+    <Svg {...p}>
+      <path d="M9 5l7 7-7 7" />
+    </Svg>
+  </span>
+)

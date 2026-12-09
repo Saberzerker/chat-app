@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Member, Message } from '../api/api'
+import type { Attachment, Member, Message } from '../api/api'
+import { Files } from '../attach/AttachmentFiles'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
@@ -9,13 +10,14 @@ import { nameOf } from './people'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
 import { systemText } from './system'
 
-const Row = memo(function Row({ content, mine, gap, time, sender, you, state, onRetry, onDelete }: { content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
+const Row = memo(function Row({ content, files, mine, gap, time, sender, you, state, onRetry, onDelete, onView }: { files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
       {you && <span className="visually-hidden">{t('you')}</span>}
       <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
         {sender && <bdi className="msg-sender">{sender}</bdi>}
+        {files && files.length > 0 && <Files files={files} onView={onView} />}
         {content}
       </div>
       {time && <div className="msg-meta">{time}</div>}
@@ -56,13 +58,14 @@ type Props = {
   onRetryUnsent: (clientId: string) => void
   onDeleteUnsent: (clientId: string) => void
   onTrim: () => void
+  onView: (fileId: string) => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, onView }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -171,7 +174,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 {it.system}
               </li>
             ) : (
-              <Row key={it.key} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
+              <Row key={it.key} files={it.files} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} />
             ),
           )}
         </ul>

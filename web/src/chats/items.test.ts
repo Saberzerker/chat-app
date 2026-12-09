@@ -30,4 +30,10 @@ describe('buildItems', () => {
     )
     expect(items.map((i) => ('day' in i ? 'day' : 'system' in i ? i.system : `${i.sender ?? '-'}`))).toEqual(['day', 'ANA', '-', '-', 'BOB', 'Bob left.', 'BOB'])
   })
+
+  test('a media message is a row with its files and its caption', () => {
+    const a = { id: 'a1', kind: 'document' as const, file_name: 'r.pdf', mime_type: 'application/pdf', size_bytes: 5, width: null, height: null, duration_ms: null, has_thumbnail: false }
+    const row = buildItems([msg(1, { kind: 'media', content: '', attachments: [a] })], [], 'me').find((i) => 'files' in i)
+    expect(row).toMatchObject({ content: '', files: [a] })
+  })
 })
