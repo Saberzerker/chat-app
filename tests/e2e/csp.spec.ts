@@ -55,6 +55,13 @@ test('the document carries the policy from vercel.json, and every sign-in screen
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
   await page.getByRole('button', { name: 'Continue' }).click()
 
+  // Terms and Privacy, and back
+  for (const name of ['Terms', 'Privacy']) {
+    await page.getByRole('link', { name }).click()
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+    await page.goBack()
+  }
+
   // 02 sign in, 03 waiting (the login request is held open), cancel
   await expect(page.getByRole('heading', { name: 'Chat with the people you build with' })).toBeVisible()
   await page.route('**/api/v1/auth/login/github*', (r) => r.fulfill({ status: 204 })) // 204: the browser stays on this page, as if still waiting

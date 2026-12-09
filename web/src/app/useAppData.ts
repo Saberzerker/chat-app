@@ -1,9 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listConversations, type ListItem, type Message } from '../api/api'
-import { applyMessage, mergeList } from '../chats/listState'
+import { getConversation, listConversations, type ListItem, type Message } from '../api/api'
+import { applyChange, applyMessage, mergeList } from '../chats/listState'
+import { isKnown, remember } from '../chats/people'
+import { deliverUnread, markDelivered } from '../chats/receipts'
+import type { Change } from '../chats/messages'
+import type { OwnReceipt } from '../chats/realtime'
 import { loadMe, type Me } from '../session/session'
 import { createCatchUp } from '../chats/recover'
 import { adoptProfileLanguage } from '../setup/setupState'
+
+// Group and writer pairs already asked for: a writer who has left is in no member list, so asking again would never help.
+const asked = new Set<string>()
+
+/** The list names only the other person of a 1-1. For a group's newest line (who wrote it), fetch the members of the few groups whose writer we do not know yet. */
+export async function learnGroups(chats: ListItem[]) {
+  const key = (c: ListItem) => `${c.id} ${c.last_message?.sender_id}`
+  const todo = chats.filter((c) => c.type !== 'direct' && c.last_message && !isKnown(c.last_message.sender_id) && !asked.has(key(c))).slice(0, 10)
+  const got = await Promise.allSettled(todo.map((c) => getConversation(c.id)))
+  got.forEach((g, i) => {
+    if (g.status !== 'fulfilled') return // no answer: asked again next time
+    asked.add(key(todo[i]))
+    remember(g.value.members)
+  })
+  return got.length > 0
+}
 
 export type AppData = { status: 'loading' } | { status: 'error' } | { status: 'ready'; me: Me; chats: ListItem[] }
 
@@ -27,7 +47,10 @@ export function useAppData() {
     const c = (catchUp.current = createCatchUp(async () => {
       if (!ready.current) return
       const chats = await listConversations()
+      remember(chats.flatMap((c) => c.other_user ?? []))
       if (live.current) put(mergeList(chats, chatsRef.current, seen.current))
+      deliverUnread(chats)
+      if ((await learnGroups(chats)) && live.current) put([...chatsRef.current]) // new array: the rows read the names again
     }))
     return () => {
       c.stop()
@@ -38,14 +61,17 @@ export function useAppData() {
     Promise.all([loadMe(), listConversations()]).then(
       ([me, chats]) => {
         if (!live.current) return
+        remember(chats.flatMap((c) => c.other_user ?? []))
         adoptProfileLanguage(me)
         chatsRef.current = chats
         ready.current = true
+        deliverUnread(chats)
         setData({ status: 'ready', me, chats })
+        void learnGroups(chats).then((any) => (any && live.current ? put([...chatsRef.current]) : undefined))
       },
       () => live.current && setData({ status: 'error' }),
     )
-  }, [])
+  }, [put])
   useEffect(fetchAll, [fetchAll])
   const load = useCallback(() => {
     setData({ status: 'loading' })
@@ -58,12 +84,33 @@ export function useAppData() {
   /** A live message: its chat moves to the top. A chat we do not have yet (someone new wrote first) is fetched. */
   const onMessage = useCallback(
     (m: Message, meId: string, openId: string | null) => {
+      if (m.sender_id !== meId) markDelivered(m.conversation_id, m.seq) // it reached this device
       const next = applyMessage(chatsRef.current, m, meId, openId)
       if (!next) return reloadChats()
       if (openId === m.conversation_id) seen.current.set(m.conversation_id, m.seq)
       if (next !== chatsRef.current) put(next)
+      if (m.kind === 'system') reloadChats() // a rename or a new member changes the row itself
     },
     [put, reloadChats],
+  )
+  /** A message was edited or erased: the row's preview follows when it was the last one (an erase then asks for the message before it). */
+  const onEdit = useCallback(
+    (c: Change & { conversation_id: string }) => {
+      const next = applyChange(chatsRef.current, c)
+      if (next === chatsRef.current) return
+      put(next)
+      if (c.deleted_at) reloadChats()
+    },
+    [put, reloadChats],
+  )
+  /** My cursors moved on some device (this one or another): the server's unread count for that chat. Not for the open chat, which this screen keeps at 0 until the reader scrolls. */
+  const onReceipt = useCallback(
+    (r: OwnReceipt, openId: string | null) => {
+      if (r.conversation_id === openId || typeof r.unread_count !== 'number') return
+      const c = chatsRef.current.find((x) => x.id === r.conversation_id)
+      if (c && c.unread_count !== r.unread_count) put(chatsRef.current.map((x) => (x === c ? { ...x, unread_count: r.unread_count } : x)))
+    },
+    [put],
   )
   /** The person opened this chat: no unread count on this screen. */
   const markRead = useCallback(
@@ -74,5 +121,5 @@ export function useAppData() {
     },
     [put],
   )
-  return { data, load, reloadChats, setMe, onMessage, markRead }
+  return { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead }
 }

@@ -7,7 +7,7 @@ import { Modal } from '../shared/Modal'
 /** The New menu's three items. The letters (labels keyNewChat, keyNewGroup, keyNewRepo) pick one, but only while this menu is open. */
 export function NewMenuItems() {
   const chat = () => replaceModal({ kind: 'new-chat' })
-  const group = () => replaceModal({ kind: 'soon', topic: 'newGroup' })
+  const group = () => replaceModal({ kind: 'new-group' })
   const repo = () => replaceModal({ kind: 'new-repo-room' })
   return (
     <Menu label={t('menuNew')} shortcuts={{ [t('keyNewChat').toLowerCase()]: chat, [t('keyNewGroup').toLowerCase()]: group, [t('keyNewRepo').toLowerCase()]: repo }}>

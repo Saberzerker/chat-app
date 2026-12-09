@@ -88,6 +88,33 @@ class Members {
         return m.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    /** The caller's cursors and window end, and the chat's newest seq. */
+    record Own(long delivered, long read, Long leftAtSeq, long lastSeq) {}
+
+    /**
+     * Must run inside a transaction. Locks only the caller's member row, not the conversation: receipts must not queue
+     * behind (or hold up) message sends, and two receipts from one person queue on their own row. A leave takes the same
+     * row, so after the wait this sees left_at_seq. last_seq is read without the conversation lock: it only grows, and
+     * anything the caller has seen was committed before this statement started. 404 if the caller never belonged.
+     */
+    Own lockOwn(UUID chat, UUID me) {
+        return db.sql("""
+                select m.delivered_seq, m.read_seq, m.left_at_seq, c.last_seq from public.conversation_members m
+                join public.conversations c on c.id = m.conversation_id
+                where m.conversation_id = :c and m.user_id = :u for update of m""")
+                .param("c", chat).param("u", me)
+                .query((rs, i) -> new Own(rs.getLong(1), rs.getLong(2), rs.getObject(3, Long.class), rs.getLong(4))).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** What the sender's ticks depend on: one other member who is still in. */
+    record Cursor(java.time.Instant joinedAt, long delivered, long read) {}
+
+    List<Cursor> othersStillIn(UUID chat, UUID me) {
+        return db.sql("select joined_at, delivered_seq, read_seq from public.conversation_members where conversation_id = :c and user_id <> :u and left_at_seq is null")
+                .param("c", chat).param("u", me).query((rs, i) -> new Cursor(rs.getTimestamp(1).toInstant(), rs.getLong(2), rs.getLong(3))).list();
+    }
+
     /**
      * Who is told about message {@code seq}: everyone whose window holds it, read in the transaction that saved it. Over
      * FANOUT_MAX people the list is empty: big groups fetch instead.

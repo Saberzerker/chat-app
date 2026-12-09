@@ -91,9 +91,55 @@ export const BackIcon = (p: IconProps) => (
     </Svg>
   </span>
 )
+/** The tick under my message: one for sent, two for delivered, two in the accent color for read. */
+export const TickIcon = ({ status, label }: { status: 'sent' | 'delivered' | 'read'; label: string }) => (
+  <svg role="img" aria-label={label} className={status === 'read' ? 'icon-stroke-accent' : 'icon-stroke-muted'} fill="none" height="16" width="16" viewBox="0 0 24 24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d={status === 'sent' ? 'M5 12l4 4 10-10' : 'M2 13l4 4 8-9M10 16l1 1 8-9'} />
+  </svg>
+)
 export const ClockIcon = ({ size = 14 }: IconProps) => (
   <Svg size={size}>
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 7.5V12l3 2" />
+  </Svg>
+)
+export const PanelIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="5" width="16" height="14" rx="2" />
+    <path d="M14.5 5v14" />
+  </Svg>
+)
+export const PlusIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+export const InfoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5M12 8v.01" />
+  </Svg>
+)
+export const EditIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+  </Svg>
+)
+export const CopyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+  </Svg>
+)
+export const TrashIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+  </Svg>
+)
+export const MoreIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    <circle cx="19" cy="12" r="1.4" fill="currentColor" />
   </Svg>
 )

@@ -2,8 +2,11 @@ package com.chatapp.realtime;
 
 import com.chatapp.chat.ChatChanged;
 import com.chatapp.chat.JoinRequestChanged;
+import com.chatapp.chat.MessageChanged;
 import com.chatapp.chat.MessageCreated;
+import com.chatapp.chat.ReceiptsChanged;
 import com.chatapp.chat.RepoActivityChanged;
+import com.chatapp.chat.TypingChanged;
 import com.chatapp.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
@@ -41,9 +44,14 @@ public class RealtimeAnnouncer {
     /** Announcements waiting for a free thread; the rest are dropped. At most about 16 KB each. */
     static final int QUEUE = 200;
     public static final String EVENT = "message.created";
+    public static final String UPDATED_EVENT = "message.updated";
+    public static final String DELETED_EVENT = "message.deleted";
+    public static final String TYPING_EVENT = "typing";
     public static final String CHAT_EVENT = "chat.updated";
     public static final String JOIN_EVENT = "join_request.updated";
     public static final String ACTIVITY_EVENT = "repo_activity";
+    public static final String RECEIPT_EVENT = "receipt.updated";
+    public static final String MEMBER_RECEIPT_EVENT = "receipt.member_updated";
     /** Entries per broadcast call. */
     static final int BATCH = 100;
     private static final Logger log = LoggerFactory.getLogger(RealtimeAnnouncer.class);
@@ -76,6 +84,23 @@ public class RealtimeAnnouncer {
         queue(e.memberIds().stream().map(id -> entry(id, EVENT, e.message())).toList());
     }
 
+    /** An edit or an erase. The erase payload is ids and times only; the old text is never sent again. */
+    @EventListener
+    void on(MessageChanged e) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("id", e.messageId());
+        payload.put("conversation_id", e.conversationId());
+        payload.put("seq", e.seq());
+        if (e.deleted()) {
+            payload.put("deleted_at", e.deletedAt());
+        } else {
+            payload.put("content", e.content());
+            payload.put("edited_at", e.editedAt());
+        }
+        payload.put("change_seq", e.changeSeq());
+        queue(e.memberIds().stream().map(id -> entry(id, e.deleted() ? DELETED_EVENT : UPDATED_EVENT, payload)).toList());
+    }
+
     /** A group changed: each person gets their own entry as {@code chat.updated} (a removed person's carries left_at_seq). */
     @EventListener
     void on(ChatChanged e) {
@@ -92,6 +117,28 @@ public class RealtimeAnnouncer {
     @EventListener
     void on(RepoActivityChanged e) {
         queue(e.to().stream().map(id -> entry(id, ACTIVITY_EVENT, e.payload())).toList());
+    }
+
+    /**
+     * The person's own devices get {@code receipt.updated} (their cursors and unread count); each person in tickRecipients gets
+     * {@code receipt.member_updated} (this person's cursors: the client updates the ticks of its own messages from them).
+     */
+    @EventListener
+    void on(ReceiptsChanged e) {
+        List<Map<String, Object>> entries = new java.util.ArrayList<>();
+        entries.add(entry(e.userId(), RECEIPT_EVENT, Map.of("conversation_id", e.conversationId(), "delivered_seq", e.deliveredSeq(),
+                "read_seq", e.readSeq(), "unread_count", e.unreadCount())));
+        Map<String, Object> tick = Map.of("conversation_id", e.conversationId(), "user_id", e.userId(),
+                "delivered_seq", e.deliveredSeq(), "read_seq", e.readSeq());
+        e.tickRecipients().forEach(id -> entries.add(entry(id, MEMBER_RECEIPT_EVENT, tick)));
+        queue(entries);
+    }
+
+    /** One entry on the chat's own channel: everyone who has the chat open (and may listen there) hears it, whoever typed included. */
+    @EventListener
+    void on(TypingChanged e) {
+        queue(List.of(Map.of("topic", "chat:" + e.conversationId(), "event", TYPING_EVENT, "private", true,
+                "payload", Map.of("conversation_id", e.conversationId(), "user_id", e.userId(), "is_typing", e.typing()))));
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {

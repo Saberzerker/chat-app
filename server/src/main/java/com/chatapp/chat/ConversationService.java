@@ -6,6 +6,7 @@ import com.chatapp.chat.Api.Member;
 import com.chatapp.chat.Api.Started;
 import com.chatapp.profile.ProfileService;
 import com.chatapp.profile.PublicProfile;
+import com.chatapp.sandbox.Wall;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -32,12 +33,14 @@ class ConversationService {
     private final Members members;
     private final ProfileService profiles;
     private final JsonMapper json;
+    private final Wall wall;
 
-    ConversationService(JdbcClient db, Members members, ProfileService profiles, JsonMapper json) {
+    ConversationService(JdbcClient db, Members members, ProfileService profiles, JsonMapper json, Wall wall) {
         this.db = db;
         this.members = members;
         this.profiles = profiles;
         this.json = json;
+        this.wall = wall;
     }
 
     /** Finds or makes the 1-1 between the caller and other. Safe when both start at once: direct_key is unique. */
@@ -47,9 +50,7 @@ class ConversationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot chat with yourself");
         }
         profiles.ensureExists(me);
-        if (!db.sql("select exists (select 1 from public.profiles where id = :id)").param("id", other).query(Boolean.class).single()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user");
-        }
+        wall.require(me, other); // also 404 when the other person does not exist
         String key = me.compareTo(other) < 0 ? me + ":" + other : other + ":" + me;
         // If the other side is inserting the same key right now, this waits for them, then does nothing.
         Optional<UUID> made = db.sql("""
@@ -89,12 +90,13 @@ class ConversationService {
         String type = (String) row[0];
         Long leftAt = (Long) row[3];
         List<Member> people = !"direct".equals(type) && leftAt != null ? snapshot(id, leftAt) : db.sql("""
-                select p.id, p.username, p.display_name, p.avatar_path, m.role
+                select p.id, p.username, p.display_name, p.avatar_path, p.github_username, m.role, m.delivered_seq, m.read_seq, m.joined_at
                 from public.conversation_members m join public.profiles p on p.id = m.user_id
                 where m.conversation_id = :id and (:direct or m.left_at_seq is null) order by m.joined_at, p.id""")
                 .param("id", id).param("direct", "direct".equals(type))
                 .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"),
-                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("role")))
+                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("role"),
+                        rs.getLong("delivered_seq"), rs.getLong("read_seq"), instant(rs, "joined_at")))
                 .list();
         return new Conversation(id, type, (Instant) row[1], people, (String) row[4], (Boolean) row[2], leftAt, (Api.Repo) row[5]);
     }
@@ -119,9 +121,9 @@ class ConversationService {
         }
         Map<UUID, Member> found = new LinkedHashMap<>();
         if (!roles.isEmpty()) {
-            db.sql("select id, username, display_name, avatar_path from public.profiles where id in (:ids)").param("ids", roles.keySet())
+            db.sql("select id, username, display_name, avatar_path, github_username from public.profiles where id in (:ids)").param("ids", roles.keySet())
                     .query((rs, i) -> new Member(rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("display_name"),
-                            rs.getString("avatar_path"), roles.get(rs.getObject("id", UUID.class))))
+                            rs.getString("avatar_path"), rs.getString("github_username"), roles.get(rs.getObject("id", UUID.class)), null, null, null))
                     .list().forEach(m -> found.put(m.id(), m));
         }
         return roles.keySet().stream().filter(found::containsKey).map(found::get).toList();
@@ -139,8 +141,8 @@ class ConversationService {
         return db.sql("""
                 select c.id, c.type, c.created_at, me.left_at_seq, """ + " " + Members.NAME_AS_SEEN + " " + """
                 as name,
-                       p.id as other_id, p.username, p.display_name, p.avatar_path,
-                       lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at,
+                       p.id as other_id, p.username, p.display_name, p.avatar_path, p.github_username,
+                       lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at, lm.edited_at as m_edited_at,
                        coalesce(u.n, 0) as unread
                 from public.conversation_members me
                 join public.conversations c on c.id = me.conversation_id
@@ -163,9 +165,9 @@ class ConversationService {
                     Message last = rs.getObject("m_id") == null ? null : new Message(rs.getObject("m_id", UUID.class),
                             rs.getObject("id", UUID.class), rs.getObject("sender_id", UUID.class), rs.getLong("seq"),
                             rs.getObject("client_id", UUID.class), rs.getString("kind"), rs.getString("content"),
-                            instant(rs, "m_created_at"));
+                            instant(rs, "m_created_at"), null, instant(rs, "m_edited_at"), null, null);
                     PublicProfile other = rs.getObject("other_id") == null ? null : new PublicProfile(rs.getObject("other_id", UUID.class),
-                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"));
+                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"));
                     return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
                             last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class));
                 })

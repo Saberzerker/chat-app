@@ -47,11 +47,21 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   )
 }
 
-/** A message's text as bubbles and code cards. `bubble` is the class string of the bubble; plain text is one bubble like before. */
-export function MessageBody({ content, bubble }: { content: string; bubble: string }) {
-  return parseMessage(content).map((b, i) =>
-    b.t === 'code' ? <CodeBlock key={i} lang={b.lang} code={b.code} /> : (
-      <div key={i} className={bubble} dir="auto">{inline(b.kids)}</div>
+/**
+ * A message's text as bubbles and code cards. `bubble` is the class string of the bubble; plain text is one bubble like before.
+ * `lead` (the sender's name) goes in the first bubble and `tail` (the "edited" mark) in the last; a code card at either end gets a bubble of its own for it.
+ */
+export function MessageBody({ content, bubble, lead, tail }: { content: string; bubble: string; lead?: ReactNode; tail?: ReactNode }) {
+  const blocks = parseMessage(content)
+  const last = blocks.length - 1
+  const own = (key: string, kids: ReactNode) => (kids ? <div key={key} className={bubble} dir="auto">{kids}</div> : null)
+  return [
+    blocks[0]?.t === 'code' ? own('lead', lead) : null,
+    ...blocks.map((b, i) =>
+      b.t === 'code' ? <CodeBlock key={i} lang={b.lang} code={b.code} /> : (
+        <div key={i} className={bubble} dir="auto">{i === 0 && lead}{inline(b.kids)}{i === last && tail}</div>
+      ),
     ),
-  )
+    blocks[last]?.t === 'code' ? own('tail', tail) : null,
+  ]
 }

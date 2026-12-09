@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -82,12 +83,27 @@ class ChatController {
         }
     }
 
+    /** At least one of the two, each a whole number from 0. A value past the newest visible message is cut to it. */
+    record ReceiptRequest(@Min(0) Long deliveredSeq, @Min(0) Long readSeq) {
+        @AssertTrue
+        boolean isUsable() {
+            return deliveredSeq != null || readSeq != null;
+        }
+    }
+
+    record TypingRequest(@NotNull Boolean isTyping) {}
+
+    private final TypingService typing;
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
+    private final ReceiptService receipts;
     private final RepoRoomService repoRooms;
 
-    ChatController(ConversationService conversations, MessageService messages, GroupService groups, RepoRoomService repoRooms) {
+    ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing,
+            RepoRoomService repoRooms) {
+        this.typing = typing;
+        this.receipts = receipts;
         this.repoRooms = repoRooms;
         this.conversations = conversations;
         this.messages = messages;
@@ -157,6 +173,19 @@ class ChatController {
     ResponseEntity<Message> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody SendRequest body) {
         Sent s = messages.send(me(jwt), id, body.clientId(), body.content());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.message());
+    }
+
+    /** Raises the caller's delivered and/or read cursor; answers with both as stored. 403 once the caller left. */
+    @PutMapping("/{id}/receipts")
+    Api.Cursors receipts(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody ReceiptRequest body) {
+        return receipts.update(me(jwt), id, body.deliveredSeq(), body.readSeq());
+    }
+
+    /** Relays "is typing" to the chat's other members over Realtime. 204 also when a repeat was dropped. 404 not a member, 403 left. */
+    @PostMapping("/{id}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody TypingRequest body) {
+        typing.typing(me(jwt), id, body.isTyping());
     }
 
     private static UUID me(Jwt jwt) {

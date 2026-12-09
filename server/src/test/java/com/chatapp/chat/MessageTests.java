@@ -38,7 +38,7 @@ class MessageTests extends ChatTestBase {
         JsonNode m1 = body(send(a, chat, cid, "one").andExpect(status().isCreated()));
         JsonNode m2 = body(send(b, chat, "two").andExpect(status().isCreated()));
         assertThat(m1.propertyNames()).containsExactlyInAnyOrder(
-                "id", "conversation_id", "sender_id", "seq", "client_id", "kind", "content", "created_at");
+                "id", "conversation_id", "sender_id", "seq", "client_id", "kind", "content", "created_at", "status", "edited_at", "deleted_at", "changed_seq");
         assertThat(m1.get("seq").asLong()).isEqualTo(1);
         assertThat(m2.get("seq").asLong()).isEqualTo(2);
         assertThat(m1.get("client_id").asString()).isEqualTo(cid.toString());
@@ -220,7 +220,7 @@ class MessageTests extends ChatTestBase {
         seed(chat, a, 120);
         String m = BASE + chat + "/messages";
         JsonNode latest = body(getAs(b, m).andExpect(status().isOk()));
-        assertThat(latest.propertyNames()).containsExactlyInAnyOrder("messages", "has_more");
+        assertThat(latest.propertyNames()).containsExactlyInAnyOrder("messages", "has_more", "change_seq");
         assertThat(latest.get("has_more").asBoolean()).isTrue();
         assertThat(seqs(getAs(b, m))).isEqualTo(range(71, 120));
         assertThat(seqs(getAs(b, m + "?before=71"))).isEqualTo(range(21, 70));

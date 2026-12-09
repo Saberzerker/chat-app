@@ -10,6 +10,7 @@ import com.chatapp.chat.JoinRequestChanged.Payload;
 import com.chatapp.chat.Members.Locked;
 import com.chatapp.github.RepoService;
 import com.chatapp.profile.ProfileService;
+import com.chatapp.sandbox.Wall;
 import com.chatapp.profile.PublicProfile;
 import java.time.Instant;
 import java.util.LinkedHashSet;
@@ -49,9 +50,10 @@ class RepoRoomService {
     private final ProfileService profiles;
     private final RepoService github;
     private final TransactionTemplate tx;
+    private final Wall wall;
 
     RepoRoomService(JdbcClient db, Members members, GroupService groups, ConversationService conversations, ProfileService profiles,
-            RepoService github, TransactionTemplate tx) {
+            RepoService github, TransactionTemplate tx, Wall wall) {
         this.db = db;
         this.members = members;
         this.groups = groups;
@@ -59,6 +61,7 @@ class RepoRoomService {
         this.profiles = profiles;
         this.github = github;
         this.tx = tx;
+        this.wall = wall;
     }
 
     // ---- creating ----
@@ -103,6 +106,8 @@ class RepoRoomService {
         if (isActiveMember(chat, me)) {
             return new Preview(chat, "repo", repo, true, "none", null, null);
         }
+        profiles.ensureExists(me); // the wall rule needs the caller's profile
+        requireSameSide(me, chat);
         var last = db.sql("""
                 select id, status, decided_at + (:d * interval '1 day') as retry_at from public.join_requests
                 where conversation_id = :c and user_id = :me order by created_at desc limit 1""")
@@ -131,6 +136,7 @@ class RepoRoomService {
             if (isActiveMember(chat, me)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Already a member");
             }
+            requireSameSide(me, chat);
             var open = db.sql("select id from public.join_requests where conversation_id = :c and user_id = :me and status = 'pending'")
                     .param("c", chat).param("me", me).query(UUID.class).optional();
             if (open.isPresent()) {
@@ -229,12 +235,17 @@ class RepoRoomService {
 
     // ---- helpers ----
 
-    private static final String REQUEST = "select r.id, r.conversation_id, r.status, r.created_at, r.decided_at, p.id as pid, p.username, p.display_name, p.avatar_path"
+    /** A room belongs to its creator's side of the sandbox wall: anyone on the other side gets 404, as if there were no room. */
+    private void requireSameSide(UUID me, UUID chat) {
+        wall.require(me, db.sql("select created_by from public.conversations where id = :c").param("c", chat).query(UUID.class).single());
+    }
+
+    private static final String REQUEST = "select r.id, r.conversation_id, r.status, r.created_at, r.decided_at, p.id as pid, p.username, p.display_name, p.avatar_path, p.github_username"
             + " from public.join_requests r join public.profiles p on p.id = r.user_id";
 
     private static JoinRequest mapRequest(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new JoinRequest(rs.getObject("id", UUID.class), rs.getObject("conversation_id", UUID.class),
-                new PublicProfile(rs.getObject("pid", UUID.class), rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path")),
+                new PublicProfile(rs.getObject("pid", UUID.class), rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username")),
                 rs.getString("status"), ConversationService.instant(rs, "created_at"), ConversationService.instant(rs, "decided_at"));
     }
 

@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.chatapp.support.CountingProxy;
 import com.chatapp.support.LocalSupabase;
-import java.util.UUID;
+import com.chatapp.support.Sandboxes;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,21 +47,34 @@ class DemoCallCountTests {
     @AfterAll
     static void cleanUp() {
         proxy.close();
-        DemoLoginTests.wipe();
+        Sandboxes.deleteAll();
     }
 
+    String key;
+
     int login(String name) {
-        return callWithBody(port, "POST", "/api/v1/auth/demo", "{\"username\":\"" + name + "\"}", "Origin", SITE).statusCode();
+        var h = new java.util.ArrayList<>(java.util.List.of("Origin", SITE, "X-Forwarded-For", "10.9.8." + (int) (Math.random() * 250)));
+        if (key != null) {
+            h.addAll(java.util.List.of("Cookie", "__Host-sandbox=" + key));
+        }
+        var r = callWithBody(port, "POST", "/api/v1/auth/demo", "{\"username\":\"" + name + "\"}", h.toArray(String[]::new));
+        String set = com.chatapp.support.AuthHttp.setCookie(r, "__Host-sandbox");
+        if (set != null) {
+            key = com.chatapp.support.AuthHttp.cookieValue(set);
+        }
+        return r.statusCode();
     }
 
     @Test
-    void aNormalLoginIsTwoSupabaseCallsAndTheSecretKeyOnlyGoesToTheAdminApi() {
-        DemoLoginTests.wipe();
-        assertThat(login("alice")).isEqualTo(200); // first use: also makes the two accounts
-        assertThat(login("bob")).isEqualTo(200);
+    void aFirstVisitIsFourSupabaseCallsAndLaterLoginsTwoAndTheSecretKeyOnlyGoesToTheAdminApi() {
+        Sandboxes.deleteAll();
         proxy.seen.clear();
-        assertThat(login("alice")).isEqualTo(200);
+        assertThat(login("alice")).isEqualTo(200); // new sandbox: two accounts made, then the login
+        assertThat(proxy.seen).extracting(s -> s.method() + " " + s.path()).containsExactly(
+                "POST /auth/v1/admin/users", "POST /auth/v1/admin/users", "POST /auth/v1/admin/generate_link", "POST /auth/v1/verify");
+        proxy.seen.clear();
         assertThat(login("bob")).isEqualTo(200);
+        assertThat(login("alice")).isEqualTo(200);
         assertThat(proxy.seen).extracting(s -> s.method() + " " + s.path()).containsExactly(
                 "POST /auth/v1/admin/generate_link", "POST /auth/v1/verify",
                 "POST /auth/v1/admin/generate_link", "POST /auth/v1/verify");
@@ -70,16 +83,6 @@ class DemoCallCountTests {
             assertThat(s.apikey()).isEqualTo(admin ? SECRET_KEY : PUBLISHABLE_KEY);
             assertThat(String.valueOf(s.authorization())).doesNotContain(SECRET_KEY);
         }
-    }
-
-    @Test
-    void theVeryFirstLoginMakesTheAccountsAndNothingElseIsLeftBehind() {
-        DemoLoginTests.wipe();
-        proxy.seen.clear();
-        // The server already knows the accounts from the test above or not; either way the count stays small.
-        assertThat(login("alice")).isEqualTo(200);
-        assertThat(proxy.seen.size()).isLessThanOrEqualTo(8);
         assertThat(LocalSupabase.count("select count(*) from auth.users where email like '%@demo.chat-app.invalid'")).isEqualTo(2);
-        assertThat(UUID.randomUUID()).isNotNull();
     }
 }

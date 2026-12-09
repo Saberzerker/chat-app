@@ -10,7 +10,12 @@ final class Api {
 
     private Api() {}
 
-    record Member(UUID id, String username, String displayName, String avatarPath, String role) {}
+    /** The cursors and joined_at let a client work out ticks (see Receipts.status); null for someone listed from a leaver's snapshot. */
+    record Member(UUID id, String username, String displayName, String avatarPath, String githubUsername, String role,
+            Long deliveredSeq, Long readSeq, Instant joinedAt) {}
+
+    /** What PUT /receipts answers: the caller's cursors as stored now. */
+    record Cursors(long deliveredSeq, long readSeq) {}
 
     /** repo is set for repo rooms only. name and history_open are null in a 1-1 (history_open too for someone who left); left_at_seq is null while you are in. */
     record Conversation(UUID id, String type, Instant createdAt, List<Member> members, String name, Boolean historyOpen, Long leftAtSeq, Repo repo) {}
@@ -22,7 +27,11 @@ final class Api {
     record ListItem(UUID id, String type, Instant createdAt, PublicProfile otherUser, Message lastMessage, long unreadCount,
             String name, Long leftAtSeq) {}
 
-    record Page(List<Message> messages, boolean hasMore) {}
+    /** changeSeq: the chat's change counter as it was before these messages were read; keep it and ask GET /changes?since= on reconnect. */
+    record Page(List<Message> messages, boolean hasMore, long changeSeq) {}
+
+    /** What GET /changes answers: edited or erased messages (one entry each, as they are now), and the counter to ask from next time. */
+    record Changes(List<Message> messages, boolean hasMore, long changeSeq) {}
 
     record Started(Conversation conversation, boolean created) {}
 

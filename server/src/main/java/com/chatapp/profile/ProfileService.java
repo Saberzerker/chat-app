@@ -23,18 +23,16 @@ public class ProfileService {
     static final int USER_SEARCH_LIMIT = 20;
     private static final int USERNAME_MAX = 39;
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
-    /** The demo accounts' names: nobody else may have them (the database refuses too), whatever their GitHub login. */
-    private static final java.util.Set<String> RESERVED = java.util.Set.of("alice", "bob");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private static final String COLUMNS = """
-            id, username, github_username, display_name, avatar_path, bio, dnd_message,
-            app_language, message_language, dnd, last_seen_at, created_at""";
+            id, username, github_username, display_name, avatar_path, bio, status, dnd_message,
+            app_language, message_language, dnd, sandbox_id is not null as demo, last_seen_at, created_at""";
     private static final RowMapper<Profile> PROFILE = (rs, i) -> new Profile(
             rs.getObject("id", UUID.class), rs.getString("username"), rs.getString("github_username"),
-            rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("bio"),
+            rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("bio"), rs.getString("status"),
             rs.getString("dnd_message"), rs.getString("app_language"), rs.getString("message_language"),
-            rs.getBoolean("dnd"),
+            rs.getBoolean("dnd"), rs.getBoolean("demo"),
             rs.getTimestamp("last_seen_at") == null ? null : rs.getTimestamp("last_seen_at").toInstant(),
             rs.getTimestamp("created_at").toInstant());
 
@@ -57,6 +55,11 @@ public class ProfileService {
         if (existing.isPresent()) {
             return existing.get();
         }
+        // A demo account gets its profile from its sandbox. One without (a half-finished cleanup) must not become a real person.
+        if (db.sql("select exists (select 1 from auth.users where id = :id and raw_app_meta_data ->> 'demo_sandbox' is not null)")
+                .param("id", userId).query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "This demo has ended");
+        }
         // Trusted data only: auth.identities is written by Supabase after the provider login.
         // user_metadata is editable by the user, so it is never read here.
         var identity = db.sql("""
@@ -76,7 +79,7 @@ public class ProfileService {
 
         for (int attempt = 0; attempt < 10; attempt++) {
             String username = github == null ? "user-" + random(8)
-                    : attempt == 0 && !RESERVED.contains(github) ? github
+                    : attempt == 0 ? github
                     : github.substring(0, Math.min(github.length(), USERNAME_MAX - 5)) + "-" + random(4);
             try {
                 db.sql("""
@@ -110,6 +113,7 @@ public class ProfileService {
                 update public.profiles set
                   display_name = coalesce(cast(:displayName as text), display_name),
                   bio = case when cast(:bio as text) is null then bio else nullif(cast(:bio as text), '') end,
+                  status = case when cast(:status as text) is null then status else nullif(cast(:status as text), '') end,
                   dnd_message = case when cast(:dndMessage as text) is null then dnd_message else nullif(cast(:dndMessage as text), '') end,
                   app_language = coalesce(cast(:appLanguage as text), app_language),
                   message_language = case when cast(:messageLanguage as text) is null then message_language else nullif(cast(:messageLanguage as text), '') end,
@@ -118,6 +122,7 @@ public class ProfileService {
                 .param("id", userId)
                 .param("displayName", p.displayName() == null ? null : p.displayName().strip(), java.sql.Types.VARCHAR)
                 .param("bio", p.bio(), java.sql.Types.VARCHAR)
+                .param("status", p.status(), java.sql.Types.VARCHAR)
                 .param("dndMessage", p.dndMessage(), java.sql.Types.VARCHAR)
                 .param("appLanguage", p.appLanguage(), java.sql.Types.VARCHAR)
                 .param("messageLanguage", p.messageLanguage(), java.sql.Types.VARCHAR)
@@ -126,13 +131,50 @@ public class ProfileService {
         return find(userId).orElseThrow();
     }
 
+    /** What any logged-in user may see of one person; empty when there is no such id. */
+    Optional<UserCard> card(UUID id) {
+        return db.sql("select id, username, display_name, avatar_path, github_username, bio, status from public.profiles where id = :id")
+                .param("id", id)
+                .query((ResultSet rs, int i) -> new UserCard(rs.getObject("id", UUID.class), rs.getString("username"),
+                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("bio"), rs.getString("status")))
+                .optional();
+    }
+
+    /**
+     * Copies the GitHub photo and login from the trusted GitHub identity (never user_metadata). The database check allows only
+     * https://avatars.githubusercontent.com addresses, so anything else is dropped here. Other providers: photo untouched.
+     */
+    /** The caller's profile after the sync (created on first use). A photo that is not GitHub's (an upload) is kept. */
+    Profile meSynced(UUID id) {
+        getOrCreate(id);
+        syncAvatar(id);
+        return find(id).orElseThrow();
+    }
+
+    private void syncAvatar(UUID id) {
+        db.sql("""
+                update public.profiles p set avatar_path = case
+                  when p.avatar_path is not null and p.avatar_path !~ '^https://avatars\\.githubusercontent\\.com/[A-Za-z0-9._~/%-]+(\\?[A-Za-z0-9._~%=&-]*)?$' then p.avatar_path
+                  else (
+                  select case when i.identity_data ->> 'avatar_url' ~ '^https://avatars\\.githubusercontent\\.com/[A-Za-z0-9._~/%-]+(\\?[A-Za-z0-9._~%=&-]*)?$'
+                              and char_length(i.identity_data ->> 'avatar_url') <= 300
+                         then i.identity_data ->> 'avatar_url' end
+                  from auth.identities i where i.user_id = p.id and i.provider = 'github' order by i.created_at limit 1) end,
+                  github_username = (
+                  select case when i.identity_data ->> 'user_name' ~ '^[A-Za-z0-9][A-Za-z0-9-]{0,38}$' then lower(i.identity_data ->> 'user_name') end
+                  from auth.identities i where i.user_id = p.id and i.provider = 'github' order by i.created_at limit 1)
+                where p.id = :id and exists (select 1 from auth.identities i where i.user_id = p.id and i.provider = 'github')""")
+                .param("id", id).update();
+    }
+
     /** Other users matching q (username or display name); an empty q lists the featured account first. */
     List<PublicProfile> search(UUID caller, String q) {
+        ensureExists(caller); // the wall rule needs the caller's profile
         String term = q.strip().toLowerCase(Locale.ROOT);
         String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return db.sql("""
-                select id, username, display_name, avatar_path from public.profiles
-                where id <> :caller
+                select id, username, display_name, avatar_path, github_username from public.profiles
+                where id <> :caller and private.same_sandbox(:caller, id)
                   and (:q = '' or username like :contains escape '\\' or lower(display_name) like :contains escape '\\')
                 order by (:q = '' and username = :featured) desc, (username like :prefix escape '\\') desc, username
                 limit :limit""")
@@ -140,7 +182,7 @@ public class ProfileService {
                 .param("contains", "%" + escaped + "%").param("prefix", escaped + "%")
                 .param("featured", featuredUsername).param("limit", USER_SEARCH_LIMIT)
                 .query((ResultSet rs, int i) -> new PublicProfile(rs.getObject("id", UUID.class),
-                        rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path")))
+                        rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username")))
                 .list();
     }
 

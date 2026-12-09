@@ -26,15 +26,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The real attack on the shared demo accounts: a visitor logged in as Alice calls Supabase's own PUT /auth/v1/user with
+ * The real attack on demo accounts: a visitor logged in as Alice calls Supabase's own PUT /auth/v1/user with
  * a huge "data". Supabase copies user_metadata into every access token, so tokens would outgrow Tomcat's 8 KB header
- * limit and Alice would be locked out for everyone. The migration 20261208025000 keeps the metadata empty.
+ * limit and Alice would be locked out. The trigger from migration 20261208025000 (marker moved to app_metadata by 20261208026000) keeps the metadata empty.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DemoMetadataAttackTests {
 
     static final String SITE = "http://localhost:5173";
-    static final UUID ALICE = UUID.fromString("a11ce000-0000-4000-8000-000000000001");
     static final SupabaseTestUsers users = new SupabaseTestUsers();
 
     @LocalServerPort
@@ -54,10 +53,22 @@ class DemoMetadataAttackTests {
     @AfterAll
     static void cleanUp() {
         users.deleteAll();
+        com.chatapp.support.Sandboxes.deleteAll();
     }
 
+    String key;
+    final String ip = "10.7." + (int) (Math.random() * 250) + "." + (int) (Math.random() * 250);
+
     HttpResponse<String> demoAlice() {
-        return callWithBody(port, "POST", "/api/v1/auth/demo", "{\"username\":\"alice\"}", "Origin", SITE);
+        var h = new java.util.ArrayList<>(java.util.List.of("Origin", SITE, "X-Forwarded-For", ip));
+        if (key != null) {
+            h.addAll(java.util.List.of("Cookie", "__Host-sandbox=" + key));
+        }
+        var r = callWithBody(port, "POST", "/api/v1/auth/demo", "{\"username\":\"alice\"}", h.toArray(String[]::new));
+        if (setCookie(r, "__Host-sandbox") != null) {
+            key = cookieValue(setCookie(r, "__Host-sandbox"));
+        }
+        return r;
     }
 
     void assertAliceWorks(HttpResponse<String> login) {
@@ -79,7 +90,7 @@ class DemoMetadataAttackTests {
         var attack = LocalSupabase.request("PUT", "/auth/v1/user", PUBLISHABLE_KEY, token,
                 "{\"data\":{\"junk\":\"" + "x".repeat(20_000) + "\"}}");
         assertThat(attack.statusCode()).as("Supabase itself accepts or refuses; either way Alice must keep working").isLessThan(500);
-        assertThat(count("select count(*) from auth.users where id = ? and length(raw_user_meta_data::text) > 100", ALICE)).isZero();
+        assertThat(count("select count(*) from auth.users where raw_app_meta_data ->> 'demo_sandbox' is not null and length(raw_user_meta_data::text) > 100")).isZero();
 
         // Refresh with the old session, and a new demo login: both still give a token the API accepts.
         var refreshed = call(port, "POST", "/api/v1/auth/refresh", "Origin", SITE, "Cookie", "__Host-refresh=" + cookie);

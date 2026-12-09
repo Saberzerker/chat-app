@@ -3,6 +3,7 @@ package com.chatapp.chat;
 import com.chatapp.chat.Api.Conversation;
 import com.chatapp.chat.Members.Locked;
 import com.chatapp.profile.ProfileService;
+import com.chatapp.sandbox.Wall;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -41,9 +42,10 @@ class GroupService {
     private final ProfileService profiles;
     private final TransactionTemplate tx;
     private final JsonMapper json;
+    private final Wall wall;
 
     GroupService(JdbcClient db, Members members, MessageService messages, ConversationService conversations,
-            ProfileService profiles, TransactionTemplate tx, JsonMapper json) {
+            ProfileService profiles, TransactionTemplate tx, JsonMapper json, Wall wall) {
         this.db = db;
         this.members = members;
         this.messages = messages;
@@ -51,6 +53,7 @@ class GroupService {
         this.profiles = profiles;
         this.tx = tx;
         this.json = json;
+        this.wall = wall;
     }
 
     /** Runs the change in a transaction, then publishes what it collected. A failure rolls everything back and publishes nothing. */
@@ -67,7 +70,7 @@ class GroupService {
         UUID[] chat = new UUID[1];
         run(events -> {
             if (!others.isEmpty()) {
-                requireProfiles(others);
+                wall.requireAll(me, others); // 404 for anyone on the other side of the wall or missing
             }
             chat[0] = db.sql("insert into public.conversations (type, name, history_open, created_by) values ('group', :n, :h, :me) returning id")
                     .param("n", name).param("h", historyOpen).param("me", me).query(UUID.class).single();
@@ -116,7 +119,7 @@ class GroupService {
 
     /** The adding itself, for a caller that holds the conversation lock as an active admin (an admin's add, or approving a join request). */
     void addLocked(List<Object> events, UUID chat, UUID me, Locked l, Set<UUID> wanted) {
-        requireProfiles(wanted);
+        wall.requireAll(me, wanted); // 404 across the wall or for nobody (also covers approving a join request)
         List<UUID> active = db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null and user_id in (:ids)")
                 .param("c", chat).param("ids", wanted).query(UUID.class).list();
         wanted.removeAll(active);
@@ -216,13 +219,6 @@ class GroupService {
     private long activeAdmins(UUID chat, UUID except) {
         return db.sql("select count(*) from public.conversation_members where conversation_id = :c and role = 'admin' and left_at_seq is null and user_id <> :u")
                 .param("c", chat).param("u", except).query(Long.class).single();
-    }
-
-    private void requireProfiles(Set<UUID> ids) {
-        long found = db.sql("select count(*) from public.profiles where id in (:ids)").param("ids", ids).query(Long.class).single();
-        if (found != ids.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such user");
-        }
     }
 
     /** Saves a system message (needs the conversation lock). The caller then calls tell(), once the member rows are final. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyMessage, mergeList } from './listState'
+import { applyChange, applyMessage, mergeList } from './listState'
 import { item, msg } from './testData'
 
 const at = (id: string, h: number) => item(id, { last_message: msg(1, { conversation_id: id, created_at: new Date(2026, 11, 8, h).toISOString() }) })
@@ -21,6 +21,22 @@ describe('applyMessage', () => {
   })
   test('a chat the list does not have returns null: fetch the list', () => {
     expect(applyMessage(list, msg(1, { conversation_id: 'new' }), 'me', null)).toBeNull()
+  })
+})
+
+describe('applyChange', () => {
+  const list = [item('a', { last_message: msg(2, { id: 'm2', conversation_id: 'a', content: 'old' }) }), item('b', { last_message: msg(1, { id: 'm1', conversation_id: 'b' }) })]
+  test('an edit of the last message patches the preview', () => {
+    const out = applyChange(list, { id: 'm2', conversation_id: 'a', content: 'new', edited_at: '2026-12-09T10:00:00Z' })
+    expect(out[0].last_message).toMatchObject({ content: 'new', edited_at: '2026-12-09T10:00:00Z', seq: 2 })
+    expect(out[1]).toBe(list[1])
+  })
+  test('an erase of the last message clears the preview', () => {
+    expect(applyChange(list, { id: 'm2', conversation_id: 'a', deleted_at: '2026-12-09T10:00:00Z' })[0].last_message).toBeNull()
+  })
+  test('another message, or no real change, leaves the list alone', () => {
+    expect(applyChange(list, { id: 'old', conversation_id: 'a', content: 'x' })).toBe(list)
+    expect(applyChange(list, { id: 'm2', conversation_id: 'a', content: 'old', edited_at: list[0].last_message!.edited_at })).toBe(list)
   })
 })
 

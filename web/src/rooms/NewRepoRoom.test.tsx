@@ -25,7 +25,7 @@ const open = () => render(<AppCtx.Provider value={ctx}><NewRepoRoom /></AppCtx.P
 
 test('a pasted public repo shows its card, and Create room makes the room and shows its invite link', async () => {
   vi.mocked(api.previewRepo).mockResolvedValue(found)
-  vi.mocked(api.createRepoRoom).mockResolvedValue({ id, type: 'repo', members: [] })
+  vi.mocked(api.createRepoRoom).mockResolvedValue({ id, type: 'repo', members: [], name: null })
   const user = userEvent.setup()
   open()
   await user.type(screen.getByLabelText('Repo link'), 'github.com/acme/router')

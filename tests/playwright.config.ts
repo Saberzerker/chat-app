@@ -14,7 +14,9 @@ const config = defineConfig({
   testDir: './e2e',
   // Parallel specs (projects parallel-*) use only their own users. The rest share one server and the database, so
   // scripts/browser-tests.sh runs them after, with --workers=1.
-  workers: 2,
+  // The smoke set (npm run test:smoke) runs only the tests tagged @smoke; the stage-end run runs everything.
+  grep: process.env.E2E_SMOKE ? /@smoke/ : undefined,
+  workers: Number(process.env.E2E_WORKERS ?? 2), // 2 and 6 take about the same time here (288 s vs 276 s); 2 uses about 20 browsers, not 45
   // Chat tests run in real browsers on a busy laptop: give a check longer than the default 5 s.
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -31,17 +33,16 @@ const config = defineConfig({
   projects: [
     // Parallel: each test makes its own people (support/people.ts) and never restarts the server or wipes shared data.
     // The Postgres Changes test changes the global Realtime publication, so it runs alone below.
-    { name: 'parallel-1440', fullyParallel: true, testMatch: [/session\.spec\.ts/, /realtime-announce\.spec\.ts/, /realtime-privacy\.spec\.ts/, /chat\.spec\.ts/, /newchat\.spec\.ts/, /catchup\.spec\.ts/, /offline\.spec\.ts/, /login\.spec\.ts/, /csp\.spec\.ts/, /stage2\.spec\.ts/], grepInvert: /Postgres Changes/, use: { viewport: { width: 1440, height: 900 } } },
-    { name: 'parallel-390', fullyParallel: true, testMatch: [/session\.spec\.ts/, /chat\.spec\.ts/, /newchat\.spec\.ts/, /catchup\.spec\.ts/, /offline\.spec\.ts/, /login\.spec\.ts/, /csp\.spec\.ts/, /stage2\.spec\.ts/], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
-    // Serial (one worker, after the parallel ones): the demo accounts Alice and Bob, which every other test must not share,
-    // the specs that stop and restart the test server, and the global Realtime publication.
-    { name: 'serial-1440', testMatch: [/demo\.spec\.ts/, /connection\.spec\.ts/], use: { viewport: { width: 1440, height: 900 } } },
-    { name: 'serial-390', testMatch: [/demo\.spec\.ts/, /connection\.spec\.ts/], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: 'parallel-1440', fullyParallel: true, testMatch: [/session\.spec\.ts/, /realtime-announce\.spec\.ts/, /realtime-privacy\.spec\.ts/, /realtime-chat-presence\.spec\.ts/, /realtime-rules-sql\.spec\.ts/, /chat\.spec\.ts/, /newchat\.spec\.ts/, /catchup\.spec\.ts/, /offline\.spec\.ts/, /login\.spec\.ts/, /csp\.spec\.ts/, /stage2\.spec\.ts/, /group\.spec\.ts/, /groupedit\.spec\.ts/, /intro\.spec\.ts/, /receipts\.spec\.ts/, /demo\.spec\.ts/], grepInvert: /Postgres Changes/, use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'parallel-390', fullyParallel: true, testMatch: [/session\.spec\.ts/, /chat\.spec\.ts/, /newchat\.spec\.ts/, /catchup\.spec\.ts/, /offline\.spec\.ts/, /login\.spec\.ts/, /csp\.spec\.ts/, /stage2\.spec\.ts/, /group\.spec\.ts/, /groupedit\.spec\.ts/, /intro\.spec\.ts/, /receipts\.spec\.ts/, /demo\.spec\.ts/], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    // Serial (one worker, after the parallel ones): the specs that stop and restart the test server, and the global Realtime publication.
+    { name: 'serial-1440', testMatch: [/connection\.spec\.ts/], use: { viewport: { width: 1440, height: 900 } } },
+    { name: 'serial-390', testMatch: [/connection\.spec\.ts/], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
     { name: 'serial-publication', testMatch: /realtime-privacy\.spec\.ts/, grep: /Postgres Changes/, use: { viewport: { width: 1440, height: 900 } } },
   ],
   webServer: {
     // The built website, as Vercel serves it (vite preview proxies /api like the dev server does).
-    command: 'npm run build && npm run preview -- --port 5173 --strictPort',
+    command: 'node ../tests/support/web-build.mjs && npm run preview -- --port 5173 --strictPort',
     cwd: '../web',
     url: 'http://localhost:5173',
     timeout: 180_000,

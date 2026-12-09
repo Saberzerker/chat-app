@@ -40,7 +40,7 @@ async function pair(browser: Browser, testInfo: TestInfo): Promise<{ alice: Seat
   return { alice, bob }
 }
 
-test('written offline: shown as sending with the banner, then arrives once and in order when the connection is back', async ({ browser }, testInfo) => {
+test('written offline: shown as sending with the banner, then arrives once and in order when the connection is back', { tag: '@smoke' }, async ({ browser }, testInfo) => {
   const { alice, bob } = await pair(browser, testInfo)
   try {
     await alice.context.setOffline(true)

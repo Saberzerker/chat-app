@@ -12,6 +12,7 @@ import com.chatapp.github.Api.Pull;
 import com.chatapp.github.Api.Result;
 import com.chatapp.github.Api.UserRepo;
 import com.chatapp.profile.ProfileService;
+import com.chatapp.sandbox.Wall;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -36,8 +37,10 @@ class RepoController {
     private final RepoService service;
     private final JdbcClient db;
     private final ProfileService profiles;
+    private final Wall wall;
 
-    RepoController(RepoService service, JdbcClient db, ProfileService profiles) {
+    RepoController(RepoService service, JdbcClient db, ProfileService profiles, Wall wall) {
+        this.wall = wall;
         this.service = service;
         this.db = db;
         this.profiles = profiles;
@@ -69,6 +72,10 @@ class RepoController {
             who = UUID.fromString(id);
         } catch (IllegalArgumentException e) {
             throw GitHubFailure.notFound();
+        }
+        profiles.ensureExists(UUID.fromString(jwt.getSubject()));
+        if (!wall.allows(UUID.fromString(jwt.getSubject()), who)) {
+            throw GitHubFailure.notFound(); // same answer as for nobody
         }
         String login = db.sql("select github_username from public.profiles where id = :id").param("id", who).query(String.class).optional().orElse(null);
         if (login == null || login.isBlank()) {

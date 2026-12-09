@@ -4,7 +4,6 @@ import { Button } from './Button'
 import { Modal } from './Modal'
 
 const NAMES = {
-  newGroup: 'newGroup',
   repoRooms: 'repoRooms',
 } as const
 

@@ -40,6 +40,15 @@ class SupabaseDownTests {
     }
 
     @Test
+    void logoutWithASandboxCookieIsStillQuickWhenTheDatabaseIsDownToo() {
+        long t = System.nanoTime();
+        var out = call(port, "POST", "/api/v1/auth/logout", "Origin", SITE, "Cookie", "__Host-sandbox=" + "a".repeat(43));
+        assertThat(out.statusCode()).isEqualTo(204);
+        assertThat(setCookie(out, "__Host-sandbox")).contains("Max-Age=0");
+        assertThat((System.nanoTime() - t) / 1_000_000).isLessThan(5000);
+    }
+
+    @Test
     void loginStillStartsAndTheCallbackFailsWithTheMarker() {
         var start = call(port, "GET", "/api/v1/auth/login/github");
         assertThat(start.statusCode()).isEqualTo(302);

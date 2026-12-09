@@ -22,7 +22,12 @@ public final class SupabaseTestUsers {
 
     /** Pretends the user logged in with GitHub: Supabase stores this identity after the real login. */
     public static void addGithubIdentity(UUID userId, String login, String fullName) {
-        String data = "{\"user_name\":\"" + login + "\",\"full_name\":\"" + fullName + "\"}";
+        addGithubIdentity(userId, login, fullName, null);
+    }
+
+    public static void addGithubIdentity(UUID userId, String login, String fullName, String avatarUrl) {
+        String data = "{\"user_name\":\"" + login + "\",\"full_name\":\"" + fullName + "\""
+                + (avatarUrl == null ? "" : ",\"avatar_url\":\"" + avatarUrl + "\"") + "}";
         LocalSupabase.exec("insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at) "
                 + "values (?, ?, ?::jsonb, 'github', now(), now(), now())", "gh-" + UUID.randomUUID(), userId, data);
     }

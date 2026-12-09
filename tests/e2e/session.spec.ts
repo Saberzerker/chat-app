@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createSession } from '../support/supabase'
 import { startServer } from '../support/server'
+import { apiPort } from '../support/local'
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
 // GitHub and Google cannot run here, so a real Supabase session stands in for the login: its refresh token is planted
@@ -86,7 +87,7 @@ test('starting a login stores the short Lax cookie, and a cancelled login lands 
   // The browser is sent to Supabase's login address; with GitHub off locally it stops there, which is all we need.
   await page.goto('/api/v1/auth/login/github?return_to=%2Fchat%2F1')
   const u = new URL(page.url())
-  expect(u.origin + u.pathname).toBe('http://127.0.0.1:55321/auth/v1/authorize')
+  expect(u.origin + u.pathname).toBe(`http://127.0.0.1:${apiPort()}/auth/v1/authorize`)
   expect(u.searchParams.get('redirect_to')).toBe('http://localhost:5173/api/v1/auth/callback')
   expect(u.searchParams.get('scopes')).toBeNull()
   expect(u.searchParams.get('code_challenge')).toHaveLength(43)

@@ -37,7 +37,7 @@ test('a code block shows its language and Copy copies the code', async () => {
 function Box() {
   const [v, setV] = useState('hello world')
   const ref = useRef<HTMLTextAreaElement>(null)
-  return <Composer name="Bob" value={v} onChange={setV} onSend={() => true} disabled={false} boxRef={ref} />
+  return <Composer placeholder="Message Bob" value={v} onChange={setV} onSend={() => true} disabled={false} boxRef={ref} />
 }
 const input = () => screen.getByRole('textbox') as HTMLTextAreaElement
 const select = (a: number, b: number) => {

@@ -6,6 +6,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.chatapp.chat.Message;
+import com.chatapp.chat.MessageChanged;
 import com.chatapp.chat.MessageCreated;
 import com.chatapp.config.AppProperties;
 import com.sun.net.httpserver.HttpServer;
@@ -123,6 +124,31 @@ class RealtimeAnnouncerTests {
     }
 
     @Test
+    void anEditIsAnnouncedWithTheNewTextAndADeleteWithIdsOnly() throws Exception {
+        announcerFor(start(), 3);
+        UUID a = UUID.randomUUID(), chat = UUID.randomUUID(), msg = UUID.randomUUID();
+        Instant at = Instant.parse("2026-12-08T10:05:00Z");
+        announcer.on(new MessageChanged(chat, msg, 7, false, "new text", at, null, 4, List.of(a)));
+        announcer.on(new MessageChanged(chat, msg, 7, true, null, null, at, 5, List.of(a)));
+        until(() -> hits.size() == 2);
+        JsonNode updated = null, deleted = null;
+        for (Hit h : hits) {
+            JsonNode m = JSON.readTree(h.body()).get("messages").get(0);
+            if (m.get("event").asString().equals("message.updated")) updated = m; else deleted = m;
+        }
+        assertThat(updated.get("topic").asString()).isEqualTo("user:" + a);
+        assertThat(updated.get("payload").get("content").asString()).isEqualTo("new text");
+        assertThat(updated.get("payload").get("edited_at").asString()).isEqualTo("2026-12-08T10:05:00Z");
+        assertThat(updated.get("payload").get("change_seq").asLong()).isEqualTo(4);
+        JsonNode p = deleted.get("payload");
+        assertThat(deleted.get("event").asString()).isEqualTo("message.deleted");
+        assertThat(p.get("id").asString()).isEqualTo(msg.toString());
+        assertThat(p.has("content")).isFalse();
+        assertThat(p.get("deleted_at").asString()).isEqualTo("2026-12-08T10:05:00Z");
+        assertThat(p.get("change_seq").asLong()).isEqualTo(5);
+    }
+
+    @Test
     void aSlowRealtimeNeverDelaysTheCaller() throws Exception {
         hold = new CountDownLatch(1); // the stand-in never answers
         announcerFor(start(), 1);
@@ -182,5 +208,22 @@ class RealtimeAnnouncerTests {
         announcer.on(new MessageCreated(created(UUID.randomUUID()).message(), List.of()));
         Thread.sleep(300); // nothing may arrive, so a short wait is the only proof
         assertThat(reached.get()).isZero();
+    }
+
+    @Test
+    void typingGoesOnTheChatChannelAsOnePrivateEntryWithTheTypersId() throws Exception {
+        announcerFor(start(), 3);
+        UUID chat = UUID.randomUUID(), who = UUID.randomUUID();
+        announcer.on(new com.chatapp.chat.TypingChanged(chat, who, true));
+        until(() -> hits.size() == 1);
+        JsonNode msgs = JSON.readTree(hits.get(0).body()).get("messages");
+        assertThat(msgs).hasSize(1);
+        JsonNode m = msgs.get(0);
+        assertThat(m.get("topic").asString()).isEqualTo("chat:" + chat);
+        assertThat(m.get("event").asString()).isEqualTo("typing");
+        assertThat(m.get("private").asBoolean()).isTrue();
+        assertThat(m.get("payload").get("user_id").asString()).isEqualTo(who.toString());
+        assertThat(m.get("payload").get("conversation_id").asString()).isEqualTo(chat.toString());
+        assertThat(m.get("payload").get("is_typing").asBoolean()).isTrue();
     }
 }

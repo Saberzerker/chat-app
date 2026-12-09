@@ -1,10 +1,17 @@
 import { useSyncExternalStore } from 'react'
 
 // The address and the open dialog, kept in the browser's history so Back closes a dialog and a reload keeps the page.
-export type SoonTopic = 'newGroup' | 'repoRooms'
+export type SoonTopic = 'repoRooms'
+export type SettingsSection = 'profile' | 'language' | 'appearance'
 export type Modal =
   | { kind: 'new-chat' }
+  | { kind: 'new-group' }
   | { kind: 'new-menu' }
+  | { kind: 'group-info' }
+  | { kind: 'group-edit' }
+  | { kind: 'group-add' }
+  | { kind: 'settings'; section: SettingsSection | null }
+  | { kind: 'profile'; id: string }
   | { kind: 'soon'; topic: SoonTopic }
   | { kind: 'new-repo-room' }
   | { kind: 'invite-link'; id: string; name: string }

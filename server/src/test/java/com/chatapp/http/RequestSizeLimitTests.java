@@ -39,6 +39,11 @@ class RequestSizeLimitTests {
         r.add("spring.datasource.password", () -> DB_PASSWORD);
     }
 
+    @org.junit.jupiter.api.AfterAll
+    static void cleanUp() {
+        com.chatapp.support.Sandboxes.deleteAll();
+    }
+
     /** chunked: no Content-Length, so the server cannot tell the size in advance. */
     int post(String path, String body, boolean chunked, String... headers) throws Exception {
         var publisher = HttpRequest.BodyPublishers.ofString(body);

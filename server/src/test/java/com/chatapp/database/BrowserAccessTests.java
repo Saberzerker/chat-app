@@ -80,7 +80,7 @@ class BrowserAccessTests {
                     tables.add(rs.getString(1));
                 }
             }
-            assertThat(tables).containsExactlyInAnyOrderElementsOf(TABLES);
+            assertThat(tables).containsExactlyInAnyOrderElementsOf(java.util.stream.Stream.concat(TABLES.stream(), java.util.stream.Stream.of("demo_sandboxes", "demo_sandbox_keys", "demo_sandbox_starts")).toList());
             try (var rs = st.executeQuery("select count(*) from pg_tables where schemaname = 'public' and not rowsecurity")) {
                 rs.next();
                 assertThat(rs.getInt(1)).as("tables without row level security").isZero();

@@ -5,8 +5,8 @@
 name: chat-app-e2e
 
 services:
-  # The server shares this container's network, so inside it 127.0.0.1:55321 and :55322 are the host's local
-  # Supabase. The server insists a token's issuer equals SUPABASE_URL, and local tokens say 127.0.0.1.
+  # The server shares this container's network, so inside it 127.0.0.1:<API port> and :<DB port> are the host's local
+  # Supabase (ports read from `supabase status` by tests/support/local.ts; the shared stack is 55321 and 55322). The server insists a token's issuer equals SUPABASE_URL, and local tokens say 127.0.0.1.
   bridge:
     image: alpine/socat:1.8.0.3
     extra_hosts:
@@ -15,8 +15,8 @@ services:
       - sh
       - -c
       - |
-        socat TCP-LISTEN:55321,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:55321 &
-        exec socat TCP-LISTEN:55322,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:55322
+        socat TCP-LISTEN:${E2E_API_PORT:?},bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:${E2E_API_PORT} &
+        exec socat TCP-LISTEN:${E2E_DB_PORT:?},bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:${E2E_DB_PORT}
     ports:
       - "127.0.0.1:18080:8080"
 
@@ -27,8 +27,8 @@ services:
       - bridge
     environment:
       ALLOWED_ORIGINS: http://localhost:5173
-      SUPABASE_URL: http://127.0.0.1:55321
-      DATABASE_URL: jdbc:postgresql://127.0.0.1:55322/postgres
+      SUPABASE_URL: http://127.0.0.1:${E2E_API_PORT:?}
+      DATABASE_URL: jdbc:postgresql://127.0.0.1:${E2E_DB_PORT:?}/postgres
       DATABASE_USER: postgres
       # The website the browser tests open; it is also the only Origin refresh and logout accept.
       SITE_URL: http://localhost:5173
