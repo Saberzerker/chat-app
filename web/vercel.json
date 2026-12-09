@@ -16,7 +16,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://ameuvtkmmwwszubaeiec.supabase.co; font-src 'self'; media-src 'self' https://ameuvtkmmwwszubaeiec.supabase.co; connect-src 'self' wss://ameuvtkmmwwszubaeiec.supabase.co https://ameuvtkmmwwszubaeiec.supabase.co; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://ameuvtkmmwwszubaeiec.supabase.co; font-src 'self'; media-src 'self' https://ameuvtkmmwwszubaeiec.supabase.co; connect-src 'self' wss://ameuvtkmmwwszubaeiec.supabase.co https://ameuvtkmmwwszubaeiec.supabase.co https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         }
       ]
     },

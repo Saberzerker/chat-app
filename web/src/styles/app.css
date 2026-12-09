@@ -499,3 +499,22 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .thread-reply{min-height:var(--size-44);padding-inline:0;font-size:var(--font-size-12p5);color:var(--color-muted);text-decoration:underline}
 .thread-warn{padding-inline:var(--space-12)}
 .modal-sheet .thread-scroll{max-height:60vh}
+.chat-details{margin-inline-start:auto;flex:none}
+.chat-muted{flex:none;display:inline-flex;align-items:center;color:var(--color-muted)}
+.notify-prompt{flex:none;display:flex;flex-direction:column;gap:var(--space-8);margin-block-start:var(--space-8);margin-inline:var(--space-10);padding:var(--space-14);background:var(--color-surface);border-radius:var(--radius-14);box-shadow:var(--shadow-ring-hairline)}
+.notify-title{margin:0;font-size:var(--font-size-15, 15px);font-weight:var(--font-weight-500)}
+.notify-text{margin:0;font-size:var(--font-size-13);color:var(--color-muted)}
+.notify-actions,.dnd-actions{display:flex;justify-content:flex-end;gap:var(--space-8)}
+.dnd,.gd{display:flex;flex-direction:column;gap:var(--space-14)}
+.dnd-block{display:flex;flex-direction:column;gap:var(--space-8);align-items:flex-start}
+.dnd-note{margin:0}
+.dnd-modes{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:var(--space-6)}
+.dnd-legend{padding:0;margin-block-end:var(--space-6);font-weight:var(--font-weight-500)}
+.dnd-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);min-height:var(--size-44, 44px)}
+.dnd-label{display:flex;flex-direction:column}
+.dnd-times{display:flex;gap:var(--space-12)}
+.dnd-times .field{flex:1}
+.gd-photo{display:flex;align-items:center;gap:var(--space-14)}
+.gd-photo-actions{display:flex;flex-wrap:wrap;gap:var(--space-8)}
+.gd-img{width:72px;height:72px;object-fit:cover;border-radius:var(--radius-14)}
+.gd-text{height:auto;padding-block:var(--space-10);resize:vertical}

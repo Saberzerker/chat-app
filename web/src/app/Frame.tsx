@@ -15,6 +15,9 @@ import { ChatIcon, RepoIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
+import { GroupDetails } from '../groups/GroupDetails'
+import { NotificationSettings } from '../notify/NotificationSettings'
+import { startPresence } from '../notify/push'
 import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
 import { chatIdOf, openModal, useRoute } from './route'
@@ -30,6 +33,7 @@ export function Frame() {
 
   const meId = data.status === 'ready' ? data.me.id : null
   useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats
+  useEffect(() => (meId ? startPresence(meId) : undefined), [meId]) // tells the server this browser is open, once a minute
 
   if (data.status !== 'ready') {
     return (
@@ -108,6 +112,8 @@ export function Frame() {
       )}
       {modal?.kind === 'new-chat' && <NewChat />}
       {modal?.kind === 'new-group' && <NewGroup />}
+      {modal?.kind === 'notifications' && <NotificationSettings />}
+      {modal?.kind === 'group-details' && <GroupDetails key={modal.id} id={modal.id} />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
       {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
     </AppCtx.Provider>

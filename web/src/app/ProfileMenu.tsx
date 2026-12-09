@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { patchMe } from '../api/api'
 import { LANGUAGES, saveLanguage, setLanguage, t, useLanguage } from '../lang/i18n'
+import { openModal } from './route'
 import { logout, type Me } from '../session/session'
 import { isLocked } from '../setup/setupState'
 import { Avatar } from '../shared/Avatar'
@@ -49,6 +50,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
                 />
               ))}
             </div>
+            <MenuItem title={t('notifySettings')} onSelect={() => (setOpen(false), openModal({ kind: 'notifications' }))} />
             <MenuItem
               title={busy ? t('loggingOut') : t('logout')}
               onSelect={async () => {

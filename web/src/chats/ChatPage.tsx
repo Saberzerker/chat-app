@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
-import { inArchive } from '../app/route'
+import { inArchive, openModal } from '../app/route'
+import { NotifyPrompt } from '../notify/NotifyPrompt'
+import { shouldAsk } from '../notify/push'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
@@ -110,6 +112,11 @@ export function ChatPage({ id }: { id: string }) {
           </h1>
           {group && <p className="chat-sub">{t('groupMembers', { n: state.chat.members.length })}</p>}
         </div>
+        {group && state.chat.members.some((m) => m.id === me.id && m.role === 'admin') && (
+          <Button variant="secondary" size="md" className="chat-details" onClick={() => openModal({ kind: 'group-details', id: state.chat.id })}>
+            {t('groupDetails')}
+          </Button>
+        )}
       </header>
       <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} onSystem={() => setAttempt((n) => n + 1)} onThread={(root, target = root) => setThread({ root, target })} />
     </main>
@@ -122,6 +129,7 @@ export function ChatPage({ id }: { id: string }) {
 function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; onSystem: () => void; onThread: (root: string, target?: string) => void }) {
   const { state, pending, accept, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
+  const [prompting, setPrompting] = useState(false) // screen 405, once, after a message is sent
   const box = useRef<HTMLTextAreaElement>(null)
   const uploads = useUploads(id, accept)
   const choose = useRef<(() => void) | null>(null)
@@ -196,7 +204,8 @@ function Thread({ id, title, group, members, meId, wide, onSystem, onThread }: {
       <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
       {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
-      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={(v) => send(v, replyTo?.id) && (setReplyTo(null), true)} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
+      {prompting && <NotifyPrompt meId={meId} onDone={() => setPrompting(false)} />}
+      <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={(v) => send(v, replyTo?.id) && (setReplyTo(null), shouldAsk(meId) && setPrompting(true), true)} disabled={!ok} boxRef={box} bar={replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok} chooseRef={choose} />} />
     </>
   )
 }
