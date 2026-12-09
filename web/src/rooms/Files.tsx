@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Code } from '../format/Code'
 import { t } from '../lang/i18n'
 import { BackIcon } from '../shared/icons'
 import { getFile, getFiles, type FileEntry, type RoomRepo } from './api'
@@ -80,7 +81,7 @@ function FileText({ repo, branch, path, onBack }: { repo: RoomRepo; branch: stri
         {f?.kind === 'text' && (
           <>
             <pre className="room-code" dir="ltr" tabIndex={0} aria-label={path}>
-              <code>{f.content}</code>
+              <Code code={f.content} lang={path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : ''} />
             </pre>
             {f.truncated && <p className="muted room-note">{t('repoCut')}</p>}
           </>
