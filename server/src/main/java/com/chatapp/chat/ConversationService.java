@@ -139,7 +139,7 @@ class ConversationService {
         return db.sql("""
                 select c.id, c.type, c.created_at, me.left_at_seq, """ + " " + Members.NAME_AS_SEEN + " " + """
                 as name,
-                       p.id as other_id, p.username, p.display_name, p.avatar_path, p.github_username,
+                       p.id as other_id, p.username, p.display_name, p.avatar_path, p.github_username, p.sandbox_id is not null as other_demo,
                        lm.id as m_id, lm.sender_id, lm.seq, lm.client_id, lm.kind, lm.content, lm.created_at as m_created_at, lm.edited_at as m_edited_at,
                        coalesce(u.n, 0) as unread
                 from public.conversation_members me
@@ -165,7 +165,7 @@ class ConversationService {
                             rs.getObject("client_id", UUID.class), rs.getString("kind"), rs.getString("content"),
                             instant(rs, "m_created_at"), null, instant(rs, "m_edited_at"), null, null);
                     PublicProfile other = rs.getObject("other_id") == null ? null : new PublicProfile(rs.getObject("other_id", UUID.class),
-                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"));
+                            rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getBoolean("other_demo"));
                     return new ListItem(rs.getObject("id", UUID.class), rs.getString("type"), instant(rs, "created_at"), other,
                             last, rs.getLong("unread"), rs.getString("name"), rs.getObject("left_at_seq", Long.class));
                 })

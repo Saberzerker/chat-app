@@ -136,8 +136,25 @@ class UserSearchTests {
         JsonNode first = LocalSupabase.JSON.readTree(body).get(0);
         Set<String> keys = new java.util.TreeSet<>();
         first.propertyNames().forEach(keys::add);
-        assertThat(keys).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username");
+        assertThat(keys).containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username", "demo");
+        assertThat(first.get("demo").asBoolean()).isFalse();
         assertThat(body).doesNotContain("@").doesNotContain("email");
+    }
+
+    @Test
+    void searchMarksDemoProfiles() throws Exception {
+        String username = "demo-" + RUN;
+        users.createProfileOnly(username, "Demo Person");
+        UUID id = UUID.fromString(LocalSupabase.query("select id from public.profiles where username = ?", username));
+        User demoCaller = users.create("{}");
+        mvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + demoCaller.token())).andExpect(status().isOk());
+        UUID sandbox = com.chatapp.support.Sandboxes.create();
+        com.chatapp.support.Sandboxes.join(sandbox, demoCaller.id());
+        com.chatapp.support.Sandboxes.join(sandbox, id);
+        assertThat(LocalSupabase.count("select count(*) from public.profiles where sandbox_id = ? and id in (?, ?)", sandbox, demoCaller.id(), id)).isEqualTo(2);
+        JsonNode result = search(demoCaller, username).get(0);
+        assertThat(result.get("demo").asBoolean()).isTrue();
+        assertThat(result.has("sandbox_id")).isFalse();
     }
 
     @Test

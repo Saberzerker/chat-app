@@ -25,7 +25,7 @@ class TypingService {
     static final int MAX_MEMBERS = 50;
     private static final int PRUNE_ABOVE = 10_000;
 
-    private record Last(long at, boolean typing) {}
+    private record Last(long at) {}
 
     // shortcut: per-server memory, so two servers would each allow one per second; fine until we run more than one.
     private final Map<String, Last> last = new ConcurrentHashMap<>();
@@ -37,7 +37,7 @@ class TypingService {
         this.events = events;
     }
 
-    /** 404 if the caller never belonged, 403 once they left. A repeat of the same state within MIN_GAP_MS is dropped. */
+    /** 404 if the caller never belonged, 403 once they left. Every event within MIN_GAP_MS is dropped, including a state change. */
     void typing(UUID me, UUID chat, boolean typing) {
         // A plain read, no lock: typing must never queue behind message sends. A leave committed a moment ago is at worst one stray event.
         var left = db.sql("select left_at_seq is not null from public.conversation_members where conversation_id = :c and user_id = :u")
@@ -57,8 +57,8 @@ class TypingService {
         }
         boolean[] send = {false};
         last.compute(chat + ":" + me, (k, old) -> {
-            send[0] = old == null || old.typing() != typing || now - old.at() >= MIN_GAP_MS;
-            return send[0] ? new Last(now, typing) : old;
+            send[0] = old == null || now - old.at() >= MIN_GAP_MS;
+            return send[0] ? new Last(now) : old;
         });
         if (send[0]) {
             try {

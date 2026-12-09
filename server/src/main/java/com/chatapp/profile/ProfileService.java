@@ -133,10 +133,10 @@ public class ProfileService {
 
     /** What any logged-in user may see of one person; empty when there is no such id. */
     Optional<UserCard> card(UUID id) {
-        return db.sql("select id, username, display_name, avatar_path, github_username, bio, status from public.profiles where id = :id")
+        return db.sql("select id, username, display_name, avatar_path, github_username, bio, status, sandbox_id is not null as demo from public.profiles where id = :id")
                 .param("id", id)
                 .query((ResultSet rs, int i) -> new UserCard(rs.getObject("id", UUID.class), rs.getString("username"),
-                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("bio"), rs.getString("status")))
+                        rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getString("bio"), rs.getString("status"), rs.getBoolean("demo")))
                 .optional();
     }
 
@@ -173,7 +173,7 @@ public class ProfileService {
         String term = q.strip().toLowerCase(Locale.ROOT);
         String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return db.sql("""
-                select id, username, display_name, avatar_path, github_username from public.profiles
+                select id, username, display_name, avatar_path, github_username, sandbox_id is not null as demo from public.profiles
                 where id <> :caller and private.same_sandbox(:caller, id)
                   and (:q = '' or username like :contains escape '\\' or lower(display_name) like :contains escape '\\')
                 order by (:q = '' and username = :featured) desc, (username like :prefix escape '\\') desc, username
@@ -182,7 +182,7 @@ public class ProfileService {
                 .param("contains", "%" + escaped + "%").param("prefix", escaped + "%")
                 .param("featured", featuredUsername).param("limit", USER_SEARCH_LIMIT)
                 .query((ResultSet rs, int i) -> new PublicProfile(rs.getObject("id", UUID.class),
-                        rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username")))
+                        rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getBoolean("demo")))
                 .list();
     }
 

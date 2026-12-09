@@ -192,8 +192,8 @@ class AuthController {
     /**
      * The visitor's address for the per-address limit: X-Real-IP (Vercel puts the visitor there; Tailscale Funnel replaces
      * X-Forwarded-For with Vercel's address), else the first X-Forwarded-For entry, else the connection's.
-     * shortcut: a caller who reaches the server directly can invent it and dodge the limit per address; the total cap
-     * still holds. Upgrade when the server is only reachable through the website's host.
+     * shortcut: X-Real-IP is trusted only until a shared-secret header from Vercel exists; a forged one dodges the per-address
+     * limit, but the global limit in Sandboxes.open still holds.
      */
     private static String clientIp(HttpServletRequest request) {
         for (String header : new String[] {"X-Real-IP", "X-Forwarded-For"}) {

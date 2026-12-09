@@ -393,7 +393,7 @@ class DemoLoginTests {
             pool.shutdownNow();
         }
         assertThat(Sandboxes.count()).isEqualTo(8);
-        assertThat(count("select count(*) from public.messages")).isEqualTo(8 * 6);
+        assertThat(count("select count(*) from public.messages m join public.profiles p on p.id = m.sender_id where p.sandbox_id is not null")).isEqualTo(8 * 6);
     }
 
     @Test
@@ -476,6 +476,30 @@ class DemoLoginTests {
         waitForSandboxes(0);
         alsoMade(19);
         assertThat(b.demo("alice").statusCode()).isEqualTo(429);
+    }
+
+    /** As if n sandboxes had been made, by n other addresses, this many minutes ago (they survive logout). */
+    static void othersMade(int n, int minutesAgo) {
+        exec("insert into public.demo_sandbox_starts (sandbox_id, ip_hash, created_at) select gen_random_uuid(), md5(random()::text), now() - make_interval(mins => ?) from generate_series(1, ?)", minutesAgo, n);
+    }
+
+    @Test
+    void allAddressesTogetherMayMakeThirtySandboxesAMinuteThen429() {
+        othersMade(29, 0);
+        ok(new Browser().demo("alice")); // the thirtieth
+        var r = new Browser().demo("alice");
+        assertThat(r.statusCode()).isEqualTo(429);
+        assertThat(Long.parseLong(r.headers().firstValue("retry-after").orElseThrow())).isBetween(1L, 60L);
+        assertThat(Sandboxes.count()).isEqualTo(1);
+    }
+
+    @Test
+    void allAddressesTogetherMayMakeThreeHundredSandboxesAnHourThen429() {
+        othersMade(299, 5);
+        ok(new Browser().demo("alice"));
+        var r = new Browser().demo("alice");
+        assertThat(r.statusCode()).isEqualTo(429);
+        assertThat(Long.parseLong(r.headers().firstValue("retry-after").orElseThrow())).isBetween(1L, 3600L);
     }
 
     @Test
