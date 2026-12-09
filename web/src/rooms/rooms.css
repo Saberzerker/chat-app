@@ -1,0 +1,30 @@
+/* Repo rooms (stage 5). Tokens only; logical properties only. Repo names, links and numbers stay left to right (dir="ltr" on them). */
+.room-form{display:flex;flex-direction:column;gap:var(--space-12);min-height:0}
+.room-intro{margin:0;color:var(--color-muted);font-size:var(--font-size-14p5);text-wrap:pretty}
+.room-field{display:flex;flex-direction:column;gap:var(--space-6)}
+.room-input{height:var(--size-48);padding-block:0;padding-inline:var(--space-14);border-radius:var(--radius-12);background:var(--color-ground);box-shadow:var(--shadow-ring-line);font-size:var(--font-size-16);min-width:0;flex:1;box-sizing:border-box}
+.room-input:focus-visible{box-shadow:var(--shadow-ring-focus);outline:none}
+.room-input[aria-invalid="true"]{box-shadow:var(--shadow-ring-danger)}
+.room-status{min-height:var(--size-20);font-size:var(--font-size-13p5)}
+.room-checking,.room-ok,.room-bad{display:flex;align-items:center;gap:var(--space-6)}
+.room-checking{color:var(--color-muted)}
+.room-ok{color:var(--color-passing)}
+.room-bad{color:var(--color-danger-text)}
+.room-actions{display:flex;gap:var(--space-8);justify-content:flex-end;flex-wrap:wrap;margin-block-start:var(--space-4)}
+.room-actions .btn{min-width:var(--size-80)}
+[aria-disabled="true"].room-create{opacity:var(--opacity-disabled);cursor:not-allowed}
+[aria-disabled="true"].room-create[aria-busy="true"]{opacity:var(--opacity-100);cursor:progress}
+.room-link{display:flex;gap:var(--space-8);align-items:center}
+.room-ready{display:flex;flex-direction:column;gap:var(--space-2)}
+.room-ready-title{font-weight:var(--font-weight-600);font-size:var(--font-size-16);overflow-wrap:anywhere}
+.room-missing{display:flex;flex-direction:column;gap:var(--space-8);align-items:flex-start}
+.room-missing p{margin:0;font-size:var(--font-size-14p5);text-wrap:pretty}
+.room-missing-url{font-size:var(--font-size-13);color:var(--color-muted);overflow-wrap:anywhere}
+.repo-card{display:flex;flex-direction:column;gap:var(--space-8);padding:var(--space-14);border-radius:var(--radius-14);background:var(--color-raised)}
+.repo-card-head{display:flex;gap:var(--space-12);align-items:center}
+.repo-card-icon{flex:none;width:var(--size-44);height:var(--size-44);border-radius:var(--radius-12);background:var(--color-surface);display:flex;align-items:center;justify-content:center}
+.repo-card-who{min-width:0;display:flex;flex-direction:column}
+.repo-card-name{font-weight:var(--font-weight-600);overflow-wrap:anywhere}
+.repo-card-sub{font-size:var(--font-size-13);color:var(--color-muted)}
+.repo-card-text{margin:0;font-size:var(--font-size-14);overflow-wrap:anywhere;text-wrap:pretty}
+.repo-card-stats{display:flex;gap:var(--space-14);flex-wrap:wrap;font-size:var(--font-size-13);color:var(--color-muted)}

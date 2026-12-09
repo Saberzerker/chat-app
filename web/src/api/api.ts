@@ -11,13 +11,15 @@ export class ApiError extends Error {
 }
 export type User = { id: string; username: string; display_name: string }
 export type Member = User & { role: string }
-export type Conversation = { id: string; type: string; members: Member[] }
+/** The GitHub repo of a repo room (the conversation's `repo` is set for repo rooms only). */
+export type Repo = { owner: string; name: string; owner_verified: boolean }
+export type Conversation = { id: string; type: string; members: Member[]; name?: string | null; repo?: Repo | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
 export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
-export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number }
+export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; name?: string | null; last_message: Message | null; unread_count: number }
 export type MessagePage = { messages: Message[]; has_more: boolean }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
+export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
   try {
     r = await authFetch(url, init)
@@ -28,7 +30,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new ApiError(r.status)
   return r.json() as Promise<T>
 }
-const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/api/v1/users?q=${encodeURIComponent(q)}`, { signal })
 /** 201 (new) and 200 (already there) both give the chat. */

@@ -47,7 +47,7 @@ function EmptyChats() {
         <Button variant="primary" size="md" className="btn--pill" onClick={openNewChat}>
           {t('findSomeone')}
         </Button>
-        <Button variant="secondary" size="md" className="btn--pill" onClick={() => openModal({ kind: 'soon', topic: 'inviteLink' })}>
+        <Button variant="secondary" size="md" className="btn--pill" onClick={() => openModal({ kind: 'open-invite' })}>
           {t('openInviteLink')}
         </Button>
       </div>
