@@ -24,6 +24,7 @@ import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { GroupDetails } from '../groups/GroupDetails'
 import { startPresence } from '../notify/push'
+import { usePalette } from '../palette/Palette'
 import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
 import { chatIdOf, inRooms, useRoute } from './route'
@@ -35,6 +36,7 @@ export function Frame() {
   const [step, setSetup] = useSetupStep(data.status === 'ready' ? { me: data.me, chatCount: data.chats.length } : null)
   const route = useRoute()
   const wide = useWide()
+  const palette = usePalette() // Ctrl+K / Cmd+K search
   useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt, onEdit)
 
   const meId = data.status === 'ready' ? data.me.id : null
@@ -120,6 +122,7 @@ export function Frame() {
       {modal?.kind === 'invite-link' && <InviteLink id={modal.id} name={modal.name} />}
       {modal?.kind === 'open-invite' && <OpenInvite />}
       {modal?.kind === 'join-requests' && <JoinRequests id={modal.id} repo={modal.repo} />}
+      {palette}
     </AppCtx.Provider>
   )
 }

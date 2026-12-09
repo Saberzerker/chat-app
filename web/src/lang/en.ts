@@ -674,4 +674,11 @@ export const en = {
   newRoom: 'New room',
   noRoomsTitle: 'No repo rooms yet',
   noRoomsBody: 'A repo room puts a GitHub repo’s pull requests, issues and chat in one place.',
+
+  paletteTitle: 'Search',
+  palettePlaceholder: 'Search chats and messages',
+  paletteChats: 'Chats',
+  paletteMessages: 'Messages in recent chats',
+  paletteOpen: 'to open',
+  paletteNone: 'No chats or messages match.',
 } satisfies Record<string, Label>
