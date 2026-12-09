@@ -4,6 +4,8 @@ import static com.chatapp.auth.AuthSessions.LOGIN_COOKIE;
 import static com.chatapp.auth.AuthSessions.REFRESH_COOKIE;
 
 import com.chatapp.config.AppProperties;
+import com.chatapp.sandbox.Sandboxes;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -48,12 +50,14 @@ class AuthController {
     private final SupabaseAuth supabase;
     private final AuthSessions sessions;
     private final DemoLogin demo;
+    private final DemoCleanup demoCleanup;
     private final String siteOrigin;
 
-    AuthController(SupabaseAuth supabase, AuthSessions sessions, DemoLogin demo, AppProperties props) {
+    AuthController(SupabaseAuth supabase, AuthSessions sessions, DemoLogin demo, DemoCleanup demoCleanup, AppProperties props) {
         this.supabase = supabase;
         this.sessions = sessions;
         this.demo = demo;
+        this.demoCleanup = demoCleanup;
         this.siteOrigin = props.siteOrigin(); // also stops the server at start if SITE_URL is malformed
     }
 
@@ -130,36 +134,92 @@ class AuthController {
     }
 
     /**
-     * Logs in as the demo account Alice or Bob, with no password. Answers and cookie are the same as refresh.
-     * 400 for any other name, 403 for another website, 503 + Retry-After when Supabase is struggling.
+     * Logs in as Alice or Bob of this browser's own demo sandbox, making a sandbox if the browser has none (its cookie
+     * holds the key). Answers and cookie are the same as refresh, plus the sandbox cookie.
+     * 400 for any other name, 403 for another website, 429 + Retry-After when this address made too many sandboxes,
+     * 503 + Retry-After when Supabase is struggling or the server is full.
      */
     @PostMapping("/demo")
     ResponseEntity<?> demoLogin(@RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin,
-            @RequestBody(required = false) String body) {
+            @CookieValue(name = AuthSessions.SANDBOX_COOKIE, required = false) String key,
+            @RequestBody(required = false) String body, HttpServletRequest request) {
         if (!siteOrigin.equals(origin)) {
             return noStore(ResponseEntity.status(HttpStatus.FORBIDDEN)).build();
         }
-        String name = demoName(body);
+        String name = field(body, "username");
         if (!DemoLogin.isDemoName(name)) {
             return noStore(ResponseEntity.status(HttpStatus.BAD_REQUEST)).build();
         }
         try {
-            return sessions.start(demo.login(name));
+            var in = demo.login(name, key, clientIp(request));
+            return sessions.start(in.session(), in.key());
+        } catch (Sandboxes.RateLimited e) {
+            return noStore(ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)).header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds())).build();
+        } catch (Sandboxes.Full e) {
+            return noStore(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)).header(HttpHeaders.RETRY_AFTER, "600").build();
         } catch (SupabaseAuth.Failure e) {
-            return noStore(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE))
-                    .header(HttpHeaders.RETRY_AFTER, e.status() == 429 ? "30" : "2").build();
+            return unavailable(e);
         }
     }
 
     /**
-     * Ends this device's session (other devices stay logged in) and clears the cookie, even when Supabase is down.
+     * Joins the sandbox a share link points at, as Alice or Bob, from another browser (it gets a sandbox cookie of its own).
+     * 400 for a bad body or token, 403 for another website, 404 when the link is wrong or its sandbox has ended.
+     */
+    @PostMapping("/demo/join")
+    ResponseEntity<?> demoJoin(@RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin,
+            @CookieValue(name = AuthSessions.SANDBOX_COOKIE, required = false) String key, @RequestBody(required = false) String body) {
+        if (!siteOrigin.equals(origin)) {
+            return noStore(ResponseEntity.status(HttpStatus.FORBIDDEN)).build();
+        }
+        String name = field(body, "username");
+        String token = field(body, "token");
+        if (!DemoLogin.isDemoName(name) || !Sandboxes.wellFormed(token)) {
+            return noStore(ResponseEntity.status(HttpStatus.BAD_REQUEST)).build();
+        }
+        try {
+            var in = demo.join(token, name, key);
+            return in.isEmpty() ? noStore(ResponseEntity.status(HttpStatus.NOT_FOUND)).build() : sessions.start(in.get().session(), in.get().key());
+        } catch (SupabaseAuth.Failure e) {
+            return unavailable(e);
+        }
+    }
+
+    private static ResponseEntity<?> unavailable(SupabaseAuth.Failure e) {
+        return noStore(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)).header(HttpHeaders.RETRY_AFTER, e.status() == 429 ? "30" : "2").build();
+    }
+
+    /**
+     * The visitor's address for the per-address limit: X-Real-IP (Vercel puts the visitor there; Tailscale Funnel replaces
+     * X-Forwarded-For with Vercel's address), else the first X-Forwarded-For entry, else the connection's.
+     * shortcut: a caller who reaches the server directly can invent it and dodge the limit per address; the total cap
+     * still holds. Upgrade when the server is only reachable through the website's host.
+     */
+    private static String clientIp(HttpServletRequest request) {
+        for (String header : new String[] {"X-Real-IP", "X-Forwarded-For"}) {
+            String value = request.getHeader(header);
+            String first = value == null ? "" : value.split(",", 2)[0].strip();
+            if (!first.isEmpty() && first.length() <= 64) {
+                return first;
+            }
+        }
+        return request.getRemoteAddr();
+    }
+
+    /**
+     * Ends this device's session (other devices stay logged in) and clears the cookies, even when Supabase is down.
+     * It also ends this browser's demo sandbox, unless another browser joined it by its share link.
      * Needs only the cookie: it is swapped for an access token, which Supabase wants to find the session.
      */
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@RequestHeader(name = HttpHeaders.ORIGIN, required = false) String origin,
-            @CookieValue(name = REFRESH_COOKIE, required = false) String token) {
+            @CookieValue(name = REFRESH_COOKIE, required = false) String token,
+            @CookieValue(name = AuthSessions.SANDBOX_COOKIE, required = false) String sandboxKey) {
         if (!siteOrigin.equals(origin)) {
             return noStore(ResponseEntity.status(HttpStatus.FORBIDDEN)).build();
+        }
+        if (Sandboxes.wellFormed(sandboxKey)) {
+            demoCleanup.leave(sandboxKey);
         }
         if (token != null && REFRESH_TOKEN.matcher(token).matches()) {
             try {
@@ -168,14 +228,15 @@ class AuthController {
                 log.warn("Logout could not end the session at Supabase (session over: {})", e.sessionOver());
             }
         }
-        return noStore(ResponseEntity.status(HttpStatus.NO_CONTENT)).header(HttpHeaders.SET_COOKIE, AuthSessions.clearRefreshCookie()).build();
+        return noStore(ResponseEntity.status(HttpStatus.NO_CONTENT))
+                .header(HttpHeaders.SET_COOKIE, AuthSessions.clearRefreshCookie(), AuthSessions.clearSandboxCookie()).build();
     }
 
-    /** The "username" text of a {"username": ...} body, or null for anything else (parsed here so a bad body is a plain 400). */
-    private static String demoName(String body) {
+    /** The text field of a JSON object body, or null for anything else (parsed here so a bad body is a plain 400). */
+    private static String field(String body, String field) {
         try {
-            var name = body == null ? null : JSON.readTree(body).path("username");
-            return name != null && name.isString() ? name.asString() : null;
+            var value = body == null ? null : JSON.readTree(body).path(field);
+            return value != null && value.isString() ? value.asString() : null;
         } catch (RuntimeException e) {
             return null;
         }

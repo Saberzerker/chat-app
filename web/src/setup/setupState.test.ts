@@ -1,8 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { chosenLanguage, setLanguage } from '../lang/i18n'
-import { adoptProfileLanguage, isSetupDone, markSetupDone, shouldShowSetup } from './setupState'
+import { adoptProfileLanguage, isLocked, isSetupDone, markSetupDone, shouldShowSetup } from './setupState'
 
-const person = { id: 'u-1', username: 'user-abc12345' }
+const person = { id: 'u-1', demo: false }
 beforeEach(async () => {
   localStorage.clear()
   await setLanguage('en')
@@ -20,12 +20,13 @@ test('finishing or skipping is remembered per account, in this browser', () => {
   markSetupDone('u-1')
   expect(isSetupDone('u-1')).toBe(true)
   expect(shouldShowSetup(person, 0)).toBe(false)
-  expect(shouldShowSetup({ id: 'u-2', username: 'someone-else' }, 0)).toBe(true) // another account here still sees it
+  expect(shouldShowSetup({ id: 'u-2', demo: false }, 0)).toBe(true) // another account here still sees it
 })
 
-test('Alice and Bob never see it, whatever else is true', () => {
-  expect(shouldShowSetup({ id: 'a', username: 'alice' }, 0)).toBe(false)
-  expect(shouldShowSetup({ id: 'b', username: 'bob' }, 0)).toBe(false)
+test('demo Alice and Bob never see it, whatever else is true; a real person called alice does', () => {
+  expect(shouldShowSetup({ id: 'a', demo: true }, 0)).toBe(false)
+  expect(isLocked({ demo: true })).toBe(true)
+  expect(isLocked({ demo: false })).toBe(false)
 })
 
 test('blocked storage means setup may show again, never a crash', () => {

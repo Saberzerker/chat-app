@@ -25,9 +25,9 @@ export function AuthFlow({ failed }: { failed: Extract<SessionState, { status: '
           setNotice(null)
           login.start(p)
         },
-        async demo(n) {
+        async demo(n, call) {
           setNotice(null)
-          return login.demo(n)
+          return login.demo(n, call)
         },
       }}
       failed={notice}

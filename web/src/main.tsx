@@ -1,3 +1,4 @@
+import './demo/joinLink' // first: takes a share link's token out of the address before anything else runs
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'

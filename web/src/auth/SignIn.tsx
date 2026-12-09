@@ -86,17 +86,18 @@ export function WaitingNote({ provider, cancelRef, onCancel }: { provider: Provi
 }
 
 /** The demo login could not start: failed, or the server asked us to wait (Retry-After). Only the title is announced, not the countdown. */
-export function DemoAlert({ login }: { login: Login }) {
+export function DemoAlert({ login }: { login: Pick<Login, 'problem' | 'waitSeconds'> }) {
   const { problem } = login
-  if (!problem) return null
+  if (!problem || problem.kind === 'ended') return null
+  const text = { failed: 'demoFailedHelp', limited: 'demoLimitedHelp', full: 'demoFullHelp' } as const
   return (
     <div className="alert">
       <AlertIcon />
       <div className="alert-body">
         <div role="alert" className="alert-title">
-          {problem.kind === 'busy' ? t('demoBusy') : t('demoFailed')}
+          {problem.kind === 'busy' ? t('demoBusy') : problem.kind === 'limited' ? t('demoLimited') : problem.kind === 'full' ? t('demoFull') : t('demoFailed')}
         </div>
-        <div className="alert-text">{problem.kind === 'busy' ? t('demoWait', { n: login.waitSeconds }) : t('demoFailedHelp')}</div>
+        <div className="alert-text">{problem.kind === 'busy' ? t('demoWait', { n: login.waitSeconds }) : t(text[problem.kind])}</div>
       </div>
     </div>
   )

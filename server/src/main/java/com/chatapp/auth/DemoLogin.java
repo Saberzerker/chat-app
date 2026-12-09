@@ -1,7 +1,8 @@
 package com.chatapp.auth;
 
 import com.chatapp.config.AppProperties;
-import java.util.Map;
+import com.chatapp.sandbox.Sandboxes;
+import com.chatapp.sandbox.Sandboxes.Box;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -13,58 +14,125 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Logs a visitor in as Alice or Bob with no password: the secret key asks Supabase's admin API for a one-time
- * login link (no email is sent) and the server uses it at once. Normal cost: 2 Supabase calls.
+ * Logs a visitor in as Alice or Bob of a private demo sandbox, with no password: the secret key asks Supabase's admin
+ * API for a one-time login link (no email is sent) and the server uses it at once. A browser with a valid sandbox
+ * cookie enters its own sandbox (2 Supabase calls); one without makes a new sandbox first (2 more calls to make the
+ * accounts), unless the address or the server is over its limits.
  *
- * Supabase keeps ONE login token per account, so two people logging in as Alice at the same moment would cancel
- * each other's. Logins for the same account therefore go one at a time here (this is one server; with several
- * servers a lost token is simply retried). Whatever strangers do to the shared accounts through Supabase's own API
- * (change the email, the password, log out everywhere) cannot misdirect a login: the session is only accepted
- * if Supabase says it belongs to the fixed account id.
+ * Supabase keeps ONE login token per account, so two logins for the same account at the same moment would cancel
+ * each other's; they go one at a time here (several servers would simply retry a lost token). Whatever a visitor does
+ * to their account through Supabase's own API (change the email, log out everywhere) cannot misdirect a login: the
+ * session is only accepted if Supabase says it belongs to the sandbox's own account id.
  */
 @Component
 class DemoLogin {
 
+    /** The session, and the sandbox key for this browser's cookie. */
+    record Entered(Session session, String key) {}
+
     private static final Logger log = LoggerFactory.getLogger(DemoLogin.class);
-    private static final Map<String, UUID> IDS = Map.of("alice", DemoData.ALICE, "bob", DemoData.BOB);
     private static final int TRIES = 3;
     private static final long WAIT_SECONDS = 10;
     /** Most demo logins in progress or waiting at once; more get 503, so a flood cannot fill Tomcat's threads. */
     private static final int MAX_BUSY = 10;
 
     private final SupabaseAuth supabase;
-    private final DemoData data;
+    private final Sandboxes sandboxes;
+    private final DemoCleanup cleanup;
     private final String domain;
-    private final Map<String, ReentrantLock> turn = Map.of("alice", new ReentrantLock(), "bob", new ReentrantLock());
+    /** Accounts share these locks by hash, so memory stays fixed; sharing one only means a slightly longer wait. */
+    private final ReentrantLock[] turns = new ReentrantLock[64];
     private final Semaphore busy = new Semaphore(MAX_BUSY);
-    private final ReentrantLock setup = new ReentrantLock();
-    /** True once both accounts are known to exist in Supabase; reset whenever something looks wrong. */
-    private volatile boolean accountsKnown;
 
-    DemoLogin(SupabaseAuth supabase, DemoData data, AppProperties props) {
+    DemoLogin(SupabaseAuth supabase, Sandboxes sandboxes, DemoCleanup cleanup, AppProperties props) {
         this.supabase = supabase;
-        this.data = data;
+        this.sandboxes = sandboxes;
+        this.cleanup = cleanup;
         this.domain = props.demoEmailDomain();
+        for (int i = 0; i < turns.length; i++) {
+            turns[i] = new ReentrantLock();
+        }
     }
 
     static boolean isDemoName(String name) {
-        return name != null && IDS.containsKey(name);
+        return "alice".equals(name) || "bob".equals(name);
     }
 
-    /** name must pass isDemoName. Any failure means "try again later". */
-    Session login(String name) throws SupabaseAuth.Failure {
+    /** This browser's own sandbox (by cookie key), or a new one. name must pass isDemoName. Any failure means "try again later". */
+    Entered login(String name, String cookieKey, String ip) throws SupabaseAuth.Failure {
+        return guarded(() -> {
+            Box box = sandboxes.byKey(cookieKey).orElse(null);
+            if (box != null) {
+                return enter(box, name, cookieKey, false);
+            }
+            String key = Sandboxes.randomSecret();
+            return enter(create(ip, key), name, key, true);
+        });
+    }
+
+    /** Joins the sandbox a share link points at. Empty when the link is wrong or its sandbox has ended. */
+    java.util.Optional<Entered> join(String token, String name, String cookieKey) throws SupabaseAuth.Failure {
+        return java.util.Optional.ofNullable(guarded(() -> {
+            var in = sandboxes.join(token, cookieKey).orElse(null);
+            return in == null ? null : enter(in.box(), name, in.key(), false);
+        }));
+    }
+
+    private interface Work {
+        Entered run() throws SupabaseAuth.Failure;
+    }
+
+    private Entered guarded(Work work) throws SupabaseAuth.Failure {
         if (!busy.tryAcquire()) {
             throw new SupabaseAuth.Failure("Demo login is busy", false);
         }
         try {
-            return loginInTurn(name);
+            return work.run();
+        } catch (DataAccessException e) {
+            log.warn("Demo login: database problem: {}", e.getClass().getSimpleName());
+            throw new SupabaseAuth.Failure("Database unavailable", false);
         } finally {
             busy.release();
         }
     }
 
-    private Session loginInTurn(String name) throws SupabaseAuth.Failure {
-        ReentrantLock mine = turn.get(name);
+    /** Logs in as name inside the sandbox; a sandbox made just now is deleted again if that fails, so nothing is left over. */
+    private Entered enter(Box box, String name, String key, boolean fresh) throws SupabaseAuth.Failure {
+        try {
+            UUID id = name.equals("alice") ? box.aliceId() : box.bobId();
+            Session s = loginInTurn(id);
+            sandboxes.touch(box.id());
+            return new Entered(s, key);
+        } catch (SupabaseAuth.Failure | RuntimeException e) {
+            if (fresh) {
+                cleanup.delete(box);
+                sandboxes.uncount(box.id());
+            }
+            throw e;
+        }
+    }
+
+    /** Records the sandbox (limits are checked there), then makes its two accounts, profiles and sample chat. */
+    private Box create(String ip, String key) throws SupabaseAuth.Failure {
+        Box box = sandboxes.open(ip, key);
+        try {
+            supabase.createAccount(box.aliceId().toString(), email(box.aliceId()), box.id().toString());
+            supabase.createAccount(box.bobId().toString(), email(box.bobId()), box.id().toString());
+            sandboxes.populate(box);
+            return box;
+        } catch (SupabaseAuth.Failure | RuntimeException e) {
+            cleanup.delete(box);
+            sandboxes.uncount(box.id());
+            throw e;
+        }
+    }
+
+    private String email(UUID account) {
+        return account + "@" + domain;
+    }
+
+    private Session loginInTurn(UUID id) throws SupabaseAuth.Failure {
+        ReentrantLock mine = turns[Math.floorMod(id.hashCode(), turns.length)];
         try {
             if (!mine.tryLock(WAIT_SECONDS, TimeUnit.SECONDS)) {
                 throw new SupabaseAuth.Failure("Demo login is busy", false);
@@ -74,30 +142,25 @@ class DemoLogin {
             throw new SupabaseAuth.Failure("Interrupted", false);
         }
         try {
-            return loginWhileHoldingTurn(name, IDS.get(name).toString(), name + "@" + domain);
-        } catch (DataAccessException e) {
-            log.warn("Demo login: database problem: {}", e.getClass().getSimpleName());
-            throw new SupabaseAuth.Failure("Database unavailable", false);
+            return loginWhileHoldingTurn(id);
         } finally {
             mine.unlock();
         }
     }
 
-    private Session loginWhileHoldingTurn(String name, String id, String email) throws SupabaseAuth.Failure {
+    private Session loginWhileHoldingTurn(UUID id) throws SupabaseAuth.Failure {
         for (int attempt = 0; attempt < TRIES; attempt++) {
-            if (!accountsKnown) {
-                ensureAccounts();
-            }
-            SupabaseAuth.Link link = supabase.generateLink(email);
-            if (!link.userId().equals(id)) {
-                // The account was deleted, or its email was moved: Supabase made a new account for this address. Undo that, then repair.
+            SupabaseAuth.Link link = supabase.generateLink(email(id));
+            if (!link.userId().equals(id.toString())) {
+                // The email was moved away from the account: Supabase made a new account for this address. Undo that, put the email back.
                 removeStray(link);
-                accountsKnown = false;
+                if (!supabase.repairAccount(id.toString(), email(id))) {
+                    throw new SupabaseAuth.Failure("The sandbox account is gone", false);
+                }
                 continue;
             }
-            data.ensure();
             try {
-                return supabase.verifyLink(link.hashedToken(), id);
+                return supabase.verifyLink(link.hashedToken(), id.toString());
             } catch (SupabaseAuth.Failure f) {
                 if (!"otp_expired".equals(f.code())) {
                     throw f;
@@ -105,26 +168,8 @@ class DemoLogin {
                 // Someone else's request replaced our one-time token; ask again.
             }
         }
-        log.warn("Demo login for {} did not settle after {} tries", name, TRIES);
+        log.warn("Demo login did not settle after {} tries", TRIES);
         throw new SupabaseAuth.Failure("Demo login did not settle", false);
-    }
-
-    /** Both accounts, with their fixed ids and addresses, made or put back. Once at a time. */
-    private void ensureAccounts() throws SupabaseAuth.Failure {
-        setup.lock();
-        try {
-            for (var e : IDS.entrySet()) {
-                String id = e.getValue().toString();
-                String email = e.getKey() + "@" + domain;
-                if (!supabase.repairAccount(id, email)) {
-                    supabase.createAccount(id, email);
-                    log.info("Demo account {} created", e.getKey());
-                }
-            }
-            accountsKnown = true;
-        } finally {
-            setup.unlock();
-        }
     }
 
     /**
@@ -140,6 +185,6 @@ class DemoLogin {
             throw new SupabaseAuth.Failure("The demo address belongs to another account", false);
         }
         supabase.deleteAccount(link.userId());
-        log.info("Demo login: removed a stray account made for the demo address");
+        log.info("Demo login: removed a stray account made for a demo address");
     }
 }
