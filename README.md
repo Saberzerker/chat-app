@@ -66,11 +66,11 @@ The project includes Vitest and Testing Library tests for the web application, s
 
 ## Design previews
 
-These images are UI design mockups, not screenshots of the current application. See [all design files](docs/designs/) for desktop and mobile screens.
+These images are UI design mockups, not screenshots of the current application. See [all design files](docs/Designs/) for desktop and mobile screens.
 
 | Desktop group chat | Mobile group chat | Repo room |
 | --- | --- | --- |
-| ![Desktop group chat mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/505-room-overview.png) |
+| ![Desktop group chat mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/Designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/505-room-overview.png) |
 
 ## Architecture
 
