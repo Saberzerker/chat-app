@@ -473,7 +473,6 @@ export const en = {
   // Repo room tabs (stage 5)
   roomChat: 'Chat',
   roomViews: 'Repo views',
-  roomMoreViews: 'More views',
   roomOverview: 'Overview',
   roomFiles: 'Files',
   roomPulls: 'Pull requests',

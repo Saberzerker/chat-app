@@ -1,11 +1,10 @@
 import './rooms.css'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Conversation } from '../api/api'
 import { useApp } from '../app/context'
 import { openModal } from '../app/route'
 import { t } from '../lang/i18n'
 import { GroupIcon as MembersIcon, RepoIcon } from '../shared/icons'
-import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { PaneResizer } from '../shared/PaneResizer'
 import { ROOM_CHAT } from '../shared/paneWidth'
 import { useMedia } from '../shared/useMedia'
@@ -15,9 +14,9 @@ import { Issues, Pulls } from './Lists'
 import { Overview } from './Overview'
 import { RoomDetails } from './RoomDetails'
 import { useJoinRequests } from './useJoinRequests'
-import { lastTab, OTHER_TABS, saveTab, TAB_LABEL, TABS, thirdTab, type RepoTab } from './tabs'
+import { lastTab, saveTab, TAB_LABEL, TABS, type RepoTab } from './tabs'
 
-/** From this width the repo views and the chat sit side by side; below it they are tabs (the phone's Chat, Overview and a third tab). */
+/** From this width the repo views and the chat sit side by side; below it they are tabs: Chat and every view in one scrolling row. */
 export const useSplit = () => useMedia('(min-width: 1100px)')
 
 /** A repo room (screens 505-509, 514): the repo's views beside the room chat. `chat` is the chat itself, made by the page. */
@@ -26,7 +25,6 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
   const split = useSplit()
   const [tab, setTab] = useState<RepoTab>(lastTab)
   const [onChat, setOnChat] = useState(true) // a small screen opens a room on its chat
-  const [menu, setMenu] = useState(false)
   const [details, setDetails] = useState(false)
   const { me } = useApp()
   const admin = room.members.some((m) => m.id === me.id && m.role === 'admin')
@@ -46,11 +44,9 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
     setTab(x)
     saveTab(x)
     setOnChat(false)
-    setMenu(false)
   }
   const chatShown = !split && onChat
   const label = (x: RepoTab) => t(TAB_LABEL[x])
-  const third = thirdTab(tab)
   const name = `${repo.owner}/${repo.name}`
 
   const tabButton = (x: RepoTab) => (
@@ -58,6 +54,12 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       {label(x)}
     </button>
   )
+  const row = useRef<HTMLDivElement>(null)
+  const more = useMoreSide(row, split)
+  useEffect(() => {
+    if (!split) row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [split, tab, chatShown])
+
   const tabs = split ? (
     TABS.map(tabButton)
   ) : (
@@ -65,22 +67,7 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       <button type="button" role="tab" aria-selected={chatShown} className="room-tab" onClick={() => setOnChat(true)}>
         {t('roomChat')}
       </button>
-      {tabButton('overview')}
-      <span className="room-tab-wrap">
-        {tabButton(third)}
-        <button type="button" data-popover-trigger aria-label={t('roomMoreViews')} aria-haspopup="menu" aria-expanded={menu} className="room-tab room-tab--more" onClick={() => setMenu(!menu)}>
-          <span aria-hidden="true">▾</span>
-        </button>
-        {menu && (
-          <Popover className="room-popover" onClose={() => setMenu(false)}>
-            <Menu label={t('roomMoreViews')}>
-              {OTHER_TABS.map((o) => (
-                <MenuItem key={o} title={label(o)} role="menuitemradio" checked={o === third} onSelect={() => pick(o)} />
-              ))}
-            </Menu>
-          </Popover>
-        )}
-      </span>
+      {TABS.map(tabButton)}
     </>
   )
 
@@ -114,7 +101,7 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
             </button>
           )}
         </header>
-        <div className="room-tabs" role="tablist" aria-label={t('roomViews')}>
+        <div ref={row} className="room-tabs" data-more={more} role="tablist" aria-label={t('roomViews')}>
           {tabs}
         </div>
         <div className="room-body" role="tabpanel" hidden={chatShown}>
@@ -151,4 +138,27 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       )}
     </main>
   )
+}
+
+/** Which side of the small screen's tab row has tabs out of sight ('start', 'end' or 'both'), for the fade that hints at them. */
+function useMoreSide(row: RefObject<HTMLDivElement | null>, off: boolean) {
+  const [side, setSide] = useState<string>()
+  useEffect(() => {
+    const el = row.current
+    if (off || !el) return
+    const measure = () => {
+      const start = el.scrollLeft > 1 // the layout never mirrors: the row always scrolls left to right
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+      setSide(start && end ? 'both' : start ? 'start' : end ? 'end' : undefined)
+    }
+    measure()
+    el.addEventListener('scroll', measure, { passive: true })
+    addEventListener('resize', measure)
+    void document.fonts?.ready.then(measure) // the web font changes the tabs' widths
+    return () => {
+      el.removeEventListener('scroll', measure)
+      removeEventListener('resize', measure)
+    }
+  }, [row, off])
+  return off ? undefined : side
 }
