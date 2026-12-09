@@ -99,7 +99,15 @@ leave() {
   drop_dead_users
   first=$(first_user)
   # Hand the lock to a live run, or release it when none is left.
-  if [ -n "$first" ]; then echo "$first" > "$lock/pid"; else rm -rf "$lock"; fi
+  if [ -n "$first" ]; then echo "$first" > "$lock/pid"; else
+    # Last run out: stop this stage's stack to free memory, unless a stage-end run flagged it (touch supabase.keep.<stage>
+    # in the git common dir). The next run starts it again. Done while holding the mutex, so a new run waits for it.
+    if [ -n "$sid" ] && [ ! -e "$common/supabase.keep$sfx" ]; then
+      rm -f "$applied"
+      (cd "$root" && npx --yes supabase@2.122.0 stop --project-id "chat-app-$sid" >/dev/null 2>&1)
+    fi
+    rm -rf "$lock"
+  fi
   rm -rf "$mutex"
 }
 trap leave EXIT

@@ -42,7 +42,7 @@ The first two lines make a private signing key once (the file is git-ignored; wi
 
 ### Local Supabase per stage
 
-Each stage has its own local Supabase, so runs on different stages never wait for each other and a reset on one never touches another. `scripts/with-supabase.sh` picks the stack from the git branch name, points `supabase/config.toml` at it (project_id and ports; do not commit that change), starts it if it is not running, and resets it to the branch's migrations. The lock is now per stack: it only queues runs on the same stack.
+Each stage has its own local Supabase, so runs on different stages never wait for each other and a reset on one never touches another. `scripts/with-supabase.sh` picks the stack from the git branch name, points `supabase/config.toml` at it (project_id and ports; do not commit that change), starts it if it is not running, stops it when the last run on it ends (unless `.git/supabase.keep.<stage>` exists, for stage-end runs), and resets it to the branch's migrations. The lock is now per stack: it only queues runs on the same stack.
 
 | Branch | project_id | Ports | API / database |
 |---|---|---|---|
