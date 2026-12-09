@@ -126,7 +126,7 @@ export function Frame() {
       {modal?.kind === 'group-details' && <GroupDetails key={modal.id} id={modal.id} />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
       {modal?.kind === 'settings' && <Settings section={modal.section} />}
-      {modal?.kind === 'profile' && <ProfileCard id={modal.id} />}
+      {modal?.kind === 'profile' && !(modal.panel && wide && chatId) && <ProfileCard id={modal.id} />}
       {modal?.kind === 'new-repo-room' && <NewRepoRoom />}
       {modal?.kind === 'invite-link' && <InviteLink id={modal.id} name={modal.name} />}
       {modal?.kind === 'open-invite' && <OpenInvite />}

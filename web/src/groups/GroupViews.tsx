@@ -109,7 +109,7 @@ function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onDetails, onLeave
         <ul className="gi-list">
           {people.map((m) => (
             <li key={m.id} className="gi-item">
-              <button type="button" className="gi-row gi-open" onClick={() => openModal({ kind: 'profile', id: m.id })}>
+              <button type="button" className="gi-row gi-open" onClick={() => openModal({ kind: 'profile', id: m.id, panel: true })}>
                 <Avatar name={m.display_name} src={m.avatar_path} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
                 <span className="gi-who">
                   <bdi className="gi-person">{m.id === me.id ? t('you') : m.display_name}</bdi>

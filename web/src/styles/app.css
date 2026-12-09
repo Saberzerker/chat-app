@@ -743,3 +743,5 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 /* P-11: the profile card scrolls; the open chat's settings sit at its end */
 .pc{overflow-y:auto;min-height:0}
 .pc-settings{align-self:stretch;text-align:start;margin-block-start:var(--space-12);padding-block-start:var(--space-12);box-shadow:var(--shadow-divider-top-faint)}
+/* P-3: the profile card in the chat's side panel scrolls under its head */
+.pc-panel .pc{flex:1;padding-inline:var(--space-16)}

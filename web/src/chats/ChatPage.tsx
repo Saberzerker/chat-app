@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
 import { translateMessage } from '../translate/translate'
-import { closeModal, inArchive, inRooms, openModal, useRoute } from '../app/route'
+import { closeModal, getRoute, inArchive, inRooms, openModal, useRoute } from '../app/route'
+import { ProfileCard } from '../profile/ProfileCard'
 import { GroupViews } from '../groups/GroupViews'
 import { ChatHeaderMenu } from '../folders/ChatMenu'
 import { rich, t, useLanguage } from '../lang/i18n'
@@ -55,7 +56,10 @@ export function ChatPage({ id }: { id: string }) {
   const [searching, setSearching] = useState(false)
   const jumpTo = useRef<((m: Message) => Promise<void>) | null>(null)
   const infoBtn = useRef<HTMLButtonElement>(null)
-  const panelOpen = useRoute().modal?.kind === 'group-info'
+  const modal = useRoute().modal
+  const panelOpen = modal?.kind === 'group-info'
+  // P-3: a name or avatar clicked in the chat opens the profile card in the side panel on a wide screen; one panel at a time
+  const profile = wide && modal?.kind === 'profile' && modal.panel ? modal.id : null
   const reload = () => setAttempt((n) => n + 1)
   const [selfLeft, setSelfLeft] = useState(false) // left on purpose (else removed); read from the system line, which Thread holds
 
@@ -78,6 +82,12 @@ export function ChatPage({ id }: { id: string }) {
     return () => ctl.abort()
   }, [id, attempt])
   useEffect(() => onUp(() => stale.current && setAttempt((n) => n + 1)), [])
+  useEffect(() => {
+    if (profile) (setThread(null), setSearching(false))
+  }, [profile])
+  useEffect(() => {
+    if ((thread || searching) && getRoute().modal?.kind === 'profile') closeModal()
+  }, [thread, searching])
 
   const opened = state.status === 'ok' ? state.chat.id : null
   const live = state.status === 'ok' && state.chat.left_at_seq == null
@@ -150,6 +160,7 @@ export function ChatPage({ id }: { id: string }) {
       <>
         <RepoRoom room={state.chat} back={back} chat={chatView} />
         {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+        {profile && <ProfileCard key={profile} id={profile} panel />}
       </>
     )
   }
@@ -181,7 +192,7 @@ export function ChatPage({ id }: { id: string }) {
               {group ? (
                 <bdi>{title}</bdi>
               ) : (
-                <button type="button" className="person-link" onClick={() => openModal({ kind: 'profile', id: other.id })}>
+                <button type="button" className="person-link" onClick={() => openModal({ kind: 'profile', id: other.id, panel: true })}>
                   <bdi>{title}</bdi>
                 </button>
               )}
@@ -202,6 +213,7 @@ export function ChatPage({ id }: { id: string }) {
       </main>
       {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
       {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+      {profile && <ProfileCard key={profile} id={profile} panel />}
       {searching && (
         <SearchPanel
           chatId={state.chat.id}

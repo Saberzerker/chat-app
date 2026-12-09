@@ -10,12 +10,13 @@ import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { LoadAlert } from '../shared/LoadAlert'
 import { Modal } from '../shared/Modal'
-import { Spinner } from '../shared/icons'
+import { CloseIcon, Spinner } from '../shared/icons'
 import { useWide } from '../shared/useMedia'
 import { GithubSection } from './GithubSection'
 
-/** Not drawn: built from the dialog / sheet, avatar and button. Opens from a chat header, a group member row or a sender name. */
-export function ProfileCard({ id }: { id: string }) {
+/** Not drawn: built from the dialog / sheet, avatar and button. Opens from a chat header, a group member row or a sender name;
+ *  `panel`: in the chat's side panel on a wide screen (P-3, the slot Search and Thread use), else a dialog / sheet. */
+export function ProfileCard({ id, panel = false }: { id: string; panel?: boolean }) {
   const { me, reloadChats, chats } = useApp()
   // The 1-1 the card was opened from: its settings sit under the card. Archiving takes it out of the list, so the last row seen is kept (as archived) to undo it.
   const chatId = chatIdOf(useRoute().path)
@@ -52,8 +53,16 @@ export function ProfileCard({ id }: { id: string }) {
   const loaded = card && card !== 'failed' ? card : null
   const messageBtn = useRef<HTMLButtonElement>(null)
   useEffect(() => void messageBtn.current?.focus(), [loaded]) // the card arrives after the dialog opened, so focus moves here once it is in
-  return (
-    <Modal variant={wide ? 'dialog' : 'sheet'} narrow title={loaded ? loaded.display_name : t('profileSection')} onClose={closeModal}>
+  // Side panel: focus goes in when it opens and back to where it came from when it closes (a dialog does this itself).
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!panel) return
+    const opener = document.activeElement as HTMLElement | null
+    heading.current?.focus({ preventScroll: true })
+    return () => void (opener?.isConnected && opener.focus({ preventScroll: true }))
+  }, [panel])
+  const title = loaded ? loaded.display_name : t('profileSection')
+  const body = (
       <div className="pc">
         {card === null && <Spinner />}
         {card === 'failed' && <LoadAlert text={t('profileLoadFailed')} onRetry={() => setTries((n) => n + 1)} />}
@@ -96,6 +105,24 @@ export function ProfileCard({ id }: { id: string }) {
           </>
         )}
       </div>
-    </Modal>
+  )
+  if (!panel)
+    return (
+      <Modal variant={wide ? 'dialog' : 'sheet'} narrow title={title} onClose={closeModal}>
+        {body}
+      </Modal>
+    )
+  return (
+    <aside className="thread-panel pc-panel" aria-label={t('profileSection')} onKeyDown={(e) => e.key === 'Escape' && closeModal()}>
+      <div className="thread-head">
+        <h2 ref={heading} tabIndex={-1} className="modal-title">
+          <bdi>{title}</bdi>
+        </h2>
+        <button type="button" className="avatar avatar-36 icon-btn" aria-label={t('close')} onClick={closeModal}>
+          <CloseIcon size={17} />
+        </button>
+      </div>
+      {body}
+    </aside>
   )
 }

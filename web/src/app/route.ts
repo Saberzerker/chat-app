@@ -11,7 +11,8 @@ export type Modal =
   | { kind: 'group-edit' }
   | { kind: 'group-add' }
   | { kind: 'settings'; section: SettingsSection | null }
-  | { kind: 'profile'; id: string }
+  /** panel: opened from inside a chat; on a wide screen it shows in the chat's side panel (P-3), else a dialog / sheet */
+  | { kind: 'profile'; id: string; panel?: boolean }
   | { kind: 'new-repo-room' }
   | { kind: 'invite-link'; id: string; name: string }
   | { kind: 'open-invite' }

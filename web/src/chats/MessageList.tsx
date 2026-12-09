@@ -81,7 +81,7 @@ const Row = memo(function Row({ autoTranslate, k, tab, id, created, edited, text
   const head = sender || saved || (files && files.length > 0) || upload ? (
     <>
       {sender && (
-        <button type="button" className="msg-sender" onClick={() => openModal({ kind: 'profile', id: senderId! })}>
+        <button type="button" className="msg-sender" onClick={() => openModal({ kind: 'profile', id: senderId!, panel: true })}>
           <bdi>{sender}</bdi>
         </button>
       )}
