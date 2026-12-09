@@ -1,0 +1,4 @@
+.msg-translate{display:flex;align-items:center;gap:var(--space-6);margin-block-start:var(--space-4);font-size:var(--font-size-12);color:var(--color-muted)}
+.msg-translate-toggle{font-size:var(--font-size-12);color:var(--color-text);text-decoration:underline;min-height:var(--size-24);background:none;border:0;padding:0;cursor:pointer}
+.translate-setting{margin-block-start:var(--space-20)}
+.translate-legend{font-size:var(--font-size-13);color:var(--color-muted);padding-block:0 var(--space-6);padding-inline:var(--space-4)}

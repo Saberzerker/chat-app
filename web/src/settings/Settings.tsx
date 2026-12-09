@@ -10,6 +10,7 @@ import { useWide } from '../shared/useMedia'
 import { chooseLanguage } from './chooseLanguage'
 import { ProfileForm } from './ProfileForm'
 import { ThemePicker } from './ThemePicker'
+import { TranslateSetting } from '../translate/TranslateSetting'
 import { NotificationSettings } from '../notify/NotificationSettings'
 
 const SECTIONS: { id: SettingsSection; label: LabelKey }[] = [
@@ -64,21 +65,24 @@ export function Settings({ section }: { section: SettingsSection | null }) {
     shown === 'profile' ? (
       <ProfileForm me={me} onSaved={setMe} onCancel={closeModal} />
     ) : shown === 'language' ? (
-      <fieldset className="lang-list">
-        <legend className="visually-hidden">{t('languageGroup')}</legend>
-        {LANGUAGES.map((l) => (
-          <label key={l.code} className="lang-row">
-            <input type="radio" name="language" value={l.code} checked={language === l.code} onChange={() => chooseLanguage(me, l.code)} />
-            <span className="lang-text">
-              <span className="lang-name">
-                <bdi lang={l.code} dir={l.dir}>
-                  {l.name}
-                </bdi>
+      <>
+        <fieldset className="lang-list">
+          <legend className="visually-hidden">{t('languageGroup')}</legend>
+          {LANGUAGES.map((l) => (
+            <label key={l.code} className="lang-row">
+              <input type="radio" name="language" value={l.code} checked={language === l.code} onChange={() => chooseLanguage(me, l.code)} />
+              <span className="lang-text">
+                <span className="lang-name">
+                  <bdi lang={l.code} dir={l.dir}>
+                    {l.name}
+                  </bdi>
+                </span>
               </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+            </label>
+          ))}
+        </fieldset>
+        <TranslateSetting me={me} onSaved={setMe} />
+      </>
     ) : shown === 'appearance' ? (
       <>
         <p className="soon-text">{t('appearanceHelp')}</p>

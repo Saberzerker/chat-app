@@ -52,7 +52,7 @@ export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/a
 export const startDirect = (userId: string, signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'direct', user_id: userId }), signal })
 export const getConversation = (id: string, signal?: AbortSignal) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { signal })
 export const listConversations = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations', { signal })
-export type MePatch = { display_name?: string; bio?: string; status?: string; app_language?: string; dnd?: boolean; dnd_from?: string; dnd_until?: string; dnd_timezone?: string; dnd_allow_mentions?: boolean }
+export type MePatch = { display_name?: string; bio?: string; status?: string; app_language?: string; dnd?: boolean; dnd_from?: string; dnd_until?: string; dnd_timezone?: string; dnd_allow_mentions?: boolean; message_language?: string | null }
 export const patchMe = (body: MePatch) =>
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 

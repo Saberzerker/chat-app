@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
+import { translateMessage } from '../translate/translate'
 import { closeModal, inArchive, inRooms, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
 import { rich, t } from '../lang/i18n'
@@ -233,7 +234,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
   const [viewing, setViewing] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<Message | null>(null) // the message the next one answers (screen 410)
   const [forwarding, setForwarding] = useState<string | null>(null) // id of the message in the forward picker
-  const { chats } = useApp()
+  const { chats, me } = useApp()
   const forwarded = forwarding ? state.messages.find((m) => m.id === forwarding) : undefined
   const actions = {
     // A reply to something already in a thread (depth 2 and more) is written in the thread.
@@ -246,6 +247,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
     },
     thread: (rootOrId: string) => onThread(rootOrId),
     forward: setForwarding,
+    translate: (mid: string, auto?: boolean) => translateMessage(id, mid, me.message_language ?? 'en', auto),
   }
   const media = useMemo(() => viewables(state.messages), [state.messages])
   // Editing a message uses the box, with its own text: the draft comes back when it ends.
@@ -346,7 +348,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} found={found} detached={detached} onLatest={latest} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} found={found} detached={detached} onLatest={latest} autoTranslate={!!me.message_language} />
       )}
       <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
       {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
