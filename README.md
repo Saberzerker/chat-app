@@ -1,8 +1,16 @@
 # Chat App
 
-A real-time chat application with one-to-one and group conversations, message history, read receipts, media sharing, presence, and multi-device synchronization. It also includes public GitHub repository rooms and optional message translation.
+A real-time chat application for developers, with one-to-one and group chats, messaging features, and public GitHub repository rooms.
 
 **Try the app:** [Open Chat App](https://chat-app-wheat-eta-jqrauf7x5p.vercel.app/)
+
+## Design Previews
+
+These are design mockups, not screenshots of the current application. See [all design files](docs/Designs/).
+
+| Desktop group chat | Mobile group chat | Repository room |
+| --- | --- | --- |
+| ![Desktop group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repository room mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/505-room-overview.png) |
 
 ## Features
 
@@ -34,6 +42,10 @@ The application uses a web client and a Spring Boot backend, with Supabase provi
 
 Messages are persisted in Postgres before live events are broadcast. The browser subscribes to private Realtime channels and uses REST endpoints to send messages and retrieve missed updates. Redis and Kafka are optional supporting services; the core messaging flow does not depend on them.
 
+![High-level system architecture](diagrams/01-high-level-architecture.png)
+
+See [all system design diagrams](diagrams/).
+
 ## Getting Started
 
 Before running the application, configure the required environment variables and Supabase project settings. See [`docs/setup.md`](docs/setup.md) for setup, environment configuration, and local development instructions.
@@ -49,48 +61,34 @@ Depending on which features you want to use, configure the relevant credentials:
 - **Firebase:** Credentials for push notifications.
 - **Cloudflare Workers AI:** API token for message translation.
 
-Keep credentials in environment variables or the appropriate Supabase project settings. Do not commit secrets to the repository. Some integrations are optional: push notifications require Firebase credentials, translation requires a Cloudflare token, and Redis and Kafka can be disabled.
+Keep credentials in environment variables or the appropriate Supabase project settings. Do not commit secrets to the repository. Push notifications require Firebase credentials, translation requires a Cloudflare token, and Redis and Kafka can be disabled.
 
 ## Testing
 
-The project includes Vitest and Testing Library tests for the web application, server tests, and Playwright browser tests for desktop and mobile viewports. See [`docs/setup.md`](docs/setup.md) for the documented test commands and setup.
+The project includes Vitest and Testing Library tests for the web application, server tests, and Playwright browser tests for desktop and mobile viewports. See [`docs/setup.md`](docs/setup.md) for test commands and setup.
 
-## Security Notes
+## Security and Limitations
 
-- API requests are authenticated by the Spring Boot backend.
-- Conversation membership and permissions are checked by the server.
+- API requests are authenticated by the Spring Boot backend, which checks conversation membership and permissions.
 - Browser clients do not access application tables directly.
 - Attachments are stored in a private Supabase Storage bucket and accessed through signed links.
 - Unsent messages are temporarily stored in the browser's local storage.
 - End-to-end encrypted secret chats are not currently implemented.
-
-## Design previews
-
-These images are UI design mockups, not screenshots of the current application. See [all design files](docs/Designs/) for desktop and mobile screens.
-
-| Desktop group chat | Mobile group chat | Repo room |
-| --- | --- | --- |
-| ![Desktop group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/Designs/Stage%203-7%20Designs/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/Designs/Stage%203-7%20Designs/screenshots/desktop/505-room-overview.png) |
-## Architecture
-
-![High-level system architecture](diagrams/01-high-level-architecture.png)
-
-See [all system design diagrams](diagrams/).
+- The backend is currently designed to run as a single server instance.
+- The demonstration deployment depends on the host laptop being online.
+- Push notifications and translation require their respective external credentials.
+- The application has not yet undergone formal load testing.
+- Cold storage and Grafana monitoring are not implemented.
 
 ## Project Documentation
 
-- **Initial proposal:** [Chat Application System Design](docs/Chat%20Application%20System%20Design.md) describes the original goals and planned features; not all of them are implemented.
-- **Current implementation:** The code in this repository is the source of truth for what works today. The [architecture diagram](diagrams/01-high-level-architecture.png) gives a high-level overview.
-- **Setup:** Follow the [setup guide](docs/setup.md) to configure and run the project.
+- **Initial proposal:** [Chat Application System Design](docs/Chat%20Application%20System%20Design.md) describes the original goals and planned features; not all are implemented.
+- **Current implementation:** The code in this repository is the source of truth for what works today.
+- **Setup:** Follow the [setup and development guide](docs/setup.md).
 - [Instructions for sub-agents](docs/Agents/)
-- [System design diagrams](diagrams/)
 - [Agent conversation history](docs/agent%20conversation/)
+- [Design files and prototypes](docs/Designs/)
 - [Chat application report (PDF)](docs/Chat-app-report-Makarand-Gokhale.pdf)
-- [Design files](docs/Designs/)
-
-## License
-
-Original source code in this repository is licensed under the [MIT License](LICENSE). Design files, screenshots, fonts, and other third-party assets may have separate terms; see their accompanying notices.
 
 ## Project Structure
 
@@ -102,10 +100,15 @@ Original source code in this repository is licensed under the [MIT License](LICE
 ├── supabase/migrations/     # Database schema migrations
 ├── docs/
 │   ├── Agents/              # Instructions for sub-agents
+│   ├── Designs/             # UI design files, prototypes, and screenshots
 │   ├── agent conversation/  # Agent session history
 │   ├── Chat Application System Design.md
-│   ├── designs/               # UI design files, prototypes, and screenshots
+│   ├── Chat-app-report-Makarand-Gokhale.pdf
 │   └── setup.md
 ├── diagrams/                # System design diagrams
 ├── docker-compose.yml       # Server and optional services
 └── README.md
+
+## License
+
+Original source code in this repository is licensed under the [MIT License](LICENSE). Design files, screenshots, fonts, and other third-party assets may have separate terms; see their accompanying notices.
