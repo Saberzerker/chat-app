@@ -24,3 +24,8 @@ export const CheckIcon = ({ size = 14 }: { size?: number }) => (
     <path d="M5 12l4 4 10-10" />
   </svg>
 )
+export const BellOffIcon = ({ size = 18 }: { size?: number }) => (
+  <Svg size={size}>
+    <path d="M6 8a6 6 0 0 1 9.3-5M18 8c0 4 1 6 2 7H4.5M10 20a2 2 0 0 0 4 0M3 3l18 18" />
+  </Svg>
+)

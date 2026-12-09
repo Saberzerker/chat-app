@@ -6,7 +6,9 @@ import { enqueue } from './outbox'
 import { AppCtx } from '../app/context'
 import { ChatPage } from './ChatPage'
 import { msg } from './testData'
+import { shouldAsk } from '../notify/push'
 
+vi.mock('../notify/push', async (real) => ({ ...(await real<object>()), shouldAsk: vi.fn(() => false) }))
 const live = vi.hoisted(() => ({ message: new Set<(m: Message) => void>(), up: new Set<() => void>() }))
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getThread: vi.fn(), searchChat: vi.fn() }))
 vi.mock('./outbox', async (real) => ({ ...(await real<object>()), enqueue: vi.fn(() => true) }))
@@ -138,4 +140,16 @@ test('a result already on screen is only scrolled to: nothing is fetched', async
   await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /message 2/ }))
   expect(getMessages).toHaveBeenCalledTimes(calls)
   await waitFor(() => expect(screen.getByText('message 2').closest('li')).toHaveClass('is-found'))
+})
+
+test('the notification prompt appears after a message is sent, once the browser can ask; never when it cannot', async () => {
+  await openWithDraft()
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.queryByText('Get notified of new messages')).toBeNull()
+  vi.mocked(shouldAsk).mockReturnValue(true)
+  fireEvent.change(box(), { target: { value: 'again' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(await screen.findByText('Get notified of new messages')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByText('Get notified of new messages')).toBeNull()
 })
