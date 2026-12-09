@@ -44,7 +44,7 @@ async function nothingSecretStored(page: Page, tokens: Set<string>) {
 /** The refresh cookie the server sets at login, for this person. */
 const signedInAs = (m: Member) => [{ name: '__Host-refresh', value: m.refreshToken, domain: 'localhost', path: '/', httpOnly: true, secure: true, sameSite: 'Strict' as const }]
 
-test('first visit: language step (device language preselected), then a signed-in person survives a reload and a deep address, and logout ends it', async ({ page, context }) => {
+test('first visit: language step (device language preselected), then a signed-in person survives a reload and a deep address, and logout ends it', { tag: '@smoke' }, async ({ page, context }) => {
   await startServer()
   const me = await makeMember('Alice')
   made.push(me)

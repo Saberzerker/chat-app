@@ -4,6 +4,8 @@
 # worktrees: they share ports 5173 and 18080.
 # Run only some specs: npx playwright test e2e/chat.spec.ts (see docs/setup.md).
 set -eu
+# --smoke: only the tests tagged @smoke (npm run test:smoke). Anything else runs everything.
+[ "${1:-}" = --smoke ] && export E2E_SMOKE=1
 cd "$(dirname "$0")/../tests"
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 lock="$common/e2e.lock"

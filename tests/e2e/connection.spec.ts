@@ -15,7 +15,7 @@ test.beforeEach(async ({ context }) => {
 const signIn = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'Chat with the people you build with' })
 const offline = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'We can’t reach our server' })
 
-test('reaches the server: the page loads and asks to sign in, with no sideways scroll', async ({ page }) => {
+test('reaches the server: the page loads and asks to sign in, with no sideways scroll', { tag: '@smoke' }, async ({ page }) => {
   await startServer()
   await page.goto('/')
   await expect(signIn(page)).toBeVisible()

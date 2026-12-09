@@ -20,7 +20,7 @@ const patches = (page: Page) => {
   return bodies
 }
 
-test('a new person goes from login to an open chat that survives a reload', async ({ page, context }) => {
+test('a new person goes from login to an open chat that survives a reload', { tag: '@smoke' }, async ({ page, context }) => {
   await startServer()
   // The person to message: a real user with a profile, found by its full unique name.
   const other = await makeMember('Robin')
