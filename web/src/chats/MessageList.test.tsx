@@ -208,3 +208,14 @@ test('the wide layout keeps the popover and lifts nothing', () => {
   expect(lifted()).toBeNull()
   vi.unstubAllGlobals()
 })
+
+test('a finger that wobbles a few pixels still opens the long-press menu', () => {
+  vi.useFakeTimers()
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  const bubble = screen.getByText('message 1')
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 8, clientY: 9 })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  vi.useRealTimers()
+})

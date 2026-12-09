@@ -4,6 +4,7 @@ import { useApp } from '../app/context'
 import { closeModal, openModal, replaceModal, useRoute } from '../app/route'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { CloseIcon, PlusIcon } from '../shared/icons'
 import { LoadAlert } from '../shared/LoadAlert'
@@ -106,10 +107,10 @@ function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onLeave }: { chat:
           {people.map((m) => (
             <li key={m.id} className="gi-item">
               <button type="button" className="gi-row gi-open" onClick={() => openModal({ kind: 'profile', id: m.id })}>
-                <Avatar name={m.display_name} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
+                <Avatar name={m.display_name} src={m.avatar_path} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
                 <span className="gi-who">
                   <bdi className="gi-person">{m.id === me.id ? t('you') : m.display_name}</bdi>
-                  <bdi className="nc-user mono">{m.username}</bdi>
+                  <Handle user={m} className="nc-user mono" />
                 </span>
               </button>
               {m.role === 'admin' && <span className="gi-badge">{t('adminBadge')}</span>}

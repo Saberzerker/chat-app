@@ -3,6 +3,7 @@ import type { User } from '../api/api'
 import { useApp } from '../app/context'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { CloseIcon, SearchIcon, Spinner } from '../shared/icons'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
@@ -40,7 +41,7 @@ export function MemberPicker({ picked, onChange, max, maxNote, exclude, boxRef }
         <ul className="ng-chips" aria-label={t('pickedCount', { n: picked.length })}>
           {picked.map((u) => (
             <li key={u.id} className="ng-chip">
-              <Avatar name={u.display_name} size={28} className="avatar-other" />
+              <Avatar name={u.display_name} src={u.avatar_path} size={28} className="avatar-other" />
               <bdi className="ng-chip-name">{u.display_name}</bdi>
               <button type="button" aria-label={t('removeNamed', { name: u.display_name })} className="ng-chip-x" onClick={(e) => removeChip(u, e.currentTarget)}>
                 <CloseIcon size={12} />
@@ -76,10 +77,10 @@ export function MemberPicker({ picked, onChange, max, maxNote, exclude, boxRef }
                   <li key={u.id}>
                     <label className="row nc-row ng-row">
                       <input type="checkbox" className="visually-hidden" checked={on} disabled={!on && full} onChange={() => toggle(u)} />
-                      <Avatar name={u.display_name} size={wide ? 38 : 42} className="avatar-other" />
+                      <Avatar name={u.display_name} src={u.avatar_path} size={wide ? 38 : 42} className="avatar-other" />
                       <span className="nc-who">
                         <bdi className="nc-name">{u.display_name}</bdi>
-                        <bdi className="nc-user mono">{u.username}</bdi>
+                        <Handle user={u} className="nc-user mono" />
                       </span>
                       <span className={on ? 'ng-check is-on' : 'ng-check'} aria-hidden="true">
                         {on && <CheckIcon />}

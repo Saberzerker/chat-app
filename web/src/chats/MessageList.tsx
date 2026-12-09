@@ -291,7 +291,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
         </ul>
       </div>
       {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
-      {typers.length > 0 && <Typing ids={typers} group={group} name={name} />}
+      {typers.length > 0 && <Typing ids={typers} group={group} name={name} members={members} />}
       {away && (
         <button
           type="button"
@@ -315,7 +315,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
 }
 
 /** The dots under the messages: one bubble in a 1-1, in a group their initials and who they are (up to 3 named). */
-function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: string }) {
+function Typing({ ids, group, name, members }: { ids: string[]; group: boolean; name: string; members: Member[] }) {
   const names = ids.map((id) => (group ? nameOf(id) : name))
   const text = names.length === 1 ? t('typingOne', { a: names[0] }) : names.length === 2 ? t('typingTwo', { a: names[0], b: names[1] }) : t('typingMany', { a: names[0], b: names[1], n: names.length - 2 })
   const dots = (
@@ -330,7 +330,7 @@ function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: str
       {group && (
         <span className="typing-faces" aria-hidden="true">
           {names.slice(0, 3).map((n, i) => (
-            <Avatar key={ids[i]} name={n} size={24} className="typing-face" />
+            <Avatar key={ids[i]} name={n} src={members.find((m) => m.id === ids[i])?.avatar_path} size={24} className="typing-face" />
           ))}
         </span>
       )}

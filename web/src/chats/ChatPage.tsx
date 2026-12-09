@@ -126,7 +126,7 @@ export function ChatPage({ id }: { id: string }) {
       <main className="chat-page">
         <header className="chat-head">
           {back}
-          <Avatar name={title} size={36} group={group} className="avatar-other" />
+          <Avatar name={title} src={group ? null : other.avatar_path} size={36} group={group} className="avatar-other" />
           <div className="chat-titles">
             <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
               {group ? (
@@ -155,6 +155,7 @@ export function ChatPage({ id }: { id: string }) {
 /** The messages and the box to write in. Mounted once the chat itself is known. */
 function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
   const { state, pending, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+  const avatar = group ? null : members.find((m) => m.id !== meId)?.avatar_path
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   // Editing a message uses the box, with its own text: the draft comes back when it ends.
@@ -236,7 +237,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
       )}
       {empty && (
         <div className="chat-body chat-start">
-          <Avatar name={title} size={wide ? 80 : 72} group={group} className="avatar-other" />
+          <Avatar name={title} src={avatar} size={wide ? 80 : 72} group={group} className="avatar-other" />
           <div className="chat-start-name">
             <bdi>{title}</bdi>
           </div>
