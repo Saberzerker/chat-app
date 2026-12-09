@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    participant SB as Sender browser
+    participant S as Server
+    participant DB as Postgres
+    participant RB as Recipient browser
+
+    Note over SB,S: Part A: the sender is offline
+    SB->>SB: save the message in browser storage with a client id, show it as sending
+    SB->>SB: connection returns, retry with growing delays
+    SB->>S: POST with the same client id
+    S->>DB: insert, unique on sender and client id
+    alt first time the server sees it
+        DB-->>S: saved with seq
+    else retry of a saved message
+        DB-->>S: existing row returned, nothing saved twice
+    end
+    S-->>SB: 201, the unsent item is removed
+
+    Note over S,RB: Part B: the recipient is offline
+    S->>DB: save message with seq, no connection to notify
+    Note right of S: live announce reaches nobody, the row stays in Postgres
+    S->>S: push to offline devices, if allowed
+
+    Note over RB,DB: Part C: the recipient reconnects
+    RB->>RB: user channel reports SUBSCRIBED
+    loop each open chat
+        RB->>S: GET messages after last seq, 50 per page
+        S->>DB: rows with seq greater than the cursor, in order
+        DB-->>S: page and more flag
+        S-->>RB: page, repeated while more is true
+    end
+    RB->>S: GET changes since last change counter
+    S->>DB: edits, deletions, receipts, membership changes
+    S-->>RB: changes applied to the screen
+    Note over RB: while Realtime is down the app polls for missing messages

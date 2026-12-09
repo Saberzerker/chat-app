@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant SB as Sender browser
+    participant S as Server
+    participant DB as Postgres
+    participant RT as Supabase Realtime
+    participant RB as Recipient browser
+    participant R as Redis, optional
+    participant OP as Outbox publisher
+    participant K as Kafka, optional
+    participant P as Push consumer and FCM
+
+    SB->>SB: keep the message in the unsent list with a client id
+    SB->>S: POST /api/v1/conversations/id/messages, client id, text
+    S->>DB: check membership, lock the conversation, take next seq
+    DB-->>S: message saved, trigger writes outbox row, same transaction
+    S-->>SB: 201 with the message and its seq
+    SB->>SB: remove it from the unsent list
+    S->>RT: broadcast message.created on user channel of each member, secret key
+    RT-->>RB: message.created on the recipient private channel
+    RB->>RB: show in order by seq, or catch up if a seq is missing
+    S->>R: update the hot list, best effort
+    OP->>DB: read unsent outbox rows, every 500 ms
+    OP->>K: send to chat.events, keyed by chat id, optional
+    K->>P: event for each message
+    P->>P: group pushes per chat, offline devices only, no message text
+    P->>P: send through Firebase Cloud Messaging

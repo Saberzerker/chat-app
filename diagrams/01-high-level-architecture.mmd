@@ -1,0 +1,41 @@
+flowchart LR
+    people["People<br/>phone or desktop browser"]
+
+    subgraph vercel["Vercel (hosting)"]
+        site["Web app<br/>React, TypeScript, Vite"]
+        rewrite["Rewrite /api/* to the laptop"]
+    end
+
+    subgraph laptop["Laptop (Docker Compose)"]
+        funnel["Tailscale Funnel<br/>public address"]
+        server["Server<br/>Spring Boot 4, Java 21"]
+        redis[("Redis<br/>optional hot cache")]
+        kafka[("Kafka<br/>optional, profile kafka")]
+    end
+
+    subgraph supabase["Supabase (cloud)"]
+        auth["Auth<br/>GitHub and Google sign-in"]
+        pg[("Postgres<br/>source of truth")]
+        rt["Realtime<br/>private channels"]
+        storage[("Storage<br/>private bucket attachments")]
+    end
+
+    fcm["Firebase Cloud Messaging"]
+    gh["GitHub API"]
+    cf["Cloudflare Workers AI"]
+
+    people -->|HTTPS| site
+    site -->|"/api calls"| rewrite
+    rewrite --> funnel --> server
+    site -->|"sign-in redirect"| auth
+    site -.->|"listen only"| rt
+    server -->|"SQL over JDBC"| pg
+    server -->|"announce changes"| rt
+    server -->|"check login tokens and refresh sessions"| auth
+    server -->|"signed upload and download links"| storage
+    server -.->|"optional"| redis
+    server -.->|"optional"| kafka
+    kafka -.->|"push events"| server
+    server -->|"push"| fcm
+    server -->|"repo data, cached"| gh
+    server -->|"translation"| cf

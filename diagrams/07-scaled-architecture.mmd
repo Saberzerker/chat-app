@@ -1,0 +1,47 @@
+flowchart LR
+    %% PROPOSED target for more users and more messages. Not built. Today's deployment is in diagram 01.
+    people["People<br/>browsers and phones"]
+    cdn["CDN<br/>static web app"]
+    lb["Load balancer<br/>HTTPS, health checks"]
+
+    subgraph pool["Stateless server instances, N copies"]
+        s1["Server 1"]
+        s2["Server 2"]
+        sn["Server N"]
+    end
+
+    subgraph data["Data tier"]
+        primary[("Postgres primary<br/>writes, seq per chat")]
+        replica[("Postgres read replica<br/>history pages, search")]
+        redisc[("Redis cluster<br/>hot chats")]
+        objstore[("Object storage<br/>media and cold messages")]
+    end
+
+    subgraph events["Event tier"]
+        kafkac[("Kafka cluster<br/>chat.events, partitioned by chat")]
+        pushw["Push workers<br/>consumer group"]
+        transw["Translation workers<br/>consumer group"]
+    end
+
+    rtc["Realtime service<br/>managed or self-hosted"]
+    obs["Prometheus and Grafana<br/>metrics and alerts"]
+    fcm["Firebase Cloud Messaging"]
+
+    people --> cdn
+    people --> lb
+    lb --> s1
+    lb --> s2
+    lb --> sn
+    s1 --> primary
+    s2 --> replica
+    sn --> primary
+    s1 --> redisc
+    s1 --> rtc
+    s2 --> objstore
+    primary -->|"outbox relay"| kafkac
+    kafkac --> pushw --> fcm
+    kafkac --> transw
+    rtc --> people
+    s1 --> obs
+    s2 --> obs
+    sn --> obs

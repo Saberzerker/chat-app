@@ -1,0 +1,56 @@
+flowchart TB
+    subgraph web["Web app (web/src)"]
+        screens["Screens<br/>chats, groups, rooms, settings, setup"]
+        session["session.ts<br/>login state, authFetch, token in memory"]
+        outbox["outbox.ts<br/>unsent messages, retry with backoff"]
+        live["realtime.ts, presence.ts<br/>Realtime listeners"]
+        catchup["useChat.ts, recover.ts<br/>gap check and catch-up"]
+    end
+
+    subgraph server["Server (server/src/main/java/com/chatapp)"]
+        controllers["Controllers<br/>/api/v1/*"]
+        authm["auth<br/>login, callback, refresh, demo, JWT check"]
+        chatm["chat<br/>MessageService, Members, Receipts, Typing,<br/>Search, Threads, Forwards, Mentions"]
+        filesm["chat/AttachmentService, storage<br/>upload links, file rules"]
+        sandboxm["sandbox<br/>Sandboxes, Wall, DemoCleanup"]
+        realtimem["realtime/RealtimeAnnouncer<br/>HTTP broadcast"]
+        hotm["hotcache<br/>Redis, optional"]
+        outboxm["outbox<br/>OutboxPublisher, KafkaEventSender"]
+        pushm["push<br/>PushConsumer, PushService, FirebasePushSender"]
+        repom["github<br/>RepoService, GitHubClient, GitHubCache"]
+        transm["translate<br/>CloudflareTranslator"]
+    end
+
+    db[("Postgres<br/>tables, triggers, row security locked")]
+    supa["Supabase Auth, Realtime, Storage"]
+    kafkaq[("Kafka topic chat.events")]
+    ext["FCM, GitHub API, Cloudflare Workers AI"]
+
+    screens --> session
+    screens --> outbox
+    screens --> live
+    screens --> catchup
+    session -->|"Bearer token"| controllers
+    outbox -->|"send with client id"| controllers
+    catchup -->|"after and changes"| controllers
+    controllers --> authm
+    controllers --> chatm
+    controllers --> filesm
+    controllers --> sandboxm
+    controllers --> repom
+    controllers --> transm
+    chatm --> db
+    chatm -->|"after commit"| realtimem
+    chatm -->|"read cache, optional"| hotm
+    authm --> supa
+    filesm --> supa
+    realtimem -->|"secret key"| supa
+    live -.->|"private channels"| supa
+    outboxm -->|"reads outbox_events"| db
+    outboxm --> kafkaq
+    kafkaq --> pushm
+    pushm --> db
+    pushm --> ext
+    repom --> ext
+    transm --> ext
+    sandboxm --> db

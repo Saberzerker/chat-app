@@ -1,0 +1,147 @@
+erDiagram
+    profiles {
+        uuid id PK
+        text username UK
+        text display_name
+        text github_username
+        text avatar_path
+        text bio
+        text status
+        text app_language
+        boolean dnd
+        uuid sandbox_id FK "null for real people"
+    }
+    demo_sandboxes {
+        uuid id PK
+        timestamptz last_used_at
+        text share_token_hash UK
+        uuid alice_id
+        uuid bob_id
+    }
+    demo_sandbox_keys {
+        text key_hash PK
+        uuid sandbox_id FK
+    }
+    conversations {
+        uuid id PK
+        text type "direct, group, repo, secret"
+        text name
+        text direct_key UK
+        bigint last_seq
+        bigint change_seq
+        uuid created_by FK
+    }
+    conversation_members {
+        uuid conversation_id PK, FK
+        uuid user_id PK, FK
+        text role "member or admin"
+        bigint history_from_seq
+        bigint left_at_seq
+        bigint read_seq
+        bigint delivered_seq
+        timestamptz archived_at
+    }
+    messages {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id FK
+        bigint seq "unique per chat"
+        uuid client_id "unique per sender"
+        text kind "text, media, system"
+        text content
+        text ciphertext "reserved for secret chats"
+        uuid reply_to_id FK
+        uuid thread_root_id FK
+        bigint changed_seq
+        timestamptz edited_at
+        timestamptz deleted_at
+    }
+    message_mentions {
+        uuid message_id PK, FK
+        uuid user_id PK, FK
+    }
+    attachments {
+        uuid id PK
+        uuid uploaded_by FK
+        uuid message_id FK "null until sent"
+        text kind "image, video, audio, document"
+        text path
+        text thumbnail_path
+        bigint size_bytes "max 50 MiB"
+    }
+    chat_folders {
+        uuid id PK
+        uuid user_id FK
+        text name
+        integer position
+    }
+    chat_folder_items {
+        uuid folder_id PK, FK
+        uuid conversation_id PK, FK
+    }
+    repo_rooms {
+        uuid conversation_id PK, FK
+        text repo_owner
+        text repo_name
+        boolean owner_verified
+        jsonb etags
+    }
+    join_requests {
+        uuid id PK
+        uuid conversation_id FK
+        uuid user_id FK
+        text status "pending, approved, declined, withdrawn"
+    }
+    repo_activity {
+        bigint id PK
+        uuid conversation_id FK
+        text github_id UK "per room"
+        text kind "pr, branch, issue, build, release"
+        text action
+        timestamptz happened_at
+    }
+    user_devices {
+        uuid id PK
+        uuid user_id FK
+        text fcm_token UK
+        text device_type
+        boolean is_active
+        timestamptz last_seen_at
+    }
+    push_state {
+        uuid user_id PK, FK
+        uuid conversation_id PK, FK
+        bigint last_event_id
+        int pending
+        timestamptz send_after
+    }
+    outbox_events {
+        bigint id PK
+        text event_type
+        uuid conversation_id FK
+        uuid message_id
+        uuid user_id
+        timestamptz published_at
+    }
+
+    demo_sandboxes ||--o{ profiles : "owns demo accounts"
+    demo_sandboxes ||--o{ demo_sandbox_keys : "has browser keys"
+    profiles ||--o{ conversation_members : "is in"
+    conversations ||--o{ conversation_members : "has members"
+    conversations ||--o{ messages : "contains"
+    profiles ||--o{ messages : "sends"
+    messages ||--o{ messages : "replies and thread roots"
+    messages ||--o{ attachments : "carries files"
+    messages ||--o{ message_mentions : "mentions"
+    profiles ||--o{ message_mentions : "is mentioned"
+    profiles ||--o{ chat_folders : "owns"
+    chat_folders ||--o{ chat_folder_items : "holds"
+    conversations ||--o{ chat_folder_items : "placed in"
+    conversations ||--o| repo_rooms : "is a repo room"
+    repo_rooms ||--o{ join_requests : "receives"
+    profiles ||--o{ join_requests : "asks"
+    repo_rooms ||--o{ repo_activity : "records"
+    profiles ||--o{ user_devices : "has"
+    profiles ||--o{ push_state : "waits for push"
+    conversations ||--o{ push_state : "pending in"
+    conversations ||--o{ outbox_events : "emits"

@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant S as Server
+    participant A as Supabase Auth
+    participant P as GitHub or Google
+
+    Note over B,P: Sign-in with a provider
+    B->>S: GET /api/v1/auth/login/github, return_to
+    S-->>B: 302 to Supabase, PKCE challenge sent, login cookie set (10 min, holds the verifier)
+    B->>A: authorize with provider and code challenge
+    A->>P: OAuth consent
+    P-->>A: approved
+    A-->>B: 302 to /api/v1/auth/callback with one-time code
+    B->>S: GET /api/v1/auth/callback, code, login cookie
+    S->>S: check this browser's own login cookie
+    S->>A: exchange code and verifier
+    A-->>S: session with access and refresh tokens
+    S-->>B: 302 to the website, refresh cookie (HttpOnly, Secure, SameSite Strict, 7 days), login cookie cleared
+
+    Note over B,S: Every page load
+    B->>S: POST /api/v1/auth/refresh, Origin checked
+    S->>A: refresh with the cookie token
+    A-->>S: new access token
+    S-->>B: 200 access token as JSON, kept in memory only
+
+    Note over B,S: Every API call
+    B->>S: request with Authorization Bearer token
+    S->>S: verify signature (ES256 keys), check user, create profile on first login
+    S-->>B: response, or 401 when the session is over, or 503 with the cookie kept
