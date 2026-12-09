@@ -64,13 +64,28 @@ The project includes Vitest and Testing Library tests for the web application, s
 - Unsent messages are temporarily stored in the browser's local storage.
 - End-to-end encrypted secret chats are not currently implemented.
 
+## Design previews
+
+These images are UI design mockups, not screenshots of the current application. See [all design files](docs/designs/) for desktop and mobile screens.
+
+| Desktop group chat | Mobile group chat | Repo room |
+| --- | --- | --- |
+| ![Desktop group chat mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/312-group-chat-ticks-and-typing.png) | ![Mobile group chat mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/phone/311-group-chat-ticks-and-typing.png) | ![Repo room mockup](docs/designs/dev-chat-app-stage-3-to-7-handoff/screenshots/desktop/505-room-overview.png) |
+
+## Architecture
+
+![High-level system architecture](diagrams/01-high-level-architecture.png)
+
+See [all system design diagrams](diagrams/).
+
 ## Project Documentation
 
-- [Initial system design](docs/Chat%20Application%20System%20Design.md)
+- **Initial proposal:** [Chat Application System Design](docs/Chat%20Application%20System%20Design.md) describes the original goals and planned features; not all of them are implemented.
+- **Current implementation:** The code in this repository is the source of truth for what works today. The [architecture diagram](diagrams/01-high-level-architecture.png) gives a high-level overview.
+- **Setup:** Follow the [setup guide](docs/setup.md) to configure and run the project.
 - [Instructions for sub-agents](docs/Agents/)
 - [System design diagrams](diagrams/)
 - [Agent conversation history](docs/agent%20conversation/)
-- [Setup and development](docs/setup.md)
 - [Chat application report (PDF)](docs/Chat-app-report-Makarand-Gokhale.pdf)
 - [Design files](docs/Designs/)
 
