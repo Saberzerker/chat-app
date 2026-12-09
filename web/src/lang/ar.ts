@@ -225,5 +225,6 @@ export const ar: Partial<Record<keyof typeof en, Label>> = {
 
   logout: 'تسجيل الخروج',
   loggingOut: 'جارٍ تسجيل الخروج…',
+  roomChatResize: 'تغيير عرض دردشة الغرفة',
   logoutFailed: 'تعذّر تسجيل الخروج. تحقق من اتصالك وحاول مرة أخرى.',
 }

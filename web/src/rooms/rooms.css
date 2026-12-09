@@ -32,7 +32,12 @@
 /* The room: repo views and chat. On a small screen one column (Chat, Overview, a third tab); wide, views | chat. */
 .chat-page.room-page{flex-direction:row}
 .room-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-.room-page > .room-chat{flex:none;width:var(--size-380);border-inline-start:1px solid var(--color-hairline)}
+.room-page > .room-chat{flex:none;position:relative;width:var(--room-chat-w,var(--size-380));border-inline-start:1px solid var(--color-hairline)}
+/* Drag handle over the chat's inline-start border (ChatResizer sets --room-chat-w); an 8 px grab strip, a line shows on hover and while dragging. */
+.room-resizer{position:absolute;z-index:1;inset-block:0;inset-inline-start:calc(var(--space-4) * -1);width:var(--size-8);cursor:col-resize;touch-action:none}
+.room-resizer::after{content:"";position:absolute;inset-block:0;inset-inline-start:var(--space-3);width:var(--space-2);background:transparent;transition:background-color var(--duration-press) var(--ease-out)}
+.room-resizer:hover::after,.room-resizer:active::after{background:var(--color-line)}
+.room-resizer:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:calc(var(--size-focus-ring) * -1)}
 .room-chat{min-height:0;min-width:0;display:flex;flex-direction:column}
 .room-main > .room-chat{flex:1}
 .room-chat[hidden],.room-body[hidden]{display:none}

@@ -8,6 +8,7 @@ import { GroupIcon as MembersIcon, RepoIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { useMedia } from '../shared/useMedia'
 import { Activity } from './Activity'
+import { ChatResizer } from './ChatResizer'
 import { Files } from './Files'
 import { Issues, Pulls } from './Lists'
 import { Overview } from './Overview'
@@ -118,6 +119,7 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       </section>
       {split && (
         <section className="room-chat" aria-label={t('roomChat')}>
+          <ChatResizer />
           {details ? (
             <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
           ) : (
