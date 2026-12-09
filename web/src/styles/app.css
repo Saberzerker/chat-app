@@ -128,12 +128,15 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .app{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--color-ground)}
 .chats-pane{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
 .chats-head{position:relative;display:flex;align-items:center;gap:var(--space-10);padding-block:calc(var(--space-14) + env(safe-area-inset-top, 0px)) var(--space-8);padding-inline:var(--space-14)}
-.chats-title{flex:1;min-width:0;margin:0;font-weight:var(--font-weight-600);font-size:var(--font-size-22);letter-spacing:var(--tracking-n0p02)}
+.chats-title{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:var(--font-weight-600);font-size:var(--font-size-22);letter-spacing:var(--tracking-n0p02)}
 [dir="rtl"] .chats-title{letter-spacing:normal}
 .new-btn{height:var(--size-36);padding-block:0;padding-inline:var(--space-16);font-size:var(--font-size-14)}
 .profile-wrap{position:relative;display:flex}
 .avatar-btn{border-radius:var(--radius-full);flex:none;display:flex}
-.avatar-btn--phone .avatar{width:var(--size-34);height:var(--size-34);font-size:var(--font-size-14)}
+.avatar-btn--phone .avatar{width:var(--size-40);height:var(--size-40);font-size:var(--font-size-16)}
+/* the phone's profile button must read as a button: a ring around the photo, brighter while pressed (the scale comes from components.css) */
+.avatar-btn--phone{box-shadow:0 0 0 var(--size-1) var(--color-control-line);transition:box-shadow var(--duration-press) var(--ease-out)}
+.avatar-btn--phone:active{box-shadow:0 0 0 var(--space-2) var(--color-text)}
 .avatar-btn .avatar{font-size:var(--font-size-14)}
 
 /* Tab bar (phone): the design has four tabs; Notes and Search do not exist yet, so two */
