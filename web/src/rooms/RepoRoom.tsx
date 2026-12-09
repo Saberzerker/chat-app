@@ -14,7 +14,6 @@ import { Overview } from './Overview'
 import { RoomDetails } from './RoomDetails'
 import { useJoinRequests } from './useJoinRequests'
 import { lastTab, OTHER_TABS, saveTab, TAB_LABEL, TABS, thirdTab, type RepoTab } from './tabs'
-import './rooms.css'
 
 /** From this width the repo views and the chat sit side by side; below it they are tabs (the phone's Chat, Overview and a third tab). */
 export const useSplit = () => useMedia('(min-width: 1100px)')

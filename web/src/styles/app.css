@@ -657,6 +657,33 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .theme-swatch--midnight .theme-dot--second,.theme-swatch--ember .theme-dot--second{background:var(--color-swatch-amber)}
 .theme-name{font-size:var(--font-size-13);font-weight:var(--font-weight-500);color:var(--color-swatch-eef0f3)}
 .setup-themes{display:flex;flex-direction:column;gap:var(--space-6)}
+/* do not disturb (315): rows on the ground surface, as drawn; the modes are radio rows (not drawn), the mentions row ends in a switch */
+.dnd{display:flex;flex-direction:column;gap:var(--space-12)}
+.dnd-block{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-8);padding:var(--space-16);border-radius:var(--radius-16);background:var(--color-ground)}
+.dnd-note{margin:0;font-size:var(--font-size-13);color:var(--color-muted);text-wrap:pretty}
+.dnd-legend{padding:0;margin-block-end:var(--space-8);font-weight:var(--font-weight-600);font-size:var(--font-size-16)}
+.dnd-row{display:flex;align-items:center;gap:var(--space-12);padding:var(--space-16);border-radius:var(--radius-16);background:var(--color-ground);cursor:pointer;touch-action:manipulation}
+.dnd-modes .dnd-row:has(input:checked){box-shadow:var(--shadow-ring-selected)}
+.dnd-row:has(input:disabled){cursor:default;opacity:.6}
+.dnd-row input[type="radio"]{flex:none;width:var(--size-18);height:var(--size-18);margin:0;accent-color:var(--color-accent)}
+.dnd-row input:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:var(--space-focus-offset)}
+.dnd-label{flex:1;min-width:0}
+.dnd-label>span{display:block}
+.dnd-label>span:first-child{font-weight:var(--font-weight-500)}
+.dnd-label>.muted{font-size:var(--font-size-12p5)}
+.dnd-row input[role="switch"]{appearance:none;flex:none;position:relative;width:var(--size-44);height:var(--size-26);margin:0;border-radius:var(--radius-13);background:var(--color-line);cursor:inherit}
+.dnd-row input[role="switch"]::before{content:"";position:absolute;inset-block-start:var(--space-3);inset-inline-start:var(--space-3);width:var(--size-20);height:var(--size-20);border-radius:var(--radius-full);background:var(--color-text)}
+.dnd-row input[role="switch"]:checked{background:var(--color-text)}
+.dnd-row input[role="switch"]:checked::before{inset-inline-start:auto;inset-inline-end:var(--space-3);background:var(--color-ground)}
+.dnd-times{display:flex;gap:var(--space-12);padding:var(--space-16);border-radius:var(--radius-16);background:var(--color-ground)}
+.dnd-times .field{flex:1;min-width:0}
+.dnd-times .field-input{background:var(--color-raised);font-variant-numeric:tabular-nums}
+.dnd>p[role="alert"]{margin:0}
+/* first-run notification prompt (not drawn): text, then the button row of the settings forms */
+.notify-prompt{display:flex;flex-direction:column;gap:var(--space-8)}
+.notify-title{margin:0;font-size:var(--font-size-16);font-weight:var(--font-weight-600)}
+.notify-text{margin:0;color:var(--color-muted)}
+.notify-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-8)}
 /* profile card (not drawn) */
 .pc{display:flex;flex-direction:column;align-items:center;gap:var(--space-8);padding-block:var(--space-8) var(--space-16);text-align:center;min-width:0}
 .pc-name{font-size:var(--font-size-20);font-weight:var(--font-weight-600);overflow-wrap:anywhere;margin-block-start:var(--space-6)}
