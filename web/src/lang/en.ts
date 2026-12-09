@@ -189,6 +189,14 @@ export const en = {
   fmtCodeBlock: 'Code block',
   fmtLink: 'Link',
 
+  linkRepo: 'Repository',
+  linkPull: 'Pull request #{n}',
+  linkIssue: 'Issue #{n}',
+  linkStars: {
+    one: '{n} star',
+    other: '{n} stars',
+  },
+
   logout: 'Log out',
   loggingOut: 'Logging out…',
   logoutFailed: 'We couldn’t log you out. Check your connection and try again.',

@@ -28,6 +28,9 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new ApiError(r.status)
   return r.json() as Promise<T>
 }
+/** GET /github/preview: what a link card shows. kind is repo, pull, issue, tree or blob. */
+export type LinkPreview = { data: { kind: string; number: number | null; repo: { full_name: string; description: string | null; language: string | null; stars: number } }; stale: boolean }
+export const getLinkPreview = (url: string) => call<LinkPreview>(`/api/v1/github/preview?url=${encodeURIComponent(url)}`)
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/api/v1/users?q=${encodeURIComponent(q)}`, { signal })

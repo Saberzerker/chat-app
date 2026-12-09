@@ -4,6 +4,7 @@ import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
 import { MessageBody } from '../format/MessageBody'
+import { LinkCard } from '../links/LinkCard'
 import { buildItems, type RowState } from './items'
 import { MAX_KEPT, type Pending } from './messages'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
@@ -13,6 +14,7 @@ const Row = memo(function Row({ content, mine, gap, time, state, onRetry, onDele
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
       <MessageBody content={content} bubble={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} />
+      <LinkCard content={content} />
       {time && <div className="msg-meta">{time}</div>}
       {state === 'sending' && (
         <div className="msg-meta">
