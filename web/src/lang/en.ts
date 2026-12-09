@@ -714,6 +714,9 @@ export const en = {
   langHi: 'Hindi',
   langFr: 'French',
   langJa: 'Japanese',
+  // Your own profile card (P-2)
+  viewProfile: 'View profile',
+  editProfile: 'Edit profile',
   // Delete a chat (P-6)
   deleteChat: 'Delete chat',
   deleteChatTitle: 'Delete this chat?',

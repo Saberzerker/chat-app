@@ -10,7 +10,7 @@ import { AlertIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { startTour } from '../tour/tourState'
 
-/** The avatar opens a small menu: who you are, the language, Settings, Log out. */
+/** The avatar opens a small menu: who you are, the language, your profile card, Settings, Log out. */
 export function ProfileMenu({ me, placement, className }: { me: Me; placement: 'up' | 'down'; className: string }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -59,6 +59,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
                 }}
               />
             )}
+            <MenuItem
+              title={t('viewProfile')}
+              onSelect={() => {
+                setOpen(false)
+                openModal({ kind: 'profile', id: me.id })
+              }}
+            />
             <MenuItem
               title={t('settings')}
               onSelect={() => {

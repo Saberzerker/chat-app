@@ -5,6 +5,7 @@ import { getGithubProfile, getUser, startDirect } from '../api/api'
 import { AppCtx } from '../app/context'
 import { Avatar } from '../shared/Avatar'
 import { ProfileCard } from './ProfileCard'
+import { ProfileMenu } from '../app/ProfileMenu'
 
 vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getUser: vi.fn(), startDirect: vi.fn(), getGithubProfile: vi.fn() }))
 
@@ -37,11 +38,24 @@ test.each([true, false])('shows name, username, status and bio, and Message open
   expect(startDirect).toHaveBeenCalledWith('u2')
 })
 
-test('your own card has no Message button', async () => {
-  vi.mocked(getUser).mockResolvedValue({ ...card, id: 'me' })
+test('your own card has Edit profile instead of Message, which opens Settings > Profile, and shows your GitHub section', async () => {
+  vi.mocked(getUser).mockResolvedValue({ ...card, id: 'me', github_username: 'me-gh' })
+  vi.mocked(getGithubProfile).mockReturnValue(new Promise(() => {}))
   open('me', false)
   await screen.findByText('Builds routers')
   expect(screen.queryByRole('button', { name: 'Message' })).toBeNull()
+  expect(getGithubProfile).toHaveBeenCalledWith('me', expect.anything())
+  const edit = screen.getByRole('button', { name: 'Edit profile' })
+  expect(document.activeElement).toBe(edit)
+  await userEvent.click(edit)
+  expect(history.state?.modal).toEqual({ kind: 'settings', section: 'profile' })
+})
+
+test('the profile menu has View profile, which opens your own card', async () => {
+  render(<ProfileMenu me={me as never} placement="down" className="avatar-btn" />)
+  await userEvent.click(screen.getByRole('button', { name: 'Your profile and settings' }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'View profile' }))
+  expect(history.state?.modal).toEqual({ kind: 'profile', id: 'me' })
 })
 
 test('a failed load says so and Try again loads it', async () => {

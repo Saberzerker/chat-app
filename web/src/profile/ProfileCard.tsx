@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { getUser, startDirect, type UserCard } from '../api/api'
 import { useApp } from '../app/context'
-import { chatIdOf, closeModal, navigate, useRoute } from '../app/route'
+import { chatIdOf, closeModal, navigate, replaceModal, useRoute } from '../app/route'
 import { chatName } from '../chats/people'
 import { ChatActions } from '../folders/ChatMenu'
 import { t } from '../lang/i18n'
@@ -72,7 +72,11 @@ export function ProfileCard({ id }: { id: string }) {
                 {loaded.bio}
               </p>
             )}
-            {loaded.id !== me.id && (
+            {loaded.id === me.id ? (
+              <Button variant="primary" size="md" className="pc-message" ref={messageBtn} onClick={() => replaceModal({ kind: 'settings', section: 'profile' })}>
+                {t('editProfile')}
+              </Button>
+            ) : (
               <>
                 {starting === 'failed' && <LoadAlert text={t('cardMessageFailed')} />}
                 <Button variant="primary" size="md" className="pc-message" ref={messageBtn} busy={starting === 'busy'} onClick={() => void message(loaded.id)}>
