@@ -3,14 +3,33 @@
 #   scripts/with-supabase.sh sh -c 'cd server && ./mvnw test'
 # supabase.lock is held for as long as any run of this script is live, so old copies of the script (which take it for their
 # whole run) wait for us, and we wait for them. supabase.mutex is held only briefly, to change who is registered.
+# Each stage has its own stack (docs/setup.md, "Local Supabase per stage"): the branch name picks the stack, and this script
+# points supabase/config.toml at it (project_id and ports; do not commit that change). Other branches fall back to the shared
+# stack, which is the one lock below. SUPABASE_STAGE=stage-3 overrides the branch name.
 set -u
 root=$(git rev-parse --show-toplevel) || exit 1
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd) || exit 1
-lock="$common/supabase.lock"        # its pid is always a live run's pid while we are registered
-mutex="$common/supabase.mutex"
-applied="$common/supabase.applied"  # hash of the migrations the database was last reset with
-users="$common/supabase.users"      # one file per live run, named by its pid
+stage=${SUPABASE_STAGE:-$(git -C "$root" branch --show-current)}
+case "$stage" in
+  stage-3) sid=stage-3; prefix=5533 ;;
+  stage-4) sid=stage-4; prefix=5534 ;;
+  stage-5) sid=stage-5; prefix=5535 ;;
+  main|test) sid=test; prefix=5536 ;;
+  *) sid=; prefix= ;;
+esac
+sfx=${sid:+.$sid}                   # shared stack: no suffix, so old copies of the script still meet us
+lock="$common/supabase.lock$sfx"    # its pid is always a live run's pid while we are registered
+mutex="$common/supabase.mutex$sfx"
+applied="$common/supabase.applied$sfx"  # hash of the migrations the database was last reset with
+users="$common/supabase.users$sfx"      # one file per live run, named by its pid
 mkdir -p "$users" || exit 1
+
+cfg="$root/supabase/config.toml"
+if [ -n "$sid" ]; then
+  # Ports 5533x..5536x: Windows reserves 54312-54984 and the shared stack uses 5532x.
+  sed -E -e "s/^project_id = .*/project_id = \"chat-app-$sid\"/" -e "s/^((shadow_)?port = )55[0-9][0-9]([0-9])/\1$prefix\3/" "$cfg" > "$cfg.new" &&
+    { cmp -s "$cfg" "$cfg.new" && rm -f "$cfg.new" || mv "$cfg.new" "$cfg"; } || exit 1
+fi
 
 # Takes a mkdir lock, removing it if its holder was killed.
 take() {
@@ -48,6 +67,11 @@ while :; do
       echo "Resetting the local Supabase for this worktree's migrations..." >&2
       rm -f "$applied"
       # A reset keeps the running containers, so config.toml changes need a stop and start by hand.
+      if [ -n "$sid" ] && ! (cd "$root" && npx --yes supabase@2.122.0 status >/dev/null 2>&1); then
+        # Own stack not running yet: start it (needs the signing key, see docs/setup.md).
+        [ -s "$root/supabase/signing_keys.json" ] || (cd "$root" && echo '[]' > supabase/signing_keys.json && npx --yes supabase@2.122.0 gen signing-key --algorithm ES256 --append)
+        (cd "$root" && npx --yes supabase@2.122.0 start >&2)
+      fi
       if ! (cd "$root" && npx --yes supabase@2.122.0 db reset --local >/dev/null 2>&1); then
         rm -rf "$lock"; rm -rf "$mutex"
         echo "supabase db reset failed: is the local Supabase running?" >&2

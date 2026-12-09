@@ -40,6 +40,20 @@ npx supabase@2.122.0 start
 
 The first two lines make a private signing key once (the file is git-ignored; without it local tokens use the weaker shared-secret kind and the server refuses them). Only login, the Data API, Postgres and Realtime run (`supabase/config.toml` turns off the rest). `npx supabase@2.122.0 stop` stops it. The server tests read its addresses and keys from `npx supabase@2.122.0 status -o env`; nothing is stored. A migration you add under `supabase/migrations/` is applied to a running local Supabase by `npx supabase@2.122.0 migration up` (`db reset` also does it, but empties the database first).
 
+### Local Supabase per stage
+
+Each stage has its own local Supabase, so runs on different stages never wait for each other and a reset on one never touches another. `scripts/with-supabase.sh` picks the stack from the git branch name, points `supabase/config.toml` at it (project_id and ports; do not commit that change), starts it if it is not running, and resets it to the branch's migrations. The lock is now per stack: it only queues runs on the same stack.
+
+| Branch | project_id | Ports | API / database |
+|---|---|---|---|
+| any other branch (shared fallback) | `chat-app` | 55320-55329 | 55321 / 55322 |
+| `stage-3` | `chat-app-stage-3` | 55330-55339 | 55331 / 55332 |
+| `stage-4` | `chat-app-stage-4` | 55340-55349 | 55341 / 55342 |
+| `stage-5` | `chat-app-stage-5` | 55350-55359 | 55351 / 55352 |
+| `main` | `chat-app-test` | 55360-55369 | 55361 / 55362 |
+
+`SUPABASE_STAGE=stage-3 scripts/with-supabase.sh ...` forces a stack. Server tests find the right stack on their own (`supabase status` reads the rewritten config). The browser tests still expect 55321, so until `tests/` reads the port from `supabase status`, run them on the shared stack. Stop a stage's stack with `npx supabase@2.122.0 stop` from that worktree. Each stack costs roughly 0.8 GB; stop the ones you are not using.
+
 ### Browser tests
 
 ```
