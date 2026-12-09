@@ -6,9 +6,10 @@ import { openModal } from '../app/route'
 import { t } from '../lang/i18n'
 import { GroupIcon as MembersIcon, RepoIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
+import { PaneResizer } from '../shared/PaneResizer'
+import { ROOM_CHAT } from '../shared/paneWidth'
 import { useMedia } from '../shared/useMedia'
 import { Activity } from './Activity'
-import { ChatResizer } from './ChatResizer'
 import { Files } from './Files'
 import { Issues, Pulls } from './Lists'
 import { Overview } from './Overview'
@@ -117,9 +118,9 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
           </div>
         )}
       </section>
+      {split && <PaneResizer pane={ROOM_CHAT} />}
       {split && (
         <section className="room-chat" aria-label={t('roomChat')}>
-          <ChatResizer />
           {details ? (
             <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
           ) : (

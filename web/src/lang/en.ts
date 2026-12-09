@@ -578,6 +578,7 @@ export const en = {
   roomDetailsClose: 'Close room details',
   roomChatTitle: 'Room chat',
   roomChatResize: 'Resize room chat',
+  listResize: 'Resize list',
   roomMembersTitle: 'Members · {n}',
   roomAdmin: 'Admin',
   roomYou: 'You',

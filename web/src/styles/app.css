@@ -302,6 +302,11 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .conn-hint{color:var(--color-muted)}
 .app-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .app-panes{flex:1;min-height:0;display:flex}
+/* Drag handle between two panes (shared/PaneResizer): an 8 px strip centred on the seam, taking no room; a line shows on hover and while dragging. */
+.pane-resizer{flex:none;position:relative;z-index:1;width:var(--size-8);margin-inline:calc(var(--space-4) * -1);cursor:col-resize;touch-action:none}
+.pane-resizer::after{content:"";position:absolute;inset-block:0;inset-inline-start:var(--space-3);width:var(--space-2);background:transparent;transition:background-color var(--duration-press) var(--ease-out)}
+.pane-resizer:hover::after,.pane-resizer:active::after{background:var(--color-line)}
+.pane-resizer:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:calc(var(--size-focus-ring) * -1)}
 .msg-sender{display:block;font-size:var(--font-size-12p5);font-weight:var(--font-weight-600);color:var(--color-accent);margin-block-end:var(--space-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg-system{max-width:100%;text-align:center;text-wrap:balance;margin-block:var(--space-8)}
 .msg-day{align-self:center;margin-block:var(--space-14) var(--space-8);font-size:var(--font-size-12);color:var(--color-muted)}
@@ -360,7 +365,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
   .app{flex-direction:row;transition:filter var(--duration-sheet) var(--ease-out)}
   .app[data-blur="profile"]{filter:blur(var(--blur-10))}
   .app[data-blur="started"]{filter:blur(var(--blur-4))}
-  .chats-pane{flex:none;width:var(--size-340);box-shadow:var(--shadow-divider-end)}
+  .chats-pane{flex:none;width:var(--list-w,var(--size-340));box-shadow:var(--shadow-divider-end)}
   .chats-head{padding-block:var(--space-16) var(--space-10)}
   .new-btn{height:var(--size-34);font-size:var(--font-size-13p5)}
   .empty-chats{justify-content:flex-start;padding-block:var(--space-40);padding-inline:var(--space-22);gap:var(--space-10)}
