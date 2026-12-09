@@ -48,11 +48,12 @@ test('folders filter the list, archived chats stay archived, and both are privat
   await page.getByRole('button', { name: /^Unread/ }).click()
   await expect(row(cleo.name)).toBeVisible()
 
-  // Cleo's chat into the folder, by keyboard: the row's menu, arrow to Work, Enter
+  // Cleo's chat into the folder, by keyboard: the row's menu (Shift+F10), arrow to Work, Enter
   await page.getByRole('button', { name: 'All', exact: true }).click()
-  await page.getByRole('button', { name: new RegExp(`Options for ${cleo.name}`) }).focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeFocused()
+  await row(cleo.name).focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByRole('menuitem', { name: 'Mute' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('menuitemcheckbox', { name: 'Work', checked: false })).toBeFocused()
   await shot('chat-menu')
@@ -62,8 +63,8 @@ test('folders filter the list, archived chats stay archived, and both are privat
   await expect(row(cleo.name)).toBeVisible()
   await expect(row(ben.name)).toBeVisible()
 
-  // Archive Cleo: leaves the list, shows under Archived (1)
-  await page.getByRole('button', { name: new RegExp(`Options for ${cleo.name}`) }).click()
+  // Archive Cleo from the row menu (right-click): leaves the list, shows under Archived (1)
+  await row(cleo.name).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Archive' }).click()
   await expect(row(cleo.name)).toHaveCount(0)
   await page.getByRole('button', { name: 'All', exact: true }).click()
@@ -95,7 +96,7 @@ test('folders filter the list, archived chats stay archived, and both are privat
 
   // Unarchive from the archived screen
   await page.getByRole('link', { name: 'Archived (1)' }).click()
-  await page.getByRole('button', { name: new RegExp(`Options for ${cleo.name}`) }).click()
+  await row(cleo.name).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Unarchive' }).click()
   await expect(page.getByText('No archived chats')).toBeVisible()
   await page.getByRole('link', { name: 'Back to chats' }).click()

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { getUser, startDirect, type UserCard } from '../api/api'
 import { useApp } from '../app/context'
-import { closeModal, navigate } from '../app/route'
+import { chatIdOf, closeModal, navigate, useRoute } from '../app/route'
+import { chatName } from '../chats/people'
+import { ChatActions } from '../folders/ChatMenu'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Handle } from '../shared/Handle'
@@ -14,7 +16,14 @@ import { GithubSection } from './GithubSection'
 
 /** Not drawn: built from the dialog / sheet, avatar and button. Opens from a chat header, a group member row or a sender name. */
 export function ProfileCard({ id }: { id: string }) {
-  const { me, reloadChats } = useApp()
+  const { me, reloadChats, chats } = useApp()
+  // The chat the card was opened from: its settings sit under the card. Archiving takes it out of the list, so the last row seen is kept (as archived) to undo it.
+  const chatId = chatIdOf(useRoute().path)
+  const row = chats.find((c) => c.id === chatId)
+  const [kept, setKept] = useState(row)
+  if (row && row !== kept) setKept(row)
+  const chat = row ?? (kept?.id === chatId && kept ? { ...kept, archived_at: kept.archived_at ?? 'archived' } : null)
+  const settingsId = useId()
   const wide = useWide()
   const [card, setCard] = useState<UserCard | 'failed' | null>(null)
   const [tries, setTries] = useState(0)
@@ -71,6 +80,14 @@ export function ProfileCard({ id }: { id: string }) {
               </>
             )}
             {loaded.github_username && <GithubSection key={loaded.id} id={loaded.id} />}
+            {chat && (
+              <section className="pc-settings" aria-labelledby={settingsId}>
+                <h3 id={settingsId} className="nc-heading">
+                  {t('settings')}
+                </h3>
+                <ChatActions chat={chat} name={chatName(chat)} own={[]} onChanged={reloadChats} />
+              </section>
+            )}
           </>
         )}
       </div>

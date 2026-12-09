@@ -10,7 +10,6 @@ import { Modal } from '../shared/Modal'
 import { DeleteChat, DeleteChatItem, deleteKindOf } from '../chats/DeleteChat'
 import { ArchiveIcon, BellOffIcon, CheckIcon } from './icons'
 
-/** What a chat row's ⋯ button (and the chat header's) opens: mute, archive, one switch per own folder, delete. Built from the Menu and a small dialog (not drawn). */
 const HOUR = 3_600_000
 /** Mute choices: how long, in milliseconds; null is until turned back on. */
 export const MUTE_FOR = [
@@ -21,54 +20,82 @@ export const MUTE_FOR = [
 ] as const
 export const isMuted = (c: Pick<ListItem, 'muted' | 'muted_until'>, now = Date.now()) => !!c.muted && (!c.muted_until || Date.parse(c.muted_until) > now)
 
-export function ChatMenu({ chat, name, own, onClose, onChanged }: { chat: ListItem; name: string; own: Folder[]; onClose: () => void; onChanged: () => void }) {
-  const [failed, setFailed] = useState(false)
+/** One change at a time. `onFail` hears about a change that did not work. */
+export function useRun(onChanged: () => void, onFail: () => void) {
   const busy = useRef(false)
-  const archived = !!chat.archived_at
-  const [choosing, setChoosing] = useState(false) // the "how long" list of Mute
-  const muted = isMuted(chat)
-  const [deleting, setDeleting] = useState(false)
-  const del = deleteKindOf(chat.type)
-  async function run(op: () => Promise<void>) {
+  return async (op: () => Promise<void>, done?: () => void) => {
     if (busy.current) return
     busy.current = true
-    setFailed(false)
     try {
       await op()
       onChanged()
-      onClose()
+      done?.()
     } catch {
-      setFailed(true)
+      onFail()
     } finally {
       busy.current = false
     }
   }
+}
+/** The changes a chat offers, shared by the row menu, the row's hover icons and the profile card. */
+export const chatOps = (chat: ListItem) => ({
+  mute: (ms: number | null) => () => muteChat(chat.id, ms === null ? undefined : new Date(Date.now() + ms).toISOString()),
+  unmute: () => unmuteChat(chat.id),
+  archive: () => setArchived(chat.id, !chat.archived_at),
+})
+
+/** Where a menu opens: at the Mute lengths, straight at the delete confirmation, or saying the last change failed. */
+export type MenuStart = 'mute' | 'delete' | 'failed'
+
+/** What a chat row's menu opens (right-click, Menu key, long press, the hover icons, the header ⋯): mute, archive, one switch per own folder, delete. Built from the Menu and a small dialog (not drawn). */
+export function ChatMenu({ chat, name, own, start, onClose, onChanged }: { chat: ListItem; name: string; own: Folder[]; start?: MenuStart; onClose: () => void; onChanged: () => void }) {
+  const [deleting, setDeleting] = useState(start === 'delete')
+  const del = deleteKindOf(chat.type)
   if (deleting && del) return <DeleteChat id={chat.id} kind={del} onClose={onClose} onDone={onChanged} />
   return (
     <Modal variant="small" title={name} onClose={onClose}>
+      <ChatActions chat={chat} name={name} own={own} start={start} onChanged={onChanged} onDone={onClose} onDelete={() => setDeleting(true)} />
+    </Modal>
+  )
+}
+
+/** The chat's actions as a menu, inside the row menu dialog or on the profile card. `onDone` after a change; `onDelete` replaces the built-in confirmation. */
+export function ChatActions({ chat, name, own, start, onChanged, onDone, onDelete }: { chat: ListItem; name: string; own: Folder[]; start?: MenuStart; onChanged: () => void; onDone?: () => void; onDelete?: () => void }) {
+  const [failed, setFailed] = useState(start === 'failed')
+  const [choosing, setChoosing] = useState(start === 'mute') // the "how long" list of Mute
+  const [deleting, setDeleting] = useState(false)
+  const runOp = useRun(onChanged, () => setFailed(true))
+  const run = (op: () => Promise<void>) => (setFailed(false), runOp(op, () => (setChoosing(false), onDone?.())))
+  const ops = chatOps(chat)
+  const archived = !!chat.archived_at
+  const muted = isMuted(chat)
+  const del = deleteKindOf(chat.type)
+  return (
+    <>
       {choosing ? (
         <Menu label={t('mute')}>
           {MUTE_FOR.map(([label, ms]) => (
-            <MenuItem key={label} title={t(label)} onSelect={() => run(() => muteChat(chat.id, ms === null ? undefined : new Date(Date.now() + ms).toISOString()))} />
+            <MenuItem key={label} title={t(label)} onSelect={() => run(ops.mute(ms))} />
           ))}
         </Menu>
       ) : (
-      <Menu label={t('chatOptions', { name })}>
-        <MenuItem icon={<BellOffIcon />} title={muted ? t('unmute') : t('mute')} onSelect={() => (muted ? run(() => unmuteChat(chat.id)) : setChoosing(true))} />
-        <MenuItem icon={<ArchiveIcon />} title={archived ? t('unarchive') : t('archive')} onSelect={() => run(() => setArchived(chat.id, !archived))} />
-        {own.map((f) => {
-          const inside = !!chat.folder_ids?.includes(f.id)
-          return <MenuItem key={f.id} role="menuitemcheckbox" checked={inside} icon={inside ? <CheckIcon size={16} /> : undefined} title={<bdi>{f.name}</bdi>} onSelect={() => run(() => setInFolder(f.id, chat.id, !inside))} />
-        })}
-        {del && <DeleteChatItem kind={del} onSelect={() => setDeleting(true)} />}
-      </Menu>
+        <Menu label={t('chatOptions', { name })}>
+          <MenuItem icon={<BellOffIcon />} title={muted ? t('unmute') : t('mute')} onSelect={() => (muted ? run(ops.unmute) : setChoosing(true))} />
+          <MenuItem icon={<ArchiveIcon />} title={archived ? t('unarchive') : t('archive')} onSelect={() => run(ops.archive)} />
+          {own.map((f) => {
+            const inside = !!chat.folder_ids?.includes(f.id)
+            return <MenuItem key={f.id} role="menuitemcheckbox" checked={inside} icon={inside ? <CheckIcon size={16} /> : undefined} title={<bdi>{f.name}</bdi>} onSelect={() => run(() => setInFolder(f.id, chat.id, !inside))} />
+          })}
+          {del && <DeleteChatItem kind={del} onSelect={() => (onDelete ? onDelete() : setDeleting(true))} />}
+        </Menu>
       )}
       {failed && (
         <p role="alert" className="muted">
           {t(choosing ? 'muteFailed' : 'chatActionFailed')}
         </p>
       )}
-    </Modal>
+      {deleting && del && <DeleteChat id={chat.id} kind={del} onClose={() => setDeleting(false)} onDone={onChanged} />}
+    </>
   )
 }
 
@@ -77,7 +104,7 @@ export function ChatHeaderMenu({ chat, name }: { chat: Conversation; name: strin
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-haspopup="menu" aria-label={t('chatOptions', { name })} onClick={() => setOpen(true)}>
+      <button type="button" className="avatar avatar-40 icon-btn chat-head-btn" aria-haspopup="menu" aria-label={t('chatOptions', { name })} onClick={() => setOpen(true)}>
         <MoreIcon size={19} />
       </button>
       {open && <HeaderMenu chat={chat} name={name} onClose={() => setOpen(false)} />}

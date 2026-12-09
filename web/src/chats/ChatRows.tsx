@@ -5,8 +5,10 @@ import { chatIdOf, useRoute } from '../app/route'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Link } from '../shared/Link'
-import { ChatMenu, isMuted } from '../folders/ChatMenu'
-import { BellOffIcon, MoreIcon } from '../folders/icons'
+import { ChatMenu, chatOps, isMuted, useRun, type MenuStart } from '../folders/ChatMenu'
+import { ArchiveIcon, BellOffIcon } from '../folders/icons'
+import { TrashIcon } from '../shared/icons'
+import { deleteKindOf, deleteLabel } from './DeleteChat'
 import { rowTime } from './format'
 import { chatName, isKnown, nameOf } from './people'
 import { systemText } from './system'
@@ -15,8 +17,11 @@ import { systemText } from './system'
 export function ChatRows({ wide, items, own = [], archived = false, onChanged }: { wide: boolean; items?: ListItem[]; own?: Folder[]; archived?: boolean; onChanged: () => void }) {
   const { chats: all, me, reloadChats } = useApp()
   const chats = items ?? all
-  const [menuFor, setMenuFor] = useState<string | null>(null)
-  const menuChat = chats.find((c) => c.id === menuFor)
+  const [menu, setMenu] = useState<{ id: string; start?: MenuStart } | null>(null)
+  const setMenuFor = (id: string, start?: MenuStart) => setMenu({ id, start })
+  const menuChat = chats.find((c) => c.id === menu?.id)
+  const asShown = (c: ListItem) => (archived ? { ...c, archived_at: c.archived_at ?? 'archived' } : c)
+  const changed = () => (reloadChats(), onChanged())
   const open = chatIdOf(useRoute().path)
   useLanguage() // times and "Yesterday" follow the language
   // The row menu also opens on right-click, the Menu key, Android's long press (all "contextmenu") and a finger held still for 500 ms (iOS sends no contextmenu).
@@ -43,24 +48,34 @@ export function ChatRows({ wide, items, own = [], archived = false, onChanged }:
           onClickCapture={(e) => held.current && (e.preventDefault(), e.stopPropagation(), (held.current = false))}
         >
           <ChatRow archived={archived} chat={c} meId={me.id} current={c.id === open} size={wide ? 38 : 40} />
-          <button type="button" className="chat-more" aria-haspopup="menu" aria-label={t('chatOptions', { name: chatName(c) })} onClick={() => setMenuFor(c.id)}>
-            <MoreIcon />
-          </button>
+          <RowTools chat={asShown(c)} onMenu={(start) => setMenuFor(c.id, start)} onChanged={changed} />
         </li>
       ))}
       {menuChat && (
-        <ChatMenu
-          chat={archived ? { ...menuChat, archived_at: menuChat.archived_at ?? 'archived' } : menuChat}
-          name={chatName(menuChat)}
-          own={own}
-          onClose={() => setMenuFor(null)}
-          onChanged={() => {
-            reloadChats()
-            onChanged()
-          }}
-        />
+        <ChatMenu key={`${menu!.id} ${menu!.start}`} chat={asShown(menuChat)} name={chatName(menuChat)} own={own} start={menu!.start} onClose={() => setMenu(null)} onChanged={changed} />
       )}
     </ul>
+  )
+}
+
+/** Hover or keyboard focus on a row (mouse and trackpad only) shows Mute, Archive and Delete. Mute's lengths and the delete
+ *  confirmation open the row menu there; a change that fails opens it with the error, to try again. */
+function RowTools({ chat, onMenu, onChanged }: { chat: ListItem; onMenu: (start?: MenuStart) => void; onChanged: () => void }) {
+  const run = useRun(onChanged, () => onMenu('failed'))
+  const ops = chatOps(chat)
+  const muted = isMuted(chat)
+  const del = deleteKindOf(chat.type)
+  const tool = (label: string, icon: React.ReactNode, onClick: () => void) => (
+    <button type="button" className="msg-tool" aria-label={label} title={label} onClick={onClick}>
+      {icon}
+    </button>
+  )
+  return (
+    <span className="chat-tools" role="group" aria-label={t('chatOptions', { name: chatName(chat) })}>
+      {tool(t(muted ? 'unmute' : 'mute'), <BellOffIcon />, () => (muted ? void run(ops.unmute) : onMenu('mute')))}
+      {tool(t(chat.archived_at ? 'unarchive' : 'archive'), <ArchiveIcon />, () => void run(ops.archive))}
+      {del && tool(deleteLabel(del), <TrashIcon size={18} />, () => onMenu('delete'))}
+    </span>
   )
 }
 

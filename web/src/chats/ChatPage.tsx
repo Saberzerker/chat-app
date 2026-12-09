@@ -188,7 +188,7 @@ export function ChatPage({ id }: { id: string }) {
             </h1>
             {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
           </div>
-          <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={searching} onClick={() => setSearching(!searching)}>
+          <button type="button" className="avatar avatar-40 icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={searching} onClick={() => setSearching(!searching)}>
             <SearchIcon size={19} />
           </button>
           <ChatHeaderMenu chat={state.chat} name={title} />

@@ -25,9 +25,12 @@ const TEXT = {
 /** What a chat menu offers for this chat type; repo rooms are left or deleted from the room details instead. */
 export const deleteKindOf = (type: string): DeleteKind | null => (type === 'direct' ? 'direct' : type === 'group' ? 'group' : null)
 
+/** The action's name: Delete chat, Exit and delete, Leave room, Delete room. */
+export const deleteLabel = (kind: DeleteKind) => t(TEXT[kind].action)
+
 /** The menu item (danger) that opens the confirmation. */
 export function DeleteChatItem({ kind, onSelect }: { kind: DeleteKind; onSelect: () => void }) {
-  return <MenuItem icon={<TrashIcon />} title={<span className="menu-danger">{t(TEXT[kind].action)}</span>} onSelect={onSelect} />
+  return <MenuItem icon={<TrashIcon />} title={<span className="menu-danger">{deleteLabel(kind)}</span>} onSelect={onSelect} />
 }
 
 /** Asks first. A room delete waits until the repo's owner/name is typed exactly. Done: the chat leaves the list and its page. */
