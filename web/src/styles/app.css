@@ -487,3 +487,46 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .edit-text{flex:1;min-width:0;color:var(--color-muted)}
 .edit-error{flex-basis:100%;margin:0;color:var(--color-danger-text)}
 .del-preview{margin:0;padding-block:var(--space-12);padding-inline:var(--space-14);border-radius:var(--radius-12);background:var(--color-ground);box-shadow:var(--shadow-ring-line);color:var(--color-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* settings (312-317) */
+.modal-dialog:has(.set-split){width:var(--size-900);margin-inline-start:calc(var(--size-900) / -2)}
+.set-split{display:flex;min-height:0;flex:1;gap:var(--space-16)}
+.set-nav{display:flex;flex-direction:column;gap:var(--space-2);flex:none;width:var(--size-144)}
+.set-row{display:flex;align-items:center;min-height:var(--size-44);padding-inline:var(--space-12);border-radius:var(--radius-12);text-align:start;width:100%;box-sizing:border-box}
+.set-row[aria-current="page"]{background:var(--color-raised);box-shadow:var(--shadow-ring-selected)}
+.set-row--danger{color:var(--color-danger-text);margin-block-start:var(--space-12)}
+.set-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-14);overflow-y:auto;padding-inline:var(--space-4)}
+.set-form{display:flex;flex-direction:column;gap:var(--space-14)}
+.set-who{display:flex;align-items:center;gap:var(--space-16);min-width:0}
+.field-count{font-size:var(--font-size-12);color:var(--color-muted)}
+.field-count.is-full{color:var(--color-danger-text)}
+.set-saved{margin:0;color:var(--color-muted)}
+@media (max-width:759px){.set-nav{width:auto}.set-body{padding-block-end:var(--space-24)}}
+.themes{display:flex;gap:var(--space-10)}
+.theme-swatch{flex:1;min-height:var(--size-80);border-radius:var(--radius-14);box-shadow:var(--shadow-ring-line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-8);touch-action:manipulation}
+.theme-swatch[aria-pressed="true"]{box-shadow:var(--shadow-ring-focus)}
+.theme-swatch:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:var(--space-focus-offset)}
+.theme-swatch--graphite{background:var(--color-swatch-graphite-ground)}
+.theme-swatch--midnight{background:var(--color-swatch-midnight-ground)}
+.theme-swatch--ember{background:var(--color-swatch-ember-ground)}
+.theme-dots{display:flex;gap:var(--space-6)}
+.theme-dot{width:var(--size-18);height:var(--size-18);border-radius:var(--radius-full)}
+.theme-swatch--graphite .theme-dot--accent{background:var(--color-swatch-graphite-accent)}
+.theme-swatch--graphite .theme-dot--second{background:var(--color-swatch-graphite-attention)}
+.theme-swatch--midnight .theme-dot--accent{background:var(--color-swatch-midnight-accent)}
+.theme-swatch--ember .theme-dot--accent{background:var(--color-swatch-ember-accent)}
+.theme-swatch--midnight .theme-dot--second,.theme-swatch--ember .theme-dot--second{background:var(--color-swatch-amber)}
+.theme-name{font-size:var(--font-size-13);font-weight:var(--font-weight-500);color:var(--color-swatch-eef0f3)}
+.setup-themes{display:flex;flex-direction:column;gap:var(--space-6)}
+/* profile card (not drawn) */
+.pc{display:flex;flex-direction:column;align-items:center;gap:var(--space-8);padding-block:var(--space-8) var(--space-16);text-align:center;min-width:0}
+.pc-name{font-size:var(--font-size-20);font-weight:var(--font-weight-600);overflow-wrap:anywhere;margin-block-start:var(--space-6)}
+.pc-user{font-size:var(--font-size-14);color:var(--color-muted);overflow-wrap:anywhere}
+.pc-status{margin:0;color:var(--color-text);overflow-wrap:anywhere}
+.pc-bio{margin:0;color:var(--color-muted);overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
+.pc-message{margin-block-start:var(--space-12);min-width:var(--size-144)}
+.person-link{display:inline;font:inherit;color:inherit;text-align:start;padding:0;border-radius:var(--radius-4);overflow-wrap:anywhere}
+.person-link:focus-visible,.msg-sender:focus-visible,.gi-open:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:var(--space-focus-offset)}
+@media (hover:hover) and (pointer:fine){.person-link:hover,.msg-sender:hover{text-decoration:underline}.gi-open:hover{background:var(--color-raised)}}
+.gi-item{display:flex;align-items:center;gap:var(--space-8)}
+.gi-open{flex:1;min-width:0;text-align:start}
+.msg-sender{text-align:start}

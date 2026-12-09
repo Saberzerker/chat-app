@@ -37,7 +37,7 @@ export const searchUsers = (q: string, signal?: AbortSignal) => call<User[]>(`/a
 export const startDirect = (userId: string, signal?: AbortSignal) => call<Conversation>('/api/v1/conversations', { ...json({ type: 'direct', user_id: userId }), signal })
 export const getConversation = (id: string, signal?: AbortSignal) => call<Conversation>(`/api/v1/conversations/${encodeURIComponent(id)}`, { signal })
 export const listConversations = (signal?: AbortSignal) => call<ListItem[]>('/api/v1/conversations', { signal })
-export const patchMe = (body: { display_name?: string; bio?: string; app_language?: string }) =>
+export const patchMe = (body: { display_name?: string; bio?: string; status?: string; app_language?: string }) =>
   call<Me>('/api/v1/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** 50 messages, oldest first: the newest ones, or those before / after a seq. has_more says whether more exist in that direction. */
@@ -74,3 +74,7 @@ const chat = (id: string) => `/api/v1/conversations/${encodeURIComponent(id)}`
 export const putReceipts = (id: string, body: { delivered_seq?: number; read_seq?: number }) => call<{ delivered_seq: number; read_seq: number }>(`${chat(id)}/receipts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 /** Tell the chat's other members you are typing (or stopped). A hint: the server may drop it. */
 export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(id)}/typing`, json({ is_typing: isTyping }))
+
+/** What any signed-in person may see of another: never email or settings. */
+export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null }
+export const getUser = (id: string, signal?: AbortSignal) => call<UserCard>(`/api/v1/users/${encodeURIComponent(id)}`, { signal })

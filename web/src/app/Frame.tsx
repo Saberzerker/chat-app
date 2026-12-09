@@ -8,6 +8,8 @@ import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
 import { NewGroup } from '../newchat/NewGroup'
 import { NewMenuSheet } from '../newchat/NewMenu'
+import { ProfileCard } from '../profile/ProfileCard'
+import { Settings } from '../settings/Settings'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
 import { ComingSoon } from '../shared/ComingSoon'
@@ -47,7 +49,7 @@ export function Frame() {
   const modal = route.modal
 
   return (
-    <AppCtx.Provider value={{ me, chats, reloadChats, markRead }}>
+    <AppCtx.Provider value={{ me, chats, reloadChats, markRead, setMe }}>
       <div className={wide ? 'app app--wide' : 'app'} data-blur={step === 'done' ? undefined : step} inert={step !== 'done' || undefined}>
         {wide ? (
           <>
@@ -104,6 +106,8 @@ export function Frame() {
       {modal?.kind === 'new-chat' && <NewChat />}
       {modal?.kind === 'new-group' && <NewGroup />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
+      {modal?.kind === 'settings' && <Settings section={modal.section} />}
+      {modal?.kind === 'profile' && <ProfileCard id={modal.id} />}
       {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
     </AppCtx.Provider>
   )

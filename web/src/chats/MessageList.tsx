@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Member, Message } from '../api/api'
+import { openModal } from '../app/route'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { Avatar } from '../shared/Avatar'
@@ -18,7 +19,7 @@ type Open = (t: MenuTarget) => void
 const LONG_PRESS_MS = 500
 const MOVED_PX = 10
 
-const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine, gap, time, tick, sender, you, state, onRetry, onDelete, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; nav: boolean; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
+const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine, gap, time, tick, sender, senderId, you, state, onRetry, onDelete, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; nav: boolean; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
   const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, x, y })
@@ -69,7 +70,11 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
     >
       {you && <span className="visually-hidden">{t('you')}</span>}
       <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
-        {sender && <bdi className="msg-sender">{sender}</bdi>}
+        {sender && (
+          <button type="button" className="msg-sender" onClick={() => openModal({ kind: 'profile', id: senderId! })}>
+            <bdi>{sender}</bdi>
+          </button>
+        )}
         {content}
         {edited && <span className="msg-edited"> {t('edited')}</span>}
       </div>
@@ -279,7 +284,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
                 {it.system}
               </li>
             ) : (
-              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} nav={!!it.id && !it.state} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} tick={it.tick} onOpen={open} onEdit={edit} />
+              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} nav={!!it.id && !it.state} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} tick={it.tick} onOpen={open} onEdit={edit} />
             ),
           )}
         </ul>

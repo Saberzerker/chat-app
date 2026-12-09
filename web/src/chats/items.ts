@@ -8,7 +8,7 @@ type Entry = { key: string; content: string; mine: boolean; who: string; at: Dat
 export type Item =
   | { key: string; day: string }
   | { key: string; system: string }
-  | { key: string; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; tick: Tick | null; state?: RowState; clientId?: string; id?: string; created?: number; edited?: boolean }
+  | { key: string; content: string; mine: boolean; gap: boolean; time: string | null; sender: string | null; senderId: string | null; tick: Tick | null; state?: RowState; clientId?: string; id?: string; created?: number; edited?: boolean }
 
 /**
  * Messages and pending ones in order, with a date separator when the day changes and one time under each run in a minute.
@@ -37,7 +37,7 @@ export function buildItems(messages: Message[], pending: Pending[], meId: string
     const gap = newDay || prev.who !== e.who || !!prev.system
     const endOfRun = !next || next.who !== e.who || !sameDay(next.at, e.at) || !sameMinute(next.at, e.at) || next.state !== undefined
     const time = !e.state && endOfRun ? clock(e.at) : null
-    items.push({ key: e.key, content: e.content, mine: e.mine, gap, time, tick: time ? (e.tick ?? null) : null, sender: named && !e.mine && gap ? nameOf(e.who) : null, state: e.state, clientId: e.clientId, id: e.id, created: e.created, edited: e.edited })
+    items.push({ key: e.key, content: e.content, mine: e.mine, gap, time, tick: time ? (e.tick ?? null) : null, sender: named && !e.mine && gap ? nameOf(e.who) : null, senderId: named && !e.mine && gap ? e.who : null, state: e.state, clientId: e.clientId, id: e.id, created: e.created, edited: e.edited })
   })
   return items
 }

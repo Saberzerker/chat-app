@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import { patchMe } from '../api/api'
-import { LANGUAGES, saveLanguage, setLanguage, t, useLanguage } from '../lang/i18n'
+import { openModal } from './route'
+import { LANGUAGES, t, useLanguage } from '../lang/i18n'
+import { chooseLanguage } from '../settings/chooseLanguage'
 import { logout, type Me } from '../session/session'
-import { isLocked } from '../setup/setupState'
 import { Avatar } from '../shared/Avatar'
 import { AlertIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 
-/** Settings are not designed yet, so the avatar opens a small menu: who you are, the language, Log out. */
+/** The avatar opens a small menu: who you are, the language, Settings, Log out. */
 export function ProfileMenu({ me, placement, className }: { me: Me; placement: 'up' | 'down'; className: string }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -15,10 +15,7 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
   const language = useLanguage()
 
   function pickLanguage(code: (typeof LANGUAGES)[number]['code']) {
-    saveLanguage(code)
-    void setLanguage(code)
-    // Alice and Bob's profiles are locked: nothing may try to change them.
-    if (!isLocked(me)) patchMe({ app_language: code }).catch(() => {}) // saved for next time; this device already switched
+    chooseLanguage(me, code)
     setOpen(false)
   }
 
@@ -49,6 +46,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
                 />
               ))}
             </div>
+            <MenuItem
+              title={t('settings')}
+              onSelect={() => {
+                setOpen(false)
+                openModal({ kind: 'settings', section: null })
+              }}
+            />
             <MenuItem
               title={busy ? t('loggingOut') : t('logout')}
               onSelect={async () => {

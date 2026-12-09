@@ -129,7 +129,13 @@ export function ChatPage({ id }: { id: string }) {
           <Avatar name={title} size={36} group={group} className="avatar-other" />
           <div className="chat-titles">
             <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
-              <bdi>{title}</bdi>
+              {group ? (
+                <bdi>{title}</bdi>
+              ) : (
+                <button type="button" className="person-link" onClick={() => openModal({ kind: 'profile', id: other.id })}>
+                  <bdi>{title}</bdi>
+                </button>
+              )}
             </h1>
             {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
           </div>

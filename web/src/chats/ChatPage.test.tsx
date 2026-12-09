@@ -31,7 +31,7 @@ beforeEach(() => {
 
 async function openWithDraft() {
   render(
-    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {} }}>
+    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
       <ChatPage id="c1" />
     </AppCtx.Provider>,
   )

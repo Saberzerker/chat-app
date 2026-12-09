@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, removeMember, type Conversation } from '../api/api'
 import { useApp } from '../app/context'
-import { closeModal, replaceModal, useRoute } from '../app/route'
+import { closeModal, openModal, replaceModal, useRoute } from '../app/route'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
@@ -102,15 +102,16 @@ function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onLeave }: { chat:
             <span className="gi-add-text">{t('addMembers')}</span>
           </button>
         )}
-        {/* A member row will open their profile (S3-12); for now it is plain text. */}
         <ul className="gi-list">
           {people.map((m) => (
-            <li key={m.id} className="gi-row">
-              <Avatar name={m.display_name} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
-              <span className="gi-who">
-                <bdi className="gi-person">{m.id === me.id ? t('you') : m.display_name}</bdi>
-                <bdi className="nc-user mono">{m.username}</bdi>
-              </span>
+            <li key={m.id} className="gi-item">
+              <button type="button" className="gi-row gi-open" onClick={() => openModal({ kind: 'profile', id: m.id })}>
+                <Avatar name={m.display_name} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
+                <span className="gi-who">
+                  <bdi className="gi-person">{m.id === me.id ? t('you') : m.display_name}</bdi>
+                  <bdi className="nc-user mono">{m.username}</bdi>
+                </span>
+              </button>
               {m.role === 'admin' && <span className="gi-badge">{t('adminBadge')}</span>}
             </li>
           ))}
