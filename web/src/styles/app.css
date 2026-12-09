@@ -273,6 +273,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .icon-link{width:var(--size-44);height:var(--size-44);border-radius:var(--radius-12);display:flex;align-items:center;justify-content:center;flex:none;margin-inline-start:calc(var(--space-8) * -1)}
 .chat-body{flex:1;min-height:0;padding:var(--space-16)}
 .chat-start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-8);padding-block:0;padding-inline:var(--space-32);text-align:center}
+.chat-wait{display:flex;align-items:center;justify-content:center} /* the loading line sits in the middle of the chat area */
 .chat-start-name{margin-block-start:var(--space-6);font-weight:var(--font-weight-600);font-size:var(--font-size-19);overflow-wrap:anywhere}
 .chat-start-text{margin-block:var(--space-8) 0;margin-inline:0;color:var(--color-muted);max-width:var(--size-420);text-wrap:pretty}
 .chat-start-hi{margin-block-start:var(--space-10);min-height:var(--size-40);padding-block:0;padding-inline:var(--space-16);border-radius:var(--radius-20);font-size:var(--font-size-14)}

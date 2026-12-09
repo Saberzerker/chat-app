@@ -112,7 +112,7 @@ export function ChatPage({ id }: { id: string }) {
     return (
       <main className="chat-page" aria-busy={state.status === 'loading'}>
         <header className="chat-head">{back}</header>
-        <div className="chat-body">
+        <div className={state.status === 'loading' ? 'chat-body chat-wait' : 'chat-body'}>
           {state.status === 'loading' && (
             <p className="nc-loading" role="status">
               <Spinner size={18} />
@@ -317,7 +317,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
   return (
     <>
       {state.status === 'loading' && (
-        <div className="chat-body" aria-busy="true">
+        <div className="chat-body chat-wait" aria-busy="true">
           <p className="nc-loading" role="status">
             <Spinner size={18} />
             {t('loading')}
