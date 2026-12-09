@@ -83,3 +83,13 @@ test('Ctrl+B wraps the selection', async () => {
   await user.keyboard('{Control>}b{/Control}')
   expect(input().value).toBe('**hello** world')
 })
+
+test('code in a known language gets colors, as spans; text in it stays text; unknown languages stay plain', async () => {
+  const { container } = show('```ts\nconst a = "<script>x</script>"\n```\n```nope\nconst b = 1\n```')
+  const pres = container.querySelectorAll('pre')
+  await vi.waitFor(() => expect(pres[0].querySelectorAll('span[style]').length).toBeGreaterThan(2), { timeout: 5000 })
+  expect(pres[0].textContent).toBe('const a = "<script>x</script>"')
+  expect(pres[0].querySelector('script')).toBeNull()
+  expect(pres[1].querySelector('span')).toBeNull()
+  expect(pres[1].textContent).toBe('const b = 1')
+})
