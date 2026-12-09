@@ -159,19 +159,20 @@ test('Activity lists events by day and links to GitHub', async () => {
   expect(await screen.findByText(/Checked a moment ago/)).toBeInTheDocument()
 })
 
-test('phone: Chat, Overview and the last-used tab; the menu changes and remembers the third tab; the chat stays mounted', async () => {
-  localStorage.setItem('chat.roomTab', 'issues')
+test('phone: Chat and every view are tabs in one row, each one tap away; the last view is remembered; the chat stays mounted', async () => {
+  vi.mocked(api.getFiles).mockResolvedValue(wrap({ branch: 'main', entries, truncated: false }))
   vi.mocked(api.getIssues).mockResolvedValue(wrap({ items: [], page: 1, has_more: false }))
-  vi.mocked(api.getActivity).mockResolvedValue({ items: [], next_before: null, unavailable: false, checked_at: null })
   const user = userEvent.setup()
   mount(undefined, true)
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Overview', 'Issues'])
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Overview', 'Files', 'Pull requests', 'Issues', 'Activity'])
+  expect(screen.queryByRole('button', { name: 'More views' })).toBeNull()
   expect(screen.getByText('the room chat')).toBeVisible() // a room opens on its chat
-  await user.click(screen.getByRole('tab', { name: 'Overview' }))
-  expect(screen.getByText('the room chat')).not.toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'More views' }))
-  await user.click(screen.getByRole('menuitemradio', { name: 'Activity' }))
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Chat', 'Overview', 'Activity'])
+  for (const name of ['Overview', 'Files', 'Pull requests', 'Issues', 'Activity']) {
+    await user.click(screen.getByRole('tab', { name }))
+    expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(1)
+    expect(screen.getByText('the room chat')).not.toBeVisible()
+  }
   expect(localStorage.getItem('chat.roomTab')).toBe('activity')
   await user.click(screen.getByRole('tab', { name: 'Chat' }))
   expect(screen.getByText('the room chat')).toBeVisible()
