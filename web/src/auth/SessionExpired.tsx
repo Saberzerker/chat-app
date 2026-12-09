@@ -10,7 +10,7 @@ import { providerName } from './providerName'
 import type { useLogin } from './useLogin'
 
 /** Screen 05: someone who signed in before comes back after their session ended. Only a username and provider are remembered. */
-export function SessionExpired({ account, login, onOther }: { account: Account; login: ReturnType<typeof useLogin>; onOther: () => void }) {
+export function SessionExpired({ account, login, onOther, language }: { account: Account; login: ReturnType<typeof useLogin>; onOther: () => void; language: React.ReactNode }) {
   const heading = useFocusOnMount<HTMLHeadingElement>()
   const cancel = useRef<HTMLButtonElement>(null)
   const { waiting, demoBusy } = login
@@ -52,6 +52,7 @@ export function SessionExpired({ account, login, onOther }: { account: Account; 
       <div role="status" className="visually-hidden">
         {waiting ? t('waitingNote', { provider: providerName(waiting) }) : ''}
       </div>
+      <p className="legal-links">{language}</p>
     </Shell>
   )
 }

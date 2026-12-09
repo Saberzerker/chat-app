@@ -9,6 +9,7 @@ export const en = {
   languageGroup: 'App language',
   languageDevice: 'Device language',
   languageRtl: 'Right to left',
+  languageNow: 'Language: {name} · Change',
   continue: 'Continue',
 
   signInLabel: 'Sign in',

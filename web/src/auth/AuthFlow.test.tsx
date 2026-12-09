@@ -28,6 +28,25 @@ test('first visit: language step, then sign in; the choice is remembered', async
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
 })
 
+test('sign-in and session expired can reopen the language step; focus goes to its heading and back to the control', async () => {
+  localStorage.setItem('chat.language', 'en')
+  localStorage.setItem('chat.account', JSON.stringify({ username: 'makarand-g', provider: 'github' }))
+  render(<AuthFlow failed={null} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Language: English · Change' }))
+  expect(screen.getByRole('heading', { name: en.languageTitle })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: en.continue }))
+  expect(screen.getByRole('button', { name: 'Language: English · Change' })).toHaveFocus()
+
+  await userEvent.click(screen.getByRole('button', { name: en.useAnother }))
+  screen.getByRole('button', { name: 'Language: English · Change' }).focus()
+  await userEvent.keyboard('{Enter}')
+  await userEvent.click(screen.getByRole('radio', { name: /العربية/ }))
+  await waitFor(() => expect(document.documentElement.lang).toBe('ar'))
+  await userEvent.keyboard('{Tab}{Enter}') // radio group, then Continue
+  expect(localStorage.getItem('chat.language')).toBe('ar')
+  expect(screen.getByRole('button', { name: /العربية/ })).toHaveFocus()
+})
+
 test('GitHub: full-page visit with return_to, waiting state, Cancel and the Back button both make sign-in usable again', async () => {
   localStorage.setItem('chat.language', 'en')
   render(<AuthFlow failed={null} />)

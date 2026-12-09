@@ -1,4 +1,5 @@
-import { LANGUAGES, deviceLanguage, saveLanguage, setLanguage, t, useLanguage } from '../lang/i18n'
+import type { Ref } from 'react'
+import { LANGUAGES, deviceLanguage, rich, saveLanguage, setLanguage, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { useFocusOnMount } from '../shared/focus'
 import { Shell } from './Shell'
@@ -43,5 +44,15 @@ export function LanguageStep({ onDone }: { onDone: () => void }) {
         {t('continue')}
       </Button>
     </Shell>
+  )
+}
+
+/** "Language: English · Change" on the sign-in screens: reopens the language step. Not drawn; built from the legal-links row. */
+export function LanguageLink({ onChange, buttonRef }: { onChange: () => void; buttonRef: Ref<HTMLButtonElement> }) {
+  const current = useLanguage()
+  return (
+    <button ref={buttonRef} type="button" className="link-btn" onClick={onChange}>
+      {rich('languageNow', { name: <bdi>{new Intl.DisplayNames(current, { type: 'language' }).of(current)}</bdi> })}
+    </button>
   )
 }
