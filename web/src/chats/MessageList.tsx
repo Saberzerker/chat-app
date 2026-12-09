@@ -22,6 +22,7 @@ const MOVED_PX = 10
 const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine, gap, time, tick, sender, senderId, you, state, onRetry, onDelete, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; nav: boolean; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
   const named = Array.from(content).slice(0, 40).join('')
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
+  const moved = useRef(false) // a finger that moved away: Android still sends a contextmenu, which must not open the menu
   const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, x, y })
   const at = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
@@ -35,15 +36,23 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
   const onContext = (e: MouseEvent<HTMLElement>) => {
     if (!nav) return
     e.preventDefault()
-    onOpen(e.clientX === 0 && e.clientY === 0 ? at(e.currentTarget) : target(e.clientX, e.clientY))
+    const key = e.clientX === 0 && e.clientY === 0
+    if (moved.current && !key) return
+    onOpen(key ? at(e.currentTarget) : target(e.clientX, e.clientY))
   }
   // A long press with a finger (iOS never sends "contextmenu"); moving or lifting first is a scroll or a tap.
   const onDown = (e: PointerEvent<HTMLElement>) => {
+    moved.current = false
     if (!nav || e.pointerType === 'mouse') return
     const { clientX: x, clientY: y } = e
     press.current = { x, y, timer: setTimeout(() => ((press.current = null), onOpen(target(x, y))), LONG_PRESS_MS) }
   }
-  const onMove = (e: PointerEvent<HTMLElement>) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX && stop()
+  const onMove = (e: PointerEvent<HTMLElement>) => {
+    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX) {
+      moved.current = true
+      stop()
+    }
+  }
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || e.key !== 'Enter') return
     e.preventDefault() // else the same Enter would press the menu's first item, which takes focus
