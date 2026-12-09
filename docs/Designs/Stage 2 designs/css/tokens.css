@@ -1,0 +1,206 @@
+/* tokens.css: every design value. Components and layout use only these. */
+:root{
+  --font-size-code: 0.88em;
+  --radius-4: 4px;
+  --space-1: 1px;
+  /* font */
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: 'Onest', system-ui, sans-serif;
+  --leading-1p1: 1.1;
+  --leading-1p4: 1.4;
+  --leading-1p5: 1.5;
+  --leading-1p05: 1.05;
+  --leading-1p08: 1.08;
+  --tracking-n0p01: -0.01em;
+  --tracking-n0p02: -0.02em;
+  --tracking-n0p03: -0.03em;
+  --tracking-n0p04: -0.04em;
+  --font-weight-400: 400;
+  --font-weight-500: 500;
+  --font-weight-600: 600;
+  --tracking-n0p035: -0.035em;
+  /* font-size */
+  --font-size-12: 12px;
+  --font-size-13: 13px;
+  --font-size-14: 14px;
+  --font-size-15: 15px;
+  --font-size-16: 16px;
+  --font-size-17: 17px;
+  --font-size-18: 18px;
+  --font-size-19: 19px;
+  --font-size-20: 20px;
+  --font-size-22: 22px;
+  --font-size-24: 24px;
+  --font-size-28: 28px;
+  --font-size-30: 30px;
+  --font-size-34: 34px;
+  --font-size-36: 36px;
+  --font-size-38: 38px;
+  --font-size-40: 40px;
+  --font-size-12p5: 12.5px;
+  --font-size-13p5: 13.5px;
+  --font-size-14p5: 14.5px;
+  --font-size-15p5: 15.5px;
+  /* space */
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-11: 11px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-22: 22px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-30: 30px;
+  --space-32: 32px;
+  --space-34: 34px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-54: 54px;
+  --space-56: 56px;
+  --space-58: 58px;
+  --space-120: 120px;
+  --space-280: 280px;
+  --space-focus-offset: 2px;
+  /* size */
+  --size-1: 1px;
+  --size-5: 5px;
+  --size-10: 10px;
+  --size-18: 18px;
+  --size-20: 20px;
+  --size-24: 24px;
+  --size-26: 26px;
+  --size-28: 28px;
+  --size-30: 30px;
+  --size-32: 32px;
+  --size-34: 34px;
+  --size-36: 36px;
+  --size-38: 38px;
+  --size-40: 40px;
+  --size-42: 42px;
+  --size-44: 44px;
+  --size-46: 46px;
+  --size-48: 48px;
+  --size-52: 52px;
+  --size-56: 56px;
+  --size-58: 58px;
+  --size-64: 64px;
+  --size-68: 68px;
+  --size-72: 72px;
+  --size-80: 80px;
+  --size-290: 290px;
+  --size-300: 300px;
+  --size-340: 340px;
+  --size-380: 380px;
+  --size-390: 390px;
+  --size-420: 420px;
+  --size-460: 460px;
+  --size-560: 560px;
+  --size-600: 600px;
+  --size-844: 844px;
+  --size-900: 900px;
+  --size-1440: 1440px;
+  --size-60pct: 60%;
+  --size-78pct: 78%;
+  --size-80pct: 80%;
+  --size-84pct: 84%;
+  --size-focus-ring: 2px;
+  /* radius */
+  --radius-3: 3px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-13: 13px;
+  --radius-14: 14px;
+  --radius-15: 15px;
+  --radius-16: 16px;
+  --radius-17: 17px;
+  --radius-18: 18px;
+  --radius-19: 19px;
+  --radius-20: 20px;
+  --radius-23: 23px;
+  --radius-24: 24px;
+  --radius-26: 26px;
+  --radius-full: 50%;
+  --radius-pill: 999px;
+  /* shadow */
+  --shadow-ring-line: inset 0 0 0 1px var(--color-line);
+  --shadow-ring-focus: inset 0 0 0 2px var(--color-accent);
+  --shadow-divider-end: 1px 0 0 var(--color-line);
+  --shadow-ring-danger: inset 0 0 0 1px var(--color-danger-line);
+  --shadow-ring-secret: inset 0 0 0 1px var(--color-secret-line);
+  --shadow-ring-hairline: inset 0 0 0 1px var(--color-hairline);
+  --shadow-ring-selected: inset 0 0 0 2px var(--color-text);
+  --shadow-cutout-surface: 0 0 0 2px var(--color-surface);
+  --shadow-divider-bottom: 0 1px 0 var(--color-line);
+  --shadow-elevation-card: 0 0 0 1px var(--color-line),0 30px 80px var(--color-shadow-strong);
+  --shadow-elevation-menu: 0 0 0 1px var(--color-line),0 16px 40px var(--color-shadow-strong);
+  --shadow-outline-danger: 0 0 0 2px var(--color-danger);
+  --shadow-elevation-sheet: 0 -12px 40px var(--color-shadow);
+  --shadow-elevation-dialog: 0 0 0 1px var(--color-line),0 24px 60px var(--color-scrim);
+  --shadow-divider-top-faint: 0 -1px 0 var(--color-hairline);
+  --shadow-divider-bottom-faint: 0 1px 0 var(--color-hairline);
+  --shadow-ring-hairline-strong: inset 0 0 0 1px var(--color-hairline-strong);
+  /* opacity */
+  --opacity-25: 0.25;
+  --opacity-40: 0.4;
+  --opacity-50: 0.5;
+  --opacity-60: 0.6;
+  --opacity-70: 0.7;
+  --opacity-80: 0.8;
+  --opacity-100: 1;
+  --opacity-disabled: 0.4;
+  /* blur */
+  --blur-4: 4px;
+  --blur-10: 10px;
+  --blur-18: 18px;
+  --blur-28: 28px;
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --scale-enter: 0.96;
+  --scale-press: 0.97;
+  --duration-menu: 200ms;
+  --duration-spin: 800ms;
+  --duration-press: 160ms;
+  --duration-sheet: 420ms;
+  /* fixed colors: same in every theme */
+  --color-avatar-teal: #9FD8C6;
+  --color-avatar-teal-ink: #0E2A22;
+  --color-avatar-violet: #C9B8F5;
+  --color-avatar-violet-ink: #21183D;
+  --color-danger: #FF7B72;
+  --color-danger-line: rgba(255,123,114,0.35);
+  --color-danger-text: #FF9D96;
+  --color-danger-tint: rgba(255,123,114,0.12);
+  --color-hairline: rgba(255,255,255,0.06);
+  --color-hairline-strong: rgba(255,255,255,0.07);
+  --color-hover-primary: color-mix(in oklab, var(--color-text) 88%, var(--color-ground));
+  --color-passing: #4ADE80;
+  --color-scrim: rgba(0,0,0,0.55);
+  --color-secret: #F28CC4;
+  --color-secret-line: #5E3A4C;
+  --color-secret-raised: #3A2430;
+  --color-secret-surface: #241A1F;
+  --color-shadow: rgba(0,0,0,0.4);
+  --color-shadow-strong: rgba(0,0,0,0.5);
+}
+:root, [data-theme="graphite"]{--color-ground:#101011;--color-surface:#19191A;--color-raised:#222324;--color-line:#2D2E2F;--color-text:#EEF0F3;--color-muted:#A5A8AB;--color-accent:#D6D9DE;--color-on-accent:#101011;--color-attention:#F5C518;--color-on-attention:#241B00;--color-waiting:#B8BCC3;}
+[data-theme="midnight"]{--color-ground:#0D1019;--color-surface:#161922;--color-raised:#1F232C;--color-line:#2A2E37;--color-text:#ECF0FB;--color-muted:#A2A7B7;--color-accent:#97C1F7;--color-on-accent:#0D1019;--color-attention:#97C1F7;--color-on-attention:#0D1019;--color-waiting:#F5B544;}
+[data-theme="ember"]{--color-ground:#13100D;--color-surface:#1C1916;--color-raised:#25221F;--color-line:#302D2A;--color-text:#F6EFE8;--color-muted:#AFA69C;--color-accent:#F8B793;--color-on-accent:#2B1508;--color-attention:#F8B793;--color-on-attention:#2B1508;--color-waiting:#F5B544;}
+/* Arabic pages: Onest has no Arabic letters. The canvas used Noto Sans Arabic so screenshots match; the decided product rule is the device font. */
+html[lang="ar"]{--font-sans: 'Onest', 'Noto Sans Arabic', system-ui, sans-serif;}
+/* right to left: the end divider sits on the other physical side */
+[dir="rtl"]{--shadow-divider-end: -1px 0 0 var(--color-line);}
+@media (prefers-reduced-motion: reduce){:root{--duration-press:0ms;--duration-menu:0ms;--duration-sheet:0ms;--duration-spin:2400ms;}}
