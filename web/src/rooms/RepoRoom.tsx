@@ -1,3 +1,4 @@
+import './rooms.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Conversation } from '../api/api'
 import { useApp } from '../app/context'
