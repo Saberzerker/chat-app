@@ -1,0 +1,11 @@
+/* Get started tour: physical left/top because the positions are window coordinates from getBoundingClientRect */
+.tour{position:fixed;inset:0;z-index:30}
+.tour-ring{position:fixed;left:var(--x,50%);top:var(--y,50%);width:var(--w,0);height:var(--h,0);border-radius:var(--radius-14);box-shadow:0 0 0 2px var(--color-accent),0 0 0 200vmax var(--color-scrim);pointer-events:none;transition:left var(--duration-menu) var(--ease-out),top var(--duration-menu) var(--ease-out),width var(--duration-menu) var(--ease-out),height var(--duration-menu) var(--ease-out)}
+.tour-card{position:fixed;left:var(--x,50%);top:var(--y,50%);width:min(var(--size-300),calc(100vw - 16px));box-sizing:border-box;padding:var(--space-16);border-radius:var(--radius-16);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu);transition:left var(--duration-menu) var(--ease-out),top var(--duration-menu) var(--ease-out);animation:tour-in var(--duration-menu) var(--ease-out)}
+.tour-count{font-size:var(--font-size-12p5);color:var(--color-muted);font-variant-numeric:tabular-nums}
+.tour-title{font-size:var(--font-size-16);font-weight:var(--font-weight-600);margin-block:var(--space-4)}
+.tour-body{color:var(--color-muted);text-wrap:pretty}
+.tour-actions{display:flex;justify-content:flex-end;gap:var(--space-8);margin-block-start:var(--space-16)}
+.tour-actions .btn{min-height:var(--size-40)}
+@keyframes tour-in{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.tour-ring,.tour-card{transition:none;animation:none}}

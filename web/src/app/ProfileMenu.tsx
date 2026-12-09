@@ -8,6 +8,7 @@ import { Avatar } from '../shared/Avatar'
 import { Handle } from '../shared/Handle'
 import { AlertIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
+import { startTour } from '../tour/tourState'
 
 /** The avatar opens a small menu: who you are, the language, Settings, Log out. */
 export function ProfileMenu({ me, placement, className }: { me: Me; placement: 'up' | 'down'; className: string }) {
@@ -70,6 +71,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
               onSelect={() => {
                 setOpen(false)
                 openModal({ kind: 'settings', section: 'notifications' })
+              }}
+            />
+            <MenuItem
+              title={t('tourAgain')}
+              onSelect={() => {
+                setOpen(false)
+                startTour()
               }}
             />
             <MenuItem

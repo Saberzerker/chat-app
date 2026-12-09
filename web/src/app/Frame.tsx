@@ -25,9 +25,11 @@ import { useWide } from '../shared/useMedia'
 import { GroupDetails } from '../groups/GroupDetails'
 import { startPresence } from '../notify/push'
 import { usePalette } from '../palette/Palette'
+import { Tour } from '../tour/Tour'
+import { startTourOnce } from '../tour/tourState'
 import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
-import { chatIdOf, inRooms, useRoute } from './route'
+import { chatIdOf, getRoute, inRooms, useRoute } from './route'
 import { useAppData } from './useAppData'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
@@ -109,9 +111,13 @@ export function Frame() {
             setMe(m)
             setSetup('started')
           }}
-          onFinish={() => setSetup('done')}
+          onFinish={() => {
+            setSetup('done')
+            queueMicrotask(() => getRoute().modal || startTourOnce(me.id)) // the tour follows a plain finish, not one that opens New chat etc.
+          }}
         />
       )}
+      {step === 'done' && !modal && <Tour meId={me.id} />}
       {modal?.kind === 'new-chat' && <NewChat />}
       {modal?.kind === 'new-group' && <NewGroup />}
       {modal?.kind === 'group-details' && <GroupDetails key={modal.id} id={modal.id} />}
