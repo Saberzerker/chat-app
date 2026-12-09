@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "sh ../scripts/browser-tests.sh"
+    "test": "sh ../scripts/browser-tests.sh",
+    "test:smoke": "sh ../scripts/browser-tests.sh --smoke"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0",

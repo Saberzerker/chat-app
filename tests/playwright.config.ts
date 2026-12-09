@@ -14,7 +14,9 @@ const config = defineConfig({
   testDir: './e2e',
   // Parallel specs (projects parallel-*) use only their own users. The rest share one server and the database, so
   // scripts/browser-tests.sh runs them after, with --workers=1.
-  workers: 2,
+  // The smoke set (npm run test:smoke) runs only the tests tagged @smoke; the stage-end run runs everything.
+  grep: process.env.E2E_SMOKE ? /@smoke/ : undefined,
+  workers: Number(process.env.E2E_WORKERS ?? 2), // 2 and 6 take about the same time here (288 s vs 276 s); 2 uses about 20 browsers, not 45
   // Chat tests run in real browsers on a busy laptop: give a check longer than the default 5 s.
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -40,7 +42,7 @@ const config = defineConfig({
   ],
   webServer: {
     // The built website, as Vercel serves it (vite preview proxies /api like the dev server does).
-    command: 'npm run build && npm run preview -- --port 5173 --strictPort',
+    command: 'node ../tests/support/web-build.mjs && npm run preview -- --port 5173 --strictPort',
     cwd: '../web',
     url: 'http://localhost:5173',
     timeout: 180_000,

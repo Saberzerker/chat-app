@@ -15,7 +15,7 @@ test.beforeEach(async ({ context }) => {
 const signIn = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'Chat with the people you build with' })
 const offline = (page: import('@playwright/test').Page) => page.getByRole('heading', { name: 'We can’t reach our server' })
 
-test('reaches the server: the page loads and asks to sign in, with no sideways scroll', async ({ page }) => {
+test('reaches the server: the page loads and asks to sign in, with no sideways scroll', { tag: '@smoke' }, async ({ page }) => {
   await startServer()
   await page.goto('/')
   await expect(signIn(page)).toBeVisible()
@@ -56,13 +56,16 @@ test('recovers when the server comes back and Try now is pressed with the keyboa
 })
 
 test('recovers by itself, without any click, when the server comes back', async ({ page }) => {
+  // The app's retry timer (12 seconds, web/src/session) runs on the page's clock: fast-forward it instead of waiting.
+  await page.clock.install()
   await startServer()
   await stopServer()
   await page.goto('/')
   await expect(offline(page)).toBeVisible()
 
   await startServer()
-  await expect(signIn(page)).toBeVisible({ timeout: 40_000 }) // it retries every 12 seconds
+  await page.clock.fastForward(13_000) // the next retry is due
+  await expect(signIn(page)).toBeVisible({ timeout: 15_000 })
 })
 
 test('a server that accepts the request but never answers also ends in the offline screen', async ({ page }) => {

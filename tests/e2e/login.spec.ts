@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { startServer } from '../support/server'
 import { makeMember, removeMembers, skipSetup, type Member } from '../support/people'
 import { expectInApp, logOut } from '../support/ui'
+import { apiPort } from '../support/local'
+
+const authorizeUrl = new RegExp(`127\\.0\\.0\\.1:${apiPort()}/auth/v1/authorize`)
 
 // Real Edge, the Vite dev server forwarding /api to the real test server, the real local Supabase.
 // GitHub and Google cannot run here, so these use a fresh person's refresh cookie (what the server sets at login) and the
@@ -41,7 +44,7 @@ async function nothingSecretStored(page: Page, tokens: Set<string>) {
 /** The refresh cookie the server sets at login, for this person. */
 const signedInAs = (m: Member) => [{ name: '__Host-refresh', value: m.refreshToken, domain: 'localhost', path: '/', httpOnly: true, secure: true, sameSite: 'Strict' as const }]
 
-test('first visit: language step (device language preselected), then a signed-in person survives a reload and a deep address, and logout ends it', async ({ page, context }) => {
+test('first visit: language step (device language preselected), then a signed-in person survives a reload and a deep address, and logout ends it', { tag: '@smoke' }, async ({ page, context }) => {
   await startServer()
   const me = await makeMember('Alice')
   made.push(me)
@@ -110,7 +113,7 @@ test('waiting for GitHub: Cancel leaves sign-in usable, and so does the Back but
 
   // Really leave for the provider (local Supabase has no GitHub, so it stops at Supabase), then come Back.
   await page.getByRole('button', { name: 'Continue with GitHub' }).click()
-  await page.waitForURL(/127\.0\.0\.1:55321\/auth\/v1\/authorize/)
+  await page.waitForURL(authorizeUrl)
   await page.goBack()
   await expect(heading(page, SIGN_IN)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled()
@@ -121,7 +124,7 @@ test('a failed login comes back as /?login=failed: sign-in says which provider, 
   await startServer()
   await chooseEnglish(page)
   await page.getByRole('button', { name: 'Continue with Google' }).click()
-  await page.waitForURL(/127\.0\.0\.1:55321\/auth\/v1\/authorize/)
+  await page.waitForURL(authorizeUrl)
 
   // Pressing Cancel at the provider: it sends the browser back to the server, which sends it to the website with the marker.
   await page.goto('/api/v1/auth/callback?error=access_denied&error_description=do-not-show-this')
