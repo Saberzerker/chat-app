@@ -108,6 +108,7 @@ The project includes Vitest and Testing Library tests for the web application, s
 ├── diagrams/                # System design diagrams
 ├── docker-compose.yml       # Server and optional services
 └── README.md
+```
 
 ## License
 
