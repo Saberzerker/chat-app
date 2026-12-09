@@ -3,6 +3,7 @@ import type { Message } from '../api/api'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { AlertIcon, ClockIcon, Spinner } from '../shared/icons'
+import { MessageBody } from '../format/MessageBody'
 import { buildItems, type RowState } from './items'
 import { MAX_KEPT, type Pending } from './messages'
 import { isAtBottom, scrollTopAfterPrepend } from './scroll'
@@ -11,9 +12,7 @@ const Row = memo(function Row({ content, mine, gap, time, state, onRetry, onDele
   const named = Array.from(content).slice(0, 40).join('')
   return (
     <li className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}>
-      <div className={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} dir="auto">
-        {content}
-      </div>
+      <MessageBody content={content} bubble={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`} />
       {time && <div className="msg-meta">{time}</div>}
       {state === 'sending' && (
         <div className="msg-meta">

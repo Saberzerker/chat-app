@@ -360,3 +360,21 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
   .composer-input{font-size:var(--font-size-15)}
 }
 .composer-warn:empty{padding:0}
+
+/* Formatted messages (501) and the composer toolbar (502) */
+.fmt-code{font-family:var(--font-mono);font-size:var(--font-size-13p5);padding-block:var(--space-1);padding-inline:var(--space-6);border-radius:var(--radius-6);background:var(--color-ground);color:var(--color-text)}
+.bubble-out .fmt-code{background:var(--color-surface)}
+.fmt-link{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.code-block{align-self:flex-start;margin-block-start:var(--space-4);max-width:100%;min-width:0;border-radius:var(--radius-14);background:var(--color-ground);box-shadow:var(--shadow-ring-line);overflow:hidden;font-family:var(--font-mono);direction:ltr;text-align:start}
+.msg--out .code-block{align-self:flex-end}
+.code-head{display:flex;align-items:center;padding-block:var(--space-6);padding-inline:var(--space-12) var(--space-8);background:var(--color-surface);font-size:var(--font-size-12);color:var(--color-muted)}
+.code-lang{flex:1}
+.code-copy{min-height:var(--size-28);padding-block:0;padding-inline:var(--space-10);border-radius:var(--radius-8);color:var(--color-text)}
+.code-pre{margin:0;padding-block:var(--space-10);padding-inline:var(--space-12);font:inherit;font-size:var(--font-size-12p5);line-height:var(--leading-1p6);overflow-x:auto;white-space:pre}
+.composer{position:relative}
+.fmt-bar{position:absolute;inset-inline-start:var(--space-14);inset-block-end:100%;margin-block-end:var(--space-4);display:flex;gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-ring-line)}
+.fmt-btn{width:var(--size-36);height:var(--size-36);border-radius:var(--radius-8);display:flex;align-items:center;justify-content:center;color:var(--color-text)}
+.fmt-btn:focus-visible{box-shadow:var(--shadow-ring-focus)}
+.fmt-btn--code{font-family:var(--font-mono)}
+.fmt-open{height:var(--size-32);padding-block:0;padding-inline:var(--space-8);border-radius:var(--radius-8);font-family:var(--font-mono);color:var(--color-accent)}
+@media (hover:hover) and (pointer:fine){.fmt-btn:hover{background:var(--color-line)}}

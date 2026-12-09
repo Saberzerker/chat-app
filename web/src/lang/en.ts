@@ -179,6 +179,16 @@ export const en = {
   startFailed: 'We couldn’t open that chat. Try again.',
   startUnavailable: 'That person isn’t available.',
 
+  copyCode: 'Copy',
+  copied: 'Copied',
+  fmtToolbar: 'Text formatting',
+  fmtBold: 'Bold',
+  fmtItalic: 'Italic',
+  fmtStrike: 'Strikethrough',
+  fmtCode: 'Inline code',
+  fmtCodeBlock: 'Code block',
+  fmtLink: 'Link',
+
   logout: 'Log out',
   loggingOut: 'Logging out…',
   logoutFailed: 'We couldn’t log you out. Check your connection and try again.',
