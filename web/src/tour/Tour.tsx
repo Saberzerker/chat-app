@@ -74,9 +74,8 @@ function Steps({ meId }: { meId: string }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const rtl = document.documentElement.dir === 'rtl'
-      const forward = e.key === 'ArrowDown' || e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) // a focused button clicks itself
-      const backward = e.key === 'ArrowUp' || e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')
+      const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) // a focused button clicks itself
+      const backward = e.key === 'ArrowUp' || e.key === 'ArrowLeft'
       if (e.key !== 'Escape' && !forward && !backward) return
       e.preventDefault()
       if (e.key === 'Escape') finish()

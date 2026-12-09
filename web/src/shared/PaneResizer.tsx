@@ -25,8 +25,6 @@ export function PaneResizer({ pane }: { pane: Pane }) {
   }, [pane])
   useLayoutEffect(() => ref.current?.parentElement?.style.setProperty(pane.prop, `${shown}px`), [pane, shown])
 
-  const rtl = () => getComputedStyle(ref.current!).direction === 'rtl'
-
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     e.preventDefault() // no text selection while dragging
@@ -34,7 +32,7 @@ export function PaneResizer({ pane }: { pane: Pane }) {
     drag.current = { x: e.clientX, w: shown }
   }
   const move = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) setWidth(dragWidth(pane, drag.current.w, e.clientX - drag.current.x, max, rtl()))
+    if (drag.current) setWidth(dragWidth(pane, drag.current.w, e.clientX - drag.current.x, max))
   }
   const up = () => {
     if (!drag.current) return
@@ -42,7 +40,7 @@ export function PaneResizer({ pane }: { pane: Pane }) {
     saveWidth(pane, shown)
   }
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    const w = keyWidth(pane, e.key, shown, max, rtl())
+    const w = keyWidth(pane, e.key, shown, max)
     if (w === null) return
     e.preventDefault()
     setWidth(w)

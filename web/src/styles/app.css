@@ -6,6 +6,9 @@ body{min-height:100dvh;background:var(--color-ground);color:var(--color-text);fo
 h1,p{margin:0}
 /* Devices' own font for other scripts; negative tracking would break Arabic letter joins */
 :lang(ar) .title{letter-spacing:normal}
+/* The layout never mirrors (P-16), so the base direction is ltr. In Arabic, each piece of text takes its direction from its own
+   first letter instead, so punctuation lands on the right side. Text elements only: flex and grid order is set by direction, which this leaves alone. */
+:lang(ar) :is(p,h1,h2,h3,h4,label,legend,button,a,span,small,strong,em,input,textarea):not([dir]){unicode-bidi:plaintext}
 :focus:not(:focus-visible){outline:none}
 [tabindex="-1"]:focus{outline:none}
 .mono{font-family:var(--font-mono)}
@@ -129,7 +132,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .chats-pane{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
 .chats-head{position:relative;display:flex;align-items:center;gap:var(--space-10);padding-block:calc(var(--space-14) + env(safe-area-inset-top, 0px)) var(--space-8);padding-inline:var(--space-14)}
 .chats-title{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:var(--font-weight-600);font-size:var(--font-size-22);letter-spacing:var(--tracking-n0p02)}
-[dir="rtl"] .chats-title{letter-spacing:normal}
+:lang(ar) .chats-title{letter-spacing:normal}
 .new-btn{height:var(--size-36);padding-block:0;padding-inline:var(--space-16);font-size:var(--font-size-14)}
 .profile-wrap{position:relative;display:flex}
 .avatar-btn{border-radius:var(--radius-full);flex:none;display:flex}
@@ -251,7 +254,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .empty-bubble--a{width:var(--size-44);border-end-start-radius:var(--radius-5)}
 .empty-bubble--b{width:var(--size-64);background:var(--color-raised);margin-block-start:var(--space-18);border-end-end-radius:var(--radius-5)}
 .empty-title{margin-block:var(--space-8) 0;margin-inline:0;font-weight:var(--font-weight-400);font-size:var(--font-size-28);line-height:var(--leading-1p1);letter-spacing:var(--tracking-n0p03)}
-[dir="rtl"] .empty-title{letter-spacing:normal}
+:lang(ar) .empty-title{letter-spacing:normal}
 .empty-text{margin:0;color:var(--color-muted);text-wrap:pretty}
 .empty-actions{display:flex;gap:var(--space-8);flex-wrap:wrap;margin-block-start:var(--space-6)}
 .btn--pill{padding-block:var(--space-8);padding-inline:var(--space-18);border-radius:var(--radius-23)}
@@ -335,7 +338,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .stage--over[data-step="started"] .brand{margin-block-end:var(--space-40)}
 .setup-form{display:flex;flex-direction:column;gap:var(--space-12);flex:1;min-width:0}
 .title--started{font-size:var(--font-size-38);letter-spacing:var(--tracking-n0p04)}
-[dir="rtl"] .title--started{letter-spacing:normal}
+:lang(ar) .title--started{letter-spacing:normal}
 .lede--tight{margin-block-end:var(--space-14)}
 .setup-who{display:flex;align-items:center;gap:var(--space-16);min-width:0}
 .setup-username{font-size:var(--font-size-14);color:var(--color-muted);overflow-wrap:anywhere}

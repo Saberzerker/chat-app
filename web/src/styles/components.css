@@ -29,7 +29,6 @@ kbd{font-family:var(--font-mono);font-size:var(--font-size-12);padding-block:var
 .label{font-size:var(--font-size-12p5);color:var(--color-muted)}
 /* transform-origin has no logical keywords, so right to left gets its own rule */
 .pop{transform-origin:top right}
-[dir="rtl"] .pop{transform-origin:top left}
 .btn-primary{background:var(--color-text);color:var(--color-ground);font-weight:var(--font-weight-600)}
 .chip{border-radius:var(--radius-pill)}
 .input{border:0;color:var(--color-text);font:inherit;outline:none}

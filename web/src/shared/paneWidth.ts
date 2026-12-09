@@ -23,12 +23,12 @@ export const STEP = 16
 export const maxWidth = (pane: Pane, page: number) => Math.max(pane.min, Math.round(pane.max(page)))
 export const clampWidth = (pane: Pane, w: number, max: number) => Math.round(Math.min(Math.max(w, pane.min), Math.max(pane.min, max)))
 
-/** Moving the handle to the right grows the pane when it sits on the pane's left side, i.e. the inline start in RTL or the inline end in LTR. */
-const growsRight = (pane: Pane, rtl: boolean) => (pane.edge === 'end') !== rtl
+/** Moving the handle to the right grows the pane when the handle is on its inline end (the layout never mirrors, P-16). */
+const growsRight = (pane: Pane) => pane.edge === 'end'
 
 /** The width after a key on the handle, or null for keys it ignores. Arrows move the handle on screen by STEP. */
-export function keyWidth(pane: Pane, key: string, w: number, max: number, rtl: boolean): number | null {
-  const sign = growsRight(pane, rtl) ? 1 : -1
+export function keyWidth(pane: Pane, key: string, w: number, max: number): number | null {
+  const sign = growsRight(pane) ? 1 : -1
   if (key === 'ArrowLeft') return clampWidth(pane, w - STEP * sign, max)
   if (key === 'ArrowRight') return clampWidth(pane, w + STEP * sign, max)
   if (key === 'Home') return pane.min
@@ -37,8 +37,8 @@ export function keyWidth(pane: Pane, key: string, w: number, max: number, rtl: b
 }
 
 /** Pointer drag: `dx` is how far the pointer moved right since the press. */
-export const dragWidth = (pane: Pane, start: number, dx: number, max: number, rtl: boolean) =>
-  clampWidth(pane, start + (growsRight(pane, rtl) ? dx : -dx), max)
+export const dragWidth = (pane: Pane, start: number, dx: number, max: number) =>
+  clampWidth(pane, start + (growsRight(pane) ? dx : -dx), max)
 
 export function savedWidth(pane: Pane): number {
   try {

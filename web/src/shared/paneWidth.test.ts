@@ -12,23 +12,20 @@ describe('room chat width (handle on the inline start)', () => {
   })
 
   it('arrow keys move the handle 16 px, so the chat grows towards the views', () => {
-    expect(keyWidth(ROOM_CHAT, 'ArrowLeft', 400, 640, false)).toBe(416)
-    expect(keyWidth(ROOM_CHAT, 'ArrowRight', 400, 640, false)).toBe(384)
-    expect(keyWidth(ROOM_CHAT, 'ArrowLeft', 400, 640, true)).toBe(384)
-    expect(keyWidth(ROOM_CHAT, 'ArrowRight', 400, 640, true)).toBe(416)
-    expect(keyWidth(ROOM_CHAT, 'ArrowLeft', 630, 640, false)).toBe(640)
-    expect(keyWidth(ROOM_CHAT, 'ArrowRight', 330, 640, false)).toBe(320)
+    expect(keyWidth(ROOM_CHAT, 'ArrowLeft', 400, 640)).toBe(416)
+    expect(keyWidth(ROOM_CHAT, 'ArrowRight', 400, 640)).toBe(384)
+    expect(keyWidth(ROOM_CHAT, 'ArrowLeft', 630, 640)).toBe(640)
+    expect(keyWidth(ROOM_CHAT, 'ArrowRight', 330, 640)).toBe(320)
   })
 
   it('Home and End go to the ends; other keys are left alone', () => {
-    expect(keyWidth(ROOM_CHAT, 'Home', 500, 640, false)).toBe(320)
-    expect(keyWidth(ROOM_CHAT, 'End', 500, 640, true)).toBe(640)
-    expect(keyWidth(ROOM_CHAT, 'a', 500, 640, false)).toBeNull()
+    expect(keyWidth(ROOM_CHAT, 'Home', 500, 640)).toBe(320)
+    expect(keyWidth(ROOM_CHAT, 'End', 500, 640)).toBe(640)
+    expect(keyWidth(ROOM_CHAT, 'a', 500, 640)).toBeNull()
   })
 
-  it('dragging flips direction in RTL', () => {
-    expect(dragWidth(ROOM_CHAT, 400, -50, 640, false)).toBe(450)
-    expect(dragWidth(ROOM_CHAT, 400, -50, 640, true)).toBe(350)
+  it('dragging the handle left (towards the views) widens the chat', () => {
+    expect(dragWidth(ROOM_CHAT, 400, -50, 640)).toBe(450)
   })
 })
 
@@ -41,10 +38,10 @@ describe('list width (handle on the inline end)', () => {
   })
 
   it('grows when the handle moves right', () => {
-    expect(keyWidth(LIST, 'ArrowRight', 340, 480, false)).toBe(356)
-    expect(keyWidth(LIST, 'ArrowLeft', 340, 480, false)).toBe(324)
-    expect(keyWidth(LIST, 'End', 340, 480, false)).toBe(480)
-    expect(dragWidth(LIST, 340, 60, 480, false)).toBe(400)
+    expect(keyWidth(LIST, 'ArrowRight', 340, 480)).toBe(356)
+    expect(keyWidth(LIST, 'ArrowLeft', 340, 480)).toBe(324)
+    expect(keyWidth(LIST, 'End', 340, 480)).toBe(480)
+    expect(dragWidth(LIST, 340, 60, 480)).toBe(400)
   })
 })
 
