@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { chatReducer, initialChat } from './chatState'
-import { cleanText, lengthOf, mergeBySeq, settle } from './messages'
+import { applyChanges, cleanText, ellipsize, lengthOf, mergeBySeq, minutesLeft, settle } from './messages'
 import { msg, range } from './testData'
 
 describe('mergeBySeq', () => {
@@ -88,5 +88,43 @@ describe('mergeBySeq, a changed copy', () => {
     const list = range(1, 5)
     expect(mergeBySeq(list, [msg(5, { content: 'edited' })]).at(-1)?.content).toBe('edited')
     expect(mergeBySeq(list, [{ ...msg(2) }, { ...msg(5) }])).toBe(list)
+  })
+})
+
+describe('edits and erasures', () => {
+  test('an edit gives the message its new text and edited_at; an erase removes it', () => {
+    const list = range(1, 3)
+    const out = applyChanges(list, [{ id: 'id-2', content: 'new', edited_at: 'T' }])
+    expect(out.map((m) => m.content)).toEqual(['message 1', 'new', 'message 3'])
+    expect(out[1].edited_at).toBe('T')
+    expect(applyChanges(out, [{ id: 'id-1', deleted_at: 'T' }]).map((m) => m.seq)).toEqual([2, 3])
+  })
+  test('what we do not hold, or already know, changes nothing (same array)', () => {
+    const list = [msg(1, { content: 'a', edited_at: 'T' })]
+    expect(applyChanges(list, [{ id: 'other', content: 'x' }, { id: 'id-1', content: 'a', edited_at: 'T' }, { id: 'nope', deleted_at: 'T' }])).toBe(list)
+  })
+  test('a copy of the whole message from /changes works as a change', () => {
+    const edited = msg(1, { content: 'fixed', edited_at: 'T' })
+    expect(applyChanges([msg(1)], [edited])[0].content).toBe('fixed')
+  })
+  test('the reducer applies changes and keeps the state when nothing changed', () => {
+    const s = chatReducer(initialChat, { t: 'loaded', page: { messages: range(1, 2), has_more: false } })
+    expect(chatReducer(s, { t: 'changes', changes: [{ id: 'id-1', deleted_at: 'T' }] }).messages).toHaveLength(1)
+    expect(chatReducer(s, { t: 'changes', changes: [{ id: 'zzz', deleted_at: 'T' }] })).toBe(s)
+  })
+})
+
+describe('edit time and the placeholder', () => {
+  const sent = Date.UTC(2026, 11, 9, 10, 0, 0)
+  test('minutes left round up and stop at zero', () => {
+    expect(minutesLeft(sent, sent + 18 * 60_000)).toBe(42)
+    expect(minutesLeft(sent, sent + 59 * 60_000 + 30_000)).toBe(1)
+    expect(minutesLeft(sent, sent + 60 * 60_000)).toBe(0)
+    expect(minutesLeft(sent, sent + 5 * 3_600_000)).toBe(0)
+  })
+  test('a long name is cut with an ellipsis, a short one is not; an emoji counts once', () => {
+    expect(ellipsize('Priya', 30)).toBe('Priya')
+    expect(ellipsize('a'.repeat(40), 30)).toBe(`${'a'.repeat(29)}…`)
+    expect(ellipsize('😀'.repeat(31), 30)).toBe(`${'😀'.repeat(29)}…`)
   })
 })

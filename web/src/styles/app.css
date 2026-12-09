@@ -469,3 +469,21 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .typing .dot:nth-child(2){animation-delay:160ms}
 .typing .dot:nth-child(3){animation-delay:320ms}
 .typing-text{font-size:var(--font-size-13);color:var(--color-muted);margin-inline-start:var(--space-6)}
+
+/* S3-8: message menu (306, 307), hover toolbar (308), edit bar (309), delete confirmation (310) */
+.msg-menu{position:fixed;left:var(--x,0);top:var(--y,0);z-index:5} /* window coordinates: physical left/top on purpose */
+.msg-menu .popover{position:static}
+.menu-danger{color:var(--color-danger)}
+.msg:focus-visible{outline:var(--space-2) solid var(--color-accent);outline-offset:var(--space-2);border-radius:var(--radius-14)}
+.msg-edited{font-size:var(--font-size-12);color:var(--color-muted);white-space:nowrap}
+.msg-tools{display:none;position:absolute;z-index:3;inset-block-start:calc(var(--size-34) * -0.75);gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
+.msg--out .msg-tools{inset-inline-end:var(--space-8)}
+.msg--in .msg-tools{inset-inline-start:var(--space-8)}
+.msg-tool{width:var(--size-34);height:var(--size-34);border-radius:var(--radius-8);display:flex;align-items:center;justify-content:center;color:var(--color-text)}
+.msg-tool:hover{background:var(--color-line)}
+@media (hover:hover) and (pointer:fine){.msg:hover .msg-tools,.msg:focus-within .msg-tools{display:flex}}
+@media (pointer:coarse){.msg-bubble{-webkit-touch-callout:none;user-select:none}}
+.edit-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);padding-block:var(--space-8);padding-inline:var(--space-14);border-block-start:var(--space-1) solid var(--color-line);font-size:var(--font-size-13)}
+.edit-text{flex:1;min-width:0;color:var(--color-muted)}
+.edit-error{flex-basis:100%;margin:0;color:var(--color-danger-text)}
+.del-preview{margin:0;padding-block:var(--space-12);padding-inline:var(--space-14);border-radius:var(--radius-12);background:var(--color-ground);box-shadow:var(--shadow-ring-line);color:var(--color-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

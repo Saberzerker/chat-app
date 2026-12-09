@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Message } from '../api/api'
+import type { Change } from './messages'
 import { getToken, subscribe as onSession } from '../session/session'
 
 // Live delivery: Supabase Realtime, the private channel user:{my id}, event message.created (the message as payload).
@@ -10,10 +11,13 @@ const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 export const liveConfigured = Boolean(URL && KEY)
 
 const messageFns = new Set<(m: Message) => void>()
+const changeFns = new Set<(c: Change & { conversation_id: string }) => void>()
 const upFns = new Set<() => void>()
 const add = <T>(set: Set<T>, fn: T) => (set.add(fn), () => void set.delete(fn))
 /** Every live message, for every chat of this person. */
 export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
+/** An edit or an erase of any message of this person's chats. */
+export const onChange = (fn: (c: Change & { conversation_id: string }) => void) => add(changeFns, fn)
 /** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
 export const onUp = (fn: () => void) => add(upFns, fn)
 
@@ -60,6 +64,11 @@ const isMessage = (p: unknown): p is Message => {
   return !!m && typeof m.seq === 'number' && typeof m.conversation_id === 'string' && typeof m.sender_id === 'string' && typeof m.client_id === 'string'
 }
 
+const isChange = (p: unknown) => {
+  const m = p as Partial<Change & { conversation_id: string }> | null
+  return !!m && typeof m.id === 'string' && typeof m.conversation_id === 'string'
+}
+
 /** Opens the connection for this person; the returned function closes everything (logout, or another person). */
 export function connectLive(userId: string): () => void {
   if (!liveConfigured) return () => {}
@@ -75,6 +84,8 @@ export function connectLive(userId: string): () => void {
     if (stopped) return
     const ch = client.channel(`user:${userId}`, { config: { private: true } })
     ch.on('broadcast', { event: 'message.created' }, (e) => isMessage(e.payload) && messageFns.forEach((f) => f(e.payload as Message)))
+    for (const event of ['message.updated', 'message.deleted'])
+      ch.on('broadcast', { event }, (e) => isChange(e.payload) && changeFns.forEach((f) => f(e.payload as Change & { conversation_id: string })))
     ch.on('broadcast', { event: 'receipt.updated' }, (e) => ownFns.forEach((f) => f(e.payload as OwnReceipt)))
     ch.on('broadcast', { event: 'receipt.member_updated' }, (e) => memberFns.forEach((f) => f(e.payload as MemberReceipt)))
     channel = ch

@@ -15,9 +15,9 @@ export type Member = User & { role: string; delivered_seq?: number; read_seq?: n
 /** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
 export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
-export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string }
+export type Message = { id: string; conversation_id: string; sender_id: string; seq: number; client_id: string; kind: string; content: string; created_at: string; edited_at?: string | null; deleted_at?: string | null }
 export type ListItem = { id: string; type: string; created_at: string; other_user: User | null; last_message: Message | null; unread_count: number; name: string | null }
-export type MessagePage = { messages: Message[]; has_more: boolean }
+export type MessagePage = { messages: Message[]; has_more: boolean; change_seq?: number }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response
@@ -45,6 +45,12 @@ export const getMessages = (id: string, from: { before?: number; after?: number 
   const q = from.before !== undefined ? `?before=${from.before}` : from.after !== undefined ? `?after=${from.after}` : ''
   return call<MessagePage>(`/api/v1/conversations/${encodeURIComponent(id)}/messages${q}`, { signal })
 }
+/** Edited and deleted messages since a change number, oldest change first (a deleted one has no content). Repeat while has_more. */
+export const getChanges = (id: string, since: number) => call<{ messages: Message[]; has_more: boolean; change_seq: number }>(`/api/v1/conversations/${encodeURIComponent(id)}/changes?since=${since}`)
+/** Sender only, within an hour (409 after). 200 gives the message. */
+export const editMessage = (id: string, content: string) => call<Message>(`/api/v1/messages/${encodeURIComponent(id)}`, patch({ content }))
+/** The sender, or an admin of a group. 204, also when it was already deleted. */
+export const deleteMessage = (id: string) => call<void>(`/api/v1/messages/${encodeURIComponent(id)}`, { method: 'DELETE' })
 /** 201 (saved now) and 200 (this client_id was already saved) both give the message. */
 export const sendMessage = (id: string, clientId: string, content: string) =>
   call<Message>(`/api/v1/conversations/${encodeURIComponent(id)}/messages`, json({ client_id: clientId, content }))

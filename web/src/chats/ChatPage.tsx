@@ -3,7 +3,7 @@ import { ApiError, getConversation, type Conversation, type Member, type Message
 import { useApp } from '../app/context'
 import { closeModal, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
-import { t } from '../lang/i18n'
+import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
 import { BackIcon, InfoIcon, PanelIcon, Spinner } from '../shared/icons'
@@ -11,6 +11,9 @@ import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
+import { DeleteDialog } from './DeleteDialog'
+import { ellipsize, minutesLeft } from './messages'
+import { useNow } from './useNow'
 import { MessageList } from './MessageList'
 import { remember } from './people'
 import { useStatuses } from './presence'
@@ -136,7 +139,7 @@ export function ChatPage({ id }: { id: string }) {
             </button>
           )}
         </header>
-        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
       </main>
       {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
     </div>
@@ -144,10 +147,34 @@ export function ChatPage({ id }: { id: string }) {
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, typers, meId, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
-  const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
+  const { state, pending, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
+  // Editing a message uses the box, with its own text: the draft comes back when it ends.
+  const [editing, setEditing] = useState<{ id: string; original: string; created: number } | null>(null)
+  const [editText, setEditText] = useState('')
+  const [editError, setEditError] = useState<'msgEditTooLate' | 'msgEditFailed' | null>(null)
+  const saving = useRef(false)
+  const [deleting, setDeleting] = useState<{ id: string; content: string } | null>(null)
+  const startEdit = (messageId: string, content: string, created: number) => {
+    setEditing({ id: messageId, original: content, created })
+    setEditText(content)
+    setEditError(null)
+    setTimeout(() => box.current?.focus(), 0) // after the menu has handed focus back
+  }
+  const endEdit = () => {
+    setEditing(null)
+    setEditError(null)
+    box.current?.focus()
+  }
+  function save(v: string): 'wait' | true {
+    if (!editing || saving.current) return 'wait'
+    if (v === editing.original) return void endEdit(), true
+    saving.current = true
+    edit(editing.id, v).then(endEdit, (e) => setEditError(e instanceof ApiError && e.status === 409 ? 'msgEditTooLate' : 'msgEditFailed')).finally(() => (saving.current = false))
+    return 'wait'
+  }
   const [seenBy, setSeenBy] = useState<ReadonlyMap<string, { delivered: number; read: number }>>(new Map())
   const { ping, stop } = useTypingSender(id, leftAt === null)
   // Cursors that came live; the member list holds those from when the chat was fetched, and the higher one counts.
@@ -214,14 +241,41 @@ function Thread({ id, title, group, members, typers, meId, wide, leftAt, onGone,
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markRead(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markRead(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} />
       )}
+      {deleting && <DeleteDialog content={deleting.content} onDelete={() => remove(deleting.id)} onClose={() => setDeleting(null)} />}
       {leftAt === null ? (
-        <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={(v) => (setText(v), v ? ping() : stop())} onSend={(v) => (stop(), send(v))} onBlur={stop} disabled={!ok} boxRef={box} />
+        <>
+          {editing && <EditBar created={editing.created} error={editError} onCancel={endEdit} onSave={() => void box.current?.form?.requestSubmit()} />}
+          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} />
+        </>
       ) : (
         <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />
       )}
     </>
+  )
+}
+
+const NAME_MAX = 30 // a longer name would not fit the placeholder on one line
+
+/** Screens 308/309: above the box while a message is edited: time left, how to finish, and Cancel and Save. */
+function EditBar({ created, error, onCancel, onSave }: { created: number; error: 'msgEditTooLate' | 'msgEditFailed' | null; onCancel: () => void; onSave: () => void }) {
+  const left = minutesLeft(created, useNow())
+  return (
+    <div className="edit-bar">
+      <span className="edit-text">{rich('editingHint', { n: String(left), esc: <kbd>{t('keyEsc')}</kbd>, enter: <kbd>{t('keyEnter')}</kbd> })}</span>
+      <Button variant="secondary" size="md" onClick={onCancel}>
+        {t('cancel')}
+      </Button>
+      <Button variant="primary" size="md" onClick={onSave}>
+        {t('save')}
+      </Button>
+      {error && (
+        <p className="edit-error" role="alert">
+          {t(error)}
+        </p>
+      )}
+    </div>
   )
 }
 

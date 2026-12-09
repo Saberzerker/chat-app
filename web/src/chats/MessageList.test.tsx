@@ -1,8 +1,8 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { MessageList } from './MessageList'
-import { range } from './testData'
+import { msg, range } from './testData'
 
 // jsdom has no layout: give the scroll box a height we control, and catch the "top row came into view" observer.
 let height = 0
@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], cursors: [], typers: [] as string[], onSeen: () => {}, onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {} }
+const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], cursors: [], typers: [] as string[], onSeen: () => {}, onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {}, onEdit: () => {}, onDeleteMessage: () => {} }
 const box = () => screen.getByRole('region', { name: 'Messages' })
 
 test('opens at the newest message', () => {
@@ -79,4 +79,87 @@ test('says who is typing, and tells the server the newest message was seen', () 
   render(<MessageList {...props} hasMore={false} messages={range(1, 3)} typers={['x']} onSeen={seen} />)
   expect(screen.getByText('Bob is typing…')).toBeInTheDocument()
   expect(seen).toHaveBeenCalledWith(3)
+})
+
+// Message menu (306, 307), hover toolbar (308)
+const mine = (seq: number, over = {}) => msg(seq, { sender_id: 'me', created_at: new Date(Date.now() - 10 * 60_000).toISOString(), ...over })
+const items = () => screen.getAllByRole('menuitem').map((i) => i.textContent)
+
+test('right-click on my message offers Copy, Edit with the time left, and Delete', async () => {
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'), { clientX: 50, clientY: 60 })
+  expect(screen.getByRole('menu', { name: 'Message actions' })).toBeInTheDocument()
+  expect(items()).toEqual(['Copy', 'Edit50 min left', 'Delete'].map((x) => expect.stringContaining(x)))
+})
+
+test('their message gets Copy only; an admin may also delete it', () => {
+  const view = render(<MessageList {...props} messages={[msg(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(items()).toHaveLength(1)
+  view.unmount()
+  render(<MessageList {...props} admin messages={[msg(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(items().map((i) => i?.replace(/\W/g, ''))).toEqual(['CopyC', 'DeleteDel'])
+})
+
+test('my message older than an hour has no Edit', () => {
+  render(<MessageList {...props} messages={[mine(1, { created_at: new Date(Date.now() - 61 * 60_000).toISOString() })]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  expect(items()).toHaveLength(2)
+})
+
+test('Edit and Delete tell the chat which message', async () => {
+  const onEdit = vi.fn()
+  const onDeleteMessage = vi.fn()
+  render(<MessageList {...props} onEdit={onEdit} onDeleteMessage={onDeleteMessage} messages={[mine(1)]} />)
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  await userEvent.click(screen.getByRole('menuitem', { name: /Edit/ }))
+  expect(onEdit).toHaveBeenCalledWith('id-1', 'message 1', expect.any(Number))
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.contextMenu(screen.getByText('message 1'))
+  await userEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
+  expect(onDeleteMessage).toHaveBeenCalledWith('id-1', 'message 1')
+})
+
+test('by keyboard: arrows move between messages, Enter opens the menu, letters pick, Esc closes', async () => {
+  const onEdit = vi.fn()
+  render(<MessageList {...props} onEdit={onEdit} messages={[mine(1), mine(2)]} />)
+  const rows = screen.getAllByRole('listitem').filter((r) => r.hasAttribute('data-nav'))
+  expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0]) // one tab stop: the newest
+  rows[1].focus()
+  await userEvent.keyboard('{ArrowUp}')
+  expect(rows[0]).toHaveFocus()
+  expect(rows.map((r) => r.tabIndex)).toEqual([0, -1])
+  await userEvent.keyboard('{Enter}')
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).toBeNull()
+  await userEvent.keyboard('{Enter}e')
+  expect(onEdit).toHaveBeenCalledWith('id-1', 'message 1', expect.any(Number))
+})
+
+test('a long press with a finger opens the menu; a short tap or a scroll does not', () => {
+  vi.useFakeTimers()
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  const bubble = screen.getByText('message 1')
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  act(() => void vi.advanceTimersByTime(200))
+  fireEvent.pointerUp(bubble, { pointerType: 'touch' })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 5, clientY: 40 })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  vi.useRealTimers()
+})
+
+test('an edited message says so; messages still on their way have no menu', () => {
+  render(<MessageList {...props} messages={[mine(1, { edited_at: new Date().toISOString() }), mine(2)]} pending={[{ clientId: 'p', content: 'wait', at: Date.now(), failed: false }]} />)
+  expect(screen.getAllByText('edited')).toHaveLength(1)
+  fireEvent.contextMenu(screen.getByText('wait'))
+  expect(screen.queryByRole('menu')).toBeNull()
 })

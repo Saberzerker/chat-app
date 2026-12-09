@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { getMessages, type Message } from '../api/api'
+import { deleteMessage, editMessage, getChanges, getMessages, type Message } from '../api/api'
 import { chatReducer, initialChat } from './chatState'
 import { type Pending, settle } from './messages'
 import { enqueue, getUnsent, onSaved, removeUnsent, retryUnsent, subscribeOutbox } from './outbox'
-import { onMessage, onUp } from './realtime'
+import { onChange, onMessage, onUp } from './realtime'
 import { createCatchUp } from './recover'
 
-type Run = { loaded: boolean; upEarly: boolean; top: number; catchUp: ReturnType<typeof createCatchUp> | null }
+type Run = { loaded: boolean; upEarly: boolean; top: number; change: number; catchUp: ReturnType<typeof createCatchUp> | null }
 const CATCH_UP_PAGES = 6 // missed more than this many pages: show the newest page instead of fetching every one
-const newRun = (): Run => ({ loaded: false, upEarly: false, top: 0, catchUp: null })
+const newRun = (): Run => ({ loaded: false, upEarly: false, top: 0, change: 0, catchUp: null })
 
 /** One open chat: its messages (the newest page first, older on request), live ones, and what is on its way. */
 export function useChat(id: string) {
@@ -30,12 +30,20 @@ export function useChat(id: string) {
         const page = await getMessages(id) // too much was missed: show the newest page, older ones load on scroll
         r.top = page.messages.at(-1)?.seq ?? r.top
         dispatch({ t: 'reset', page })
+        r.change = page.change_seq ?? r.change
         return
       }
       const p = await getMessages(id, { after: r.top })
       dispatch({ t: 'incoming', messages: p.messages })
       r.top = p.messages.at(-1)?.seq ?? r.top
-      if (!p.has_more || p.messages.length === 0) return
+      if (!p.has_more || p.messages.length === 0) break
+    }
+    // Edits and erasures of what we hold: events are only hints, so the stored counter moves only with this answer.
+    for (let more = true; more; ) {
+      const c = await getChanges(id, r.change)
+      dispatch({ t: 'changes', changes: c.messages })
+      r.change = c.change_seq
+      more = c.has_more
     }
   }, [id])
   const catchUp = useCallback(() => run.current.catchUp?.run(), [])
@@ -61,6 +69,7 @@ export function useChat(id: string) {
         if (ctl.signal.aborted) return
         r.loaded = true
         r.top = page.messages.at(-1)?.seq ?? 0
+        r.change = page.change_seq ?? 0
         dispatch({ t: 'loaded', page })
         if (r.upEarly) void catchUp() // the connection came up, or something arrived, while we waited
       },
@@ -72,8 +81,9 @@ export function useChat(id: string) {
   useEffect(() => {
     const offMessage = onMessage((m) => m.conversation_id === id && accept(m))
     const offSaved = onSaved((m) => m.conversation_id === id && accept(m)) // the answer to one of our sends, from this tab or another
+    const offChange = onChange((c) => c.conversation_id === id && dispatch({ t: 'changes', changes: [c] }))
     const offUp = onUp(() => (run.current.loaded ? void catchUp() : (run.current.upEarly = true)))
-    return () => (offMessage(), offSaved(), offUp())
+    return () => (offMessage(), offSaved(), offChange(), offUp())
   }, [id, accept, catchUp])
 
   const busy = older === 'busy'
@@ -105,5 +115,11 @@ export function useChat(id: string) {
     dispatch({ t: 'loading' })
     setAttempt(attempt + 1)
   }
-  return { state, pending, older, loadOlder, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
+  /** Throws ApiError when the server refuses (409: the hour is over). The change also arrives live; applying it twice is harmless. */
+  const edit = async (messageId: string, content: string) => dispatch({ t: 'changes', changes: [await editMessage(messageId, content)] })
+  const remove = async (messageId: string) => {
+    await deleteMessage(messageId)
+    dispatch({ t: 'changes', changes: [{ id: messageId, deleted_at: new Date().toISOString() }] })
+  }
+  return { state, pending, older, loadOlder, edit, remove, send: (content: string) => enqueue(id, content), retryUnsent, deleteUnsent: removeUnsent, retry, trim: () => dispatch({ t: 'trim' }), retryOlder: () => setOlder('idle') }
 }
