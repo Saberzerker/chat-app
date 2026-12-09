@@ -59,6 +59,7 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
       className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}
       data-nav={nav || undefined}
       data-key={k}
+      data-id={id}
       tabIndex={nav ? (tab ? 0 : -1) : undefined}
       onContextMenu={onContext}
       onPointerDown={onDown}

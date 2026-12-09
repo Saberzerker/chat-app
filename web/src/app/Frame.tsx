@@ -25,11 +25,11 @@ import { useAppData } from './useAppData'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
 export function Frame() {
-  const { data, load, reloadChats, setMe, onMessage, onReceipt, markRead } = useAppData()
+  const { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead } = useAppData()
   const [step, setSetup] = useSetupStep(data.status === 'ready' ? { me: data.me, chatCount: data.chats.length } : null)
   const route = useRoute()
   const wide = useWide()
-  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt)
+  useLive(data.status === 'ready' ? data.me.id : null, chatIdOf(route.path), onMessage, reloadChats, onReceipt, onEdit)
 
   const meId = data.status === 'ready' ? data.me.id : null
   useEffect(() => (meId ? startOutbox(meId) : undefined), [meId]) // this person's unsent messages, from the start and across chats

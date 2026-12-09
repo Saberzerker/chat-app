@@ -1,4 +1,5 @@
 import type { ListItem, Message } from '../api/api'
+import type { Change } from './messages'
 
 const newest = (c: ListItem) => Date.parse(c.last_message?.created_at ?? c.created_at)
 const byNewest = (a: ListItem, b: ListItem) => newest(b) - newest(a)
@@ -14,6 +15,18 @@ export function applyMessage(chats: ListItem[], m: Message, meId: string, openId
   if (c.last_message && m.seq <= c.last_message.seq) return chats // already counted (a repeat, or an older one)
   const unread = m.sender_id === meId ? c.unread_count : openId === c.id ? 0 : c.unread_count + 1
   return [{ ...c, last_message: m, unread_count: unread }, ...chats.slice(0, at), ...chats.slice(at + 1)]
+}
+
+/**
+ * An edit or erase of a message: the preview follows when it is the chat's last one. An edit patches the text; an erase
+ * clears the preview (the caller then fetches the list for the message before it). Same array when it is not a last message.
+ */
+export function applyChange(chats: ListItem[], c: Change & { conversation_id: string }): ListItem[] {
+  const at = chats.findIndex((x) => x.id === c.conversation_id && x.last_message?.id === c.id)
+  if (at < 0) return chats
+  const last = chats[at].last_message!
+  const next = c.deleted_at ? null : typeof c.content === 'string' && (last.content !== c.content || last.edited_at !== c.edited_at) ? { ...last, content: c.content, edited_at: c.edited_at ?? last.edited_at } : last
+  return next === last ? chats : chats.map((x, i) => (i === at ? { ...x, last_message: next } : x))
 }
 
 /**

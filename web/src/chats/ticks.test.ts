@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cursorsOf, tickOf } from './ticks'
+import { cursorsOf, raiseSeen, tickOf } from './ticks'
 
 const at = 1000
 const c = (delivered: number, read: number, joinedAt = 0) => ({ delivered, read, joinedAt })
@@ -27,4 +27,13 @@ describe('cursorsOf', () => {
     ]
     expect(cursorsOf(members, 'me', new Map([['b', { delivered: 3, read: 0 }]]))).toEqual([{ delivered: 3, read: 1, joinedAt: 1000 }])
   })
+})
+
+describe('raiseSeen', () => {
+  const seen = new Map([['b', { delivered: 3, read: 2 }]])
+  it('raises and adds, never lowers', () => {
+    const out = raiseSeen(seen, [{ id: 'b', delivered: 5, read: 1 }, { id: 'c', delivered: 1, read: 0 }])
+    expect([...out]).toEqual([['b', { delivered: 5, read: 2 }], ['c', { delivered: 1, read: 0 }]])
+  })
+  it('is the same map when nothing rises', () => expect(raiseSeen(seen, [{ id: 'b', delivered: 3, read: 2 }])).toBe(seen))
 })
