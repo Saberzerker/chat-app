@@ -16,7 +16,7 @@ const config = defineConfig({
   // scripts/browser-tests.sh runs them after, with --workers=1.
   // The smoke set (npm run test:smoke) runs only the tests tagged @smoke; the stage-end run runs everything.
   grep: process.env.E2E_SMOKE ? /@smoke/ : undefined,
-  workers: Number(process.env.E2E_WORKERS ?? 6), // measured: 6 is a little faster than 2 on this laptop, with no failures
+  workers: Number(process.env.E2E_WORKERS ?? 2), // 2 and 6 take about the same time here (288 s vs 276 s); 2 uses about 20 browsers, not 45
   // Chat tests run in real browsers on a busy laptop: give a check longer than the default 5 s.
   expect: { timeout: 10_000 },
   fullyParallel: false,

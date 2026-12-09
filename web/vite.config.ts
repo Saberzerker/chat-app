@@ -11,5 +11,5 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   server: { port: 5173, strictPort: true, proxy },
   preview: { proxy },
-  test: { environment: 'jsdom', setupFiles: './src/setupTests.ts', isolate: false },
+  test: { environment: 'jsdom', setupFiles: './src/setupTests.ts' },
 })
