@@ -31,6 +31,8 @@ import { AppCtx } from './context'
 import { ProfileMenu } from './ProfileMenu'
 import { chatIdOf, getRoute, inRooms, useRoute } from './route'
 import { useAppData } from './useAppData'
+import { PaneResizer } from '../shared/PaneResizer'
+import { LIST } from '../shared/paneWidth'
 
 /** What a signed-in person sees: rail (desktop) or tab bar (phone), the chat list, the open chat, and first-run setup over it. */
 export function Frame() {
@@ -77,6 +79,7 @@ export function Frame() {
               <ReconnectingBanner />
               <div className="app-panes">
                 {rooms ? <RoomsPane wide /> : <ChatsPane wide />}
+                <PaneResizer pane={LIST} />
                 {chatId ? <ChatPage id={chatId} key={chatId} /> : <PickChat />}
               </div>
             </div>

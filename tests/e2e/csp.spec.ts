@@ -45,10 +45,10 @@ test('the document carries the policy from vercel.json, and every sign-in screen
   const response = await page.goto(site + '/chat/deep/address')
   expect(response!.headers()['content-security-policy']).toBe(cspFromVercelJson())
 
-  // 01 language, switched to Arabic (loads its own file, mirrored) and back
+  // 01 language, switched to Arabic (loads its own file; the layout does not mirror) and back
   await expect(page.getByRole('heading', { name: 'Choose your language' })).toBeVisible()
   await page.getByText('العربية', { exact: true }).click() // the row is a label around a hidden radio
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar') // the layout never mirrors (P-16)
   await expect(page.getByRole('heading', { name: 'اختر لغتك' })).toBeVisible()
   await page.getByText('Choose your language').or(page.getByText('اختر لغتك')).first().waitFor()
   await page.locator('label.lang-row').first().click()

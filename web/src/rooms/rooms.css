@@ -32,11 +32,11 @@
 /* The room: repo views and chat. On a small screen one column (Chat, Overview, a third tab); wide, views | chat. */
 .chat-page.room-page{flex-direction:row}
 .room-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-.room-page > .room-chat{flex:none;width:var(--size-380);border-inline-start:1px solid var(--color-hairline)}
+.room-page > .room-chat{flex:none;width:var(--room-chat-w,var(--size-380));border-inline-start:1px solid var(--color-hairline)}
 .room-chat{min-height:0;min-width:0;display:flex;flex-direction:column}
 .room-main > .room-chat{flex:1}
-.room-chat[hidden],.room-body[hidden]{display:none}
-.room-head-icon{flex:none;width:var(--size-36);height:var(--size-36);border-radius:var(--radius-10);background:var(--color-raised);display:flex;align-items:center;justify-content:center}
+.room-chat[hidden],.room-body[hidden],.room-main[hidden]{display:none}
+.room-head-icon{flex:none;cursor:pointer;width:var(--size-36);height:var(--size-36);border-radius:var(--radius-10);background:var(--color-raised);display:flex;align-items:center;justify-content:center}
 .room-head-who{flex:1;min-width:0;display:flex;flex-direction:column}
 .room-head-who .chat-name{flex:none;-webkit-line-clamp:1;line-clamp:1;font-size:var(--font-size-16)}
 .room-head-sub{font-size:var(--font-size-13);color:var(--color-muted)}
