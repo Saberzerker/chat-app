@@ -4,7 +4,7 @@ import { useApp } from '../app/context'
 import { translateMessage } from '../translate/translate'
 import { closeModal, inArchive, inRooms, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
-import { rich, t } from '../lang/i18n'
+import { rich, t, useLanguage } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
 import { BackIcon, InfoIcon, PanelIcon, SearchIcon, Spinner } from '../shared/icons'
@@ -235,6 +235,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
   const [replyTo, setReplyTo] = useState<Message | null>(null) // the message the next one answers (screen 410)
   const [forwarding, setForwarding] = useState<string | null>(null) // id of the message in the forward picker
   const { chats, me } = useApp()
+  const appLanguage = useLanguage()
   const forwarded = forwarding ? state.messages.find((m) => m.id === forwarding) : undefined
   const actions = {
     // A reply to something already in a thread (depth 2 and more) is written in the thread.
@@ -247,7 +248,8 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
     },
     thread: (rootOrId: string) => onThread(rootOrId),
     forward: setForwarding,
-    translate: (mid: string, auto?: boolean) => translateMessage(id, mid, me.message_language ?? 'en', auto),
+    // Translate (one-off) reads into the app's language; auto-translate uses the Settings choice.
+    translate: (mid: string, auto?: boolean) => translateMessage(id, mid, auto ? (me.message_language ?? 'en') : appLanguage, auto),
   }
   const media = useMemo(() => viewables(state.messages), [state.messages])
   // Editing a message uses the box, with its own text: the draft comes back when it ends.
