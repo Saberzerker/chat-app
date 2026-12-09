@@ -5,6 +5,7 @@ import { openNewChat } from '../newchat/open'
 import { t, useLanguage } from '../lang/i18n'
 import type { Me } from '../session/session'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { useFocusOnMount } from '../shared/focus'
 import { AlertIcon, GithubIcon, LinkIcon, RepoIcon, SearchIcon } from '../shared/icons'
@@ -65,8 +66,8 @@ function ProfileStep({ me, onSaved }: { me: Me; onSaved: (me: Me) => void }) {
       </h1>
       <p className="lede lede--tight">{me.github_username ? t('profileIntroGithub') : t('profileIntro')}</p>
       <div className="setup-who">
-        <Avatar name={name || me.display_name} size={72} />
-        <bdi className="mono setup-username">{me.username}</bdi>
+        <Avatar name={name || me.display_name} src={me.avatar_path} size={72} />
+        <Handle user={me} className="mono setup-username" />
       </div>
       <label className="field">
         <span className="field-label">{t('nameLabel')}</span>

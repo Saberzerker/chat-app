@@ -269,17 +269,17 @@ class MessageChangeTests extends ChatTestBase {
     // ---- who is told ----
 
     @Test
-    void eventsGoToEveryoneWhoCanSeeTheMessageIncludingThoseWhoLeftAfterIt() throws Exception {
+    void editsGoOnlyToActiveMembersButDeletesStillReachPeopleWhoLeft() throws Exception {
         User a = user(), b = user(), c = user();
         UUID chat = group(a, b, c);
         UUID m = sendId(a, chat, "hi");
         deleteAs(c, CHATS + "/" + chat + "/members/" + c.id()).andExpect(status().isNoContent());
-        UUID later = sendId(a, chat, "after c left");
         events.clear();
         patchAs(a, MSGS + m, edit(m, "hello")).andExpect(status().isOk());
-        patchAs(a, MSGS + later, edit(later, "later!")).andExpect(status().isOk());
-        assertThat(events.get(0).memberIds()).containsExactlyInAnyOrder(a.id(), b.id(), c.id());
-        assertThat(events.get(1).memberIds()).containsExactlyInAnyOrder(a.id(), b.id());
+        assertThat(events.get(0).memberIds()).containsExactlyInAnyOrder(a.id(), b.id());
+        deleteAs(a, MSGS + m).andExpect(status().isNoContent());
+        assertThat(events.get(1).memberIds()).containsExactlyInAnyOrder(a.id(), b.id(), c.id());
+        assertThat(events.get(1).deleted()).isTrue();
     }
 
     // ---- reconnect ----
@@ -333,7 +333,7 @@ class MessageChangeTests extends ChatTestBase {
     }
 
     @Test
-    void changesRespectWhatAMemberMayStillSee() throws Exception {
+    void changesNeverSendEditTextToPeopleWhoLeftButStillSendDeletes() throws Exception {
         User a = user(), b = user();
         UUID chat = group(a, b);
         UUID early = sendId(a, chat, "early");
@@ -341,8 +341,12 @@ class MessageChangeTests extends ChatTestBase {
         UUID late = sendId(a, chat, "late");
         patchAs(a, MSGS + early, edit(early, "EARLY")).andExpect(status().isOk());
         patchAs(a, MSGS + late, edit(late, "LATE")).andExpect(status().isOk());
+        assertThat(changes(b, chat, 0).get("messages")).isEmpty();
+        deleteAs(a, MSGS + early).andExpect(status().isNoContent());
         JsonNode list = changes(b, chat, 0).get("messages");
         assertThat(list).hasSize(1);
         assertThat(list.get(0).get("id").asString()).isEqualTo(early.toString());
+        assertThat(list.get(0).get("content").isNull()).isTrue();
+        assertThat(list.get(0).get("deleted_at").isNull()).isFalse();
     }
 }

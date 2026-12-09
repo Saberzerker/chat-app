@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { ApiError, deleteMessage, editMessage, getChanges, getConversation, getMessages, type Message } from '../api/api'
+import { ApiError, deleteMessage, editMessage, getChanges, getConversation, getMessages, getThread, type Message } from '../api/api'
+import { enqueue } from './outbox'
 import { AppCtx } from '../app/context'
 import { ChatPage } from './ChatPage'
 import { msg } from './testData'
 
 const live = vi.hoisted(() => ({ message: new Set<(m: Message) => void>(), up: new Set<() => void>() }))
-vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getChanges: vi.fn(), editMessage: vi.fn(), deleteMessage: vi.fn() }))
+vi.mock('../api/api', async (real) => ({ ...(await real<object>()), getConversation: vi.fn(), getMessages: vi.fn(), getChanges: vi.fn(), editMessage: vi.fn(), deleteMessage: vi.fn(), getThread: vi.fn() }))
+vi.mock('./outbox', async (real) => ({ ...(await real<object>()), enqueue: vi.fn(() => true) }))
 vi.mock('./realtime', async (real) => ({
   ...(await real<object>()),
   getLive: () => 'up',
@@ -57,6 +59,55 @@ test.each([500, 0, 404])('a refresh that fails (%i) after a system message keeps
   await act(async () => live.up.forEach((f) => f()))
   expect(await screen.findByRole('heading', { name: 'New crew' })).toBeInTheDocument()
   expect(box()).toHaveValue('my draft')
+})
+
+test('Reply puts the quote above the box, the message is sent with reply_to_id, and the bar goes away', async () => {
+  await openWithDraft()
+  fireEvent.change(box(), { target: { value: '' } })
+  await userEvent.click(screen.getByRole('button', { name: 'Reply to: message 2' }))
+  expect(screen.getByText('Replying to bob')).toBeInTheDocument()
+  await userEvent.type(box(), 'agreed{Enter}')
+  expect(enqueue).toHaveBeenCalledWith('c1', 'agreed', 'id-2')
+  expect(screen.queryByText(/^Replying to/)).toBeNull()
+})
+
+test('Cancel reply removes the bar and the next message is a plain one', async () => {
+  await openWithDraft()
+  await userEvent.click(screen.getByRole('button', { name: 'Reply to: message 2' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel reply' }))
+  expect(screen.queryByText(/^Replying to/)).toBeNull()
+  fireEvent.change(box(), { target: { value: 'plain' } })
+  await userEvent.type(box(), '{Enter}')
+  expect(enqueue).toHaveBeenLastCalledWith('c1', 'plain', undefined)
+})
+
+test('a live reply arrives with ids only: the chat asks once for the copy with its quote', async () => {
+  await openWithDraft()
+  const quote = { id: 'id-2', sender_id: 'bob', kind: 'text', content: 'message 2', deleted: false, attachment: null }
+  vi.mocked(getMessages).mockImplementation(async (_id, from) => ({ messages: from?.after === 2 ? [msg(3, { reply_to_id: 'id-2', thread_root_id: 'id-2', reply_to: quote })] : [], has_more: false }))
+  await act(async () => live.message.forEach((f) => f(msg(3, { reply_to_id: 'id-2', thread_root_id: 'id-2' }))))
+  expect(await screen.findByText('message 2', { selector: '.msg-quote-text' })).toBeInTheDocument()
+})
+
+test('a reply to a reply from someone else is a notice with View thread, which opens the thread', async () => {
+  vi.mocked(getThread).mockResolvedValue({ root: msg(2), messages: [], has_more: false })
+  await openWithDraft()
+  await act(async () => live.message.forEach((f) => f(msg(3, { reply_to_id: 'id-2', thread_root_id: 'id-1' }))))
+  await userEvent.click(await screen.findByRole('button', { name: 'View thread' }))
+  expect(getThread).toHaveBeenCalledWith('id-1', 0)
+  expect(await screen.findByRole('dialog', { name: 'Thread' })).toBeInTheDocument() // jsdom is not wide: the phone sheet
+})
+
+test('Reply on a message that is already in a thread opens the thread, aimed at that message', async () => {
+  vi.mocked(getThread).mockResolvedValue({ root: msg(1, { id: 'id-1' }), messages: [msg(2, { reply_to_id: 'id-1', thread_root_id: 'id-1' })], has_more: false })
+  vi.mocked(getMessages).mockImplementation(async (_id, from) => ({ messages: from?.after === undefined ? [msg(2, { reply_to_id: 'id-1', thread_root_id: 'id-1' })] : [], has_more: false }))
+  render(
+    <AppCtx.Provider value={{ me, chats: [], reloadChats: () => {}, markRead: () => {}, setMe: () => {} }}>
+      <ChatPage id="c1" />
+    </AppCtx.Provider>,
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Reply to: message 2' }))
+  expect(await screen.findByText('Replying to bob')).toBeInTheDocument()
 })
 
 test('being removed while the chat is open: the box gives way to the notice, the messages stay', async () => {

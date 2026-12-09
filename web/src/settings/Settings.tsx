@@ -10,11 +10,13 @@ import { useWide } from '../shared/useMedia'
 import { chooseLanguage } from './chooseLanguage'
 import { ProfileForm } from './ProfileForm'
 import { ThemePicker } from './ThemePicker'
+import { NotificationSettings } from '../notify/NotificationSettings'
 
 const SECTIONS: { id: SettingsSection; label: LabelKey }[] = [
   { id: 'profile', label: 'profileSection' },
   { id: 'language', label: 'languageSection' },
   { id: 'appearance', label: 'appearanceSection' },
+  { id: 'notifications', label: 'notifySettings' },
 ]
 
 /** Screens 312 to 317. Desktop: one dialog, sections on the start side. Phone: a list (312) that opens each section; Back returns to it. */
@@ -82,6 +84,8 @@ export function Settings({ section }: { section: SettingsSection | null }) {
         <p className="soon-text">{t('appearanceHelp')}</p>
         <ThemePicker />
       </>
+    ) : shown === 'notifications' ? (
+      <NotificationSettings embedded />
     ) : null
 
   const logoutRow = (

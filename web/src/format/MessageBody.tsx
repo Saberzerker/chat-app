@@ -55,6 +55,8 @@ export function MessageBody({ content, bubble, lead, tail }: { content: string; 
   const blocks = parseMessage(content)
   const last = blocks.length - 1
   const own = (key: string, kids: ReactNode) => (kids ? <div key={key} className={bubble} dir="auto">{kids}</div> : null)
+  // A file with no text has no blocks: its sender, files and upload cards still need a bubble.
+  if (!blocks.length) return lead || tail ? own('only', <>{lead}{tail}</>) : null
   return [
     blocks[0]?.t === 'code' ? own('lead', lead) : null,
     ...blocks.map((b, i) =>

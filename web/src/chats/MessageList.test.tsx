@@ -17,12 +17,43 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], cursors: [], typers: [] as string[], onSeen: () => {}, onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {}, onEdit: () => {}, onDeleteMessage: () => {} }
+const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], cursors: [], typers: [] as string[], onSeen: () => {}, onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {}, onEdit: () => {}, onDeleteMessage: () => {}, onView: () => {}, actions: { reply() {}, thread() {}, forward() {} } }
 const box = () => screen.getByRole('region', { name: 'Messages' })
 
 test('opens at the newest message', () => {
   render(<MessageList {...props} messages={range(51, 100)} />)
   expect(box().scrollTop).toBe(5000)
+})
+
+test('a file going up is a bubble with its progress; cancel works; the saved message takes its place without a copy', async () => {
+  const cancel = vi.fn()
+  const up = { id: 'u1', name: 'a.pdf', size: 1000, loaded: 500, at: Date.now() }
+  const view = render(<MessageList {...props} hasMore={false} messages={range(1, 3)} uploads={[up]} onCancelUpload={cancel} />)
+  expect(screen.getByRole('progressbar', { name: /a\.pdf/ })).toHaveAttribute('aria-valuenow', '50')
+  expect(screen.queryByText('Sending…')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /a\.pdf/ }))
+  expect(cancel).toHaveBeenCalledWith('u1')
+  const saved = msg(4, { kind: 'media', content: '', sender_id: 'me', client_id: 'u1', attachments: [{ id: 'd1', kind: 'document', file_name: 'a.pdf', mime_type: 'x', size_bytes: 1000, width: null, height: null, duration_ms: null, has_thumbnail: false }] })
+  view.rerender(<MessageList {...props} hasMore={false} messages={[...range(1, 3), saved]} uploads={[up]} onCancelUpload={cancel} />)
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(screen.getAllByText('a.pdf')).toHaveLength(1)
+})
+
+test('a failed upload is an unsent bubble with Retry and Delete; retry after it was saved shows one message', async () => {
+  const retry = vi.fn()
+  const del = vi.fn()
+  const up = { id: 'u1', name: 'a.pdf', size: 1000, loaded: 300, at: Date.now(), failed: true }
+  const list = (messages: ReturnType<typeof range>, uploads = [up]) => <MessageList {...props} hasMore={false} messages={messages} uploads={uploads} onCancelUpload={del} onRetryUpload={retry} />
+  const view = render(list(range(1, 3)))
+  expect(screen.getByText('Not sent')).toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /Retry sending: a\.pdf/ }))
+  expect(retry).toHaveBeenCalledWith('u1')
+  await userEvent.click(screen.getByRole('button', { name: /Delete unsent message: a\.pdf/ }))
+  expect(del).toHaveBeenCalledWith('u1')
+  // the first send had reached the server after all: its message arrives and the failed bubble goes
+  view.rerender(list([...range(1, 3), msg(4, { kind: 'media', content: '', sender_id: 'me', client_id: 'u1' })]))
+  expect(screen.queryByText('Not sent')).toBeNull()
 })
 
 test('older messages added above leave the reader looking at the same message', () => {
@@ -62,6 +93,15 @@ test('a failed message shows Not sent with Retry and Delete, each by name, and t
   await userEvent.click(screen.getByRole('button', { name: /Delete unsent message: Pushed a fix/ }))
   expect(retry).toHaveBeenCalledWith('c1')
   expect(del).toHaveBeenCalledWith('c1')
+})
+
+test('an image of a message opens the viewer, a document is a labelled card', async () => {
+  const file = (id: string, kind: 'image' | 'document', file_name: string) => ({ id, kind, file_name, mime_type: 'x', size_bytes: 3 * 1024 * 1024, width: null, height: null, duration_ms: null, has_thumbnail: false })
+  const onView = vi.fn()
+  render(<MessageList {...props} actions={{ reply() {}, thread() {}, forward() {} }} onView={onView} messages={[msg(1, { kind: 'media', content: '', attachments: [file('i1', 'image', 'shot.png'), file('d1', 'document', 'bench.pdf')] })]} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Open shot.png' }))
+  expect(onView).toHaveBeenCalledWith('i1')
+  expect(screen.getByRole('button', { name: 'bench.pdf, 3.0 MB' })).toBeInTheDocument()
 })
 
 test('the time of my last message carries a tick that follows the other person\'s cursors', () => {
@@ -207,4 +247,55 @@ test('the wide layout keeps the popover and lifts nothing', () => {
   expect(screen.getByRole('menu')).toBeInTheDocument()
   expect(lifted()).toBeNull()
   vi.unstubAllGlobals()
+})
+
+test('a finger that wobbles a few pixels still opens the long-press menu', () => {
+  vi.useFakeTimers()
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  const bubble = screen.getByText('message 1')
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 8, clientY: 9 })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  vi.useRealTimers()
+})
+
+test('a finger that moved away does not open the menu from the native contextmenu that Android sends after it', () => {
+  vi.useFakeTimers()
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  const bubble = screen.getByText('message 1')
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  act(() => void vi.advanceTimersByTime(200))
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 5, clientY: 65 })
+  act(() => void vi.advanceTimersByTime(500))
+  fireEvent.contextMenu(bubble, { clientX: 5, clientY: 65 })
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.pointerUp(bubble, { pointerType: 'touch' })
+  vi.useRealTimers()
+})
+
+test('after a moved finger, a real long press, a right-click and the Menu key still open the menu', () => {
+  vi.useFakeTimers()
+  render(<MessageList {...props} messages={[mine(1)]} />)
+  const bubble = screen.getByText('message 1')
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 5, clientY: 65 })
+  fireEvent.pointerUp(bubble, { pointerType: 'touch' })
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  act(() => void vi.advanceTimersByTime(600))
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 5, clientY: 65 })
+  fireEvent.pointerUp(bubble, { pointerType: 'touch' })
+  fireEvent.pointerDown(bubble, { pointerType: 'mouse', clientX: 9, clientY: 9 })
+  fireEvent.contextMenu(bubble, { clientX: 9, clientY: 9 })
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  fireEvent.pointerDown(bubble, { pointerType: 'touch', clientX: 5, clientY: 5 })
+  fireEvent.pointerMove(bubble, { pointerType: 'touch', clientX: 5, clientY: 65 })
+  fireEvent.pointerUp(bubble, { pointerType: 'touch' })
+  fireEvent.contextMenu(bubble) // the Menu key: no pointer position
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  vi.useRealTimers()
 })

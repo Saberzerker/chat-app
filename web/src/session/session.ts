@@ -12,7 +12,7 @@ export type SessionState =
   | { status: 'in'; token: string }
   | { status: 'out'; failed: { provider: Provider | null } | null } // failed: we just came back from a login that did not finish
 
-export type Me = { id: string; username: string; display_name: string; github_username: string | null; bio: string | null; status?: string | null; app_language: string; demo: boolean }
+export type Me = { id: string; username: string; display_name: string; avatar_path?: string | null; github_username: string | null; bio: string | null; status?: string | null; app_language: string; demo: boolean; dnd?: boolean; dnd_from?: string | null; dnd_until?: string | null; dnd_timezone?: string | null; dnd_allow_mentions?: boolean }
 type Outcome = { kind: 'ok' | 'over' | 'retry'; status?: number; retryAfter?: number }
 
 const URLS = { refresh: '/api/v1/auth/refresh', demo: '/api/v1/auth/demo', join: '/api/v1/auth/demo/join', logout: '/api/v1/auth/logout' }

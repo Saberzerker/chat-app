@@ -28,8 +28,14 @@ class MessageChangeService {
     private final Members members;
     private final MessageService messages;
     private final TransactionTemplate tx;
+    private final AttachmentService attachments;
+    private final MessageLinks links;
+    private final Mentions mentions;
 
-    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx) {
+    MessageChangeService(JdbcClient db, Members members, MessageService messages, TransactionTemplate tx, AttachmentService attachments, MessageLinks links, Mentions mentions) {
+        this.mentions = mentions;
+        this.links = links;
+        this.attachments = attachments;
         this.db = db;
         this.members = members;
         this.messages = messages;
@@ -39,8 +45,10 @@ class MessageChangeService {
     /** The sender, text only, within an hour, not after leaving. Same text: nothing changes. Returns the message as it is now. */
     Message edit(UUID me, UUID id, String content) {
         MessageChanged[] event = new MessageChanged[1];
+        UUID[] chatOf = new UUID[1];
         Message out = tx.execute(s -> {
             UUID chat = chatOf(id);
+            chatOf[0] = chat;
             Locked l = members.lock(chat, me);
             Row r = visible(chat, me, id);
             Message m = r.message();
@@ -63,13 +71,15 @@ class MessageChangeService {
             long cs = bump(chat);
             Message saved = db.sql("update public.messages set content = :t, edited_at = clock_timestamp(), changed_seq = :cs where id = :id returning *")
                     .param("t", content).param("cs", cs).param("id", id).query(MessageService::message).single();
-            event[0] = new MessageChanged(chat, id, saved.seq(), false, content, saved.editedAt(), null, cs, members.recipients(chat, saved.seq()));
+            mentions.record(chat, id, me, content); // an edit never notifies anyone new
+            event[0] = new MessageChanged(chat, id, saved.seq(), false, content, saved.editedAt(), null, cs, members.activeRecipients(chat, saved.seq()));
             return saved;
         });
         if (event[0] != null) {
+            messages.forget(chatOf[0]);
             messages.publish(event[0]);
         }
-        return out;
+        return links.fill(me, out);
     }
 
     /** The sender (even after leaving), or an active admin of a group or repo room. The row stays, the text is gone. Twice is harmless. */
@@ -91,9 +101,13 @@ class MessageChangeService {
                     update public.messages set content = null, ciphertext = null, has_link = false, has_code = false,
                            deleted_at = clock_timestamp(), changed_seq = :cs where id = :id returning *""")
                     .param("cs", cs).param("id", id).query(MessageService::message).single();
+            mentions.erase(id);
             event[0] = new MessageChanged(chat, id, saved.seq(), true, null, null, saved.deletedAt(), cs, members.recipients(chat, saved.seq()));
         });
+        // After the commit, and also on a repeat: the files go (unless a forward still uses them), and a failed removal is retried.
+        attachments.purge(id);
         if (event[0] != null) {
+            messages.forget(event[0].conversationId());
             messages.publish(event[0]);
         }
     }
@@ -108,11 +122,12 @@ class MessageChangeService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         List<Message> rows = db.sql("select x.* from public.messages x join public.conversation_members me on me.conversation_id = x.conversation_id"
                         + " and me.user_id = :me where x.conversation_id = :c and x.changed_seq > :since and x.changed_seq <= :cs and "
-                        + Members.sees("x.seq", "me") + " order by x.changed_seq limit " + (PAGE + 1))
+                        + Members.sees("x.seq", "me") + " and (me.left_at_seq is null or x.deleted_at is not null)"
+                        + " order by x.changed_seq limit " + (PAGE + 1))
                 .param("me", me).param("c", chat).param("since", since).param("cs", cs).query(MessageService::message).list();
         boolean more = rows.size() > PAGE;
         List<Message> page = more ? rows.subList(0, PAGE) : rows;
-        return new Changes(page, more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
+        return new Changes(links.fill(me, attachments.withFiles(page)), more, more ? page.get(PAGE - 1).changedSeq() : Math.max(cs, since));
     }
 
     private UUID chatOf(UUID message) {

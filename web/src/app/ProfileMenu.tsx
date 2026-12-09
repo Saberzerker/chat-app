@@ -5,6 +5,7 @@ import { LANGUAGES, t, useLanguage } from '../lang/i18n'
 import { chooseLanguage } from '../settings/chooseLanguage'
 import { logout, type Me } from '../session/session'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { AlertIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 
@@ -24,13 +25,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
   return (
     <div className="profile-wrap">
       <button type="button" data-popover-trigger aria-haspopup="menu" aria-expanded={open} aria-label={t('profileMenu')} className={className} onClick={() => setOpen(!open)}>
-        <Avatar name={me.display_name} size={36} className="avatar-fill" />
+        <Avatar name={me.display_name} src={me.avatar_path} size={36} className="avatar-fill" />
       </button>
       {open && (
         <Popover className={`profile-menu profile-menu--${placement}`} onClose={() => setOpen(false)}>
           <div className="profile-id">
             <bdi className="profile-name">{me.display_name}</bdi>
-            {!me.demo && <bdi className="profile-user mono">{me.username}</bdi>}
+            <Handle user={me} className="profile-user mono" />
           </div>
           <Menu label={t('profileMenu')}>
             <div role="group" aria-label={t('languageMenu')}>
@@ -62,6 +63,13 @@ export function ProfileMenu({ me, placement, className }: { me: Me; placement: '
               onSelect={() => {
                 setOpen(false)
                 openModal({ kind: 'settings', section: null })
+              }}
+            />
+            <MenuItem
+              title={t('notifySettings')}
+              onSelect={() => {
+                setOpen(false)
+                openModal({ kind: 'settings', section: 'notifications' })
               }}
             />
             <MenuItem

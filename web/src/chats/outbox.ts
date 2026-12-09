@@ -44,11 +44,11 @@ channel?.addEventListener('message', (e) => {
 const touched = () => (sync(), wake?.(false))
 
 /** False when too many are waiting; the caller keeps the text so nothing is lost. */
-export function enqueue(chatId: string, content: string): boolean {
+export function enqueue(chatId: string, content: string, replyTo?: string): boolean {
   if (!owner) return false
   const now = current()
   if (now.length >= MAX_UNSENT) return false
-  const e: Unsent = { clientId: crypto.randomUUID(), chatId, content, at: Date.now(), n: Math.max(Date.now(), (now.at(-1)?.n ?? 0) + 1), failed: false }
+  const e: Unsent = { clientId: crypto.randomUUID(), chatId, content, at: Date.now(), n: Math.max(Date.now(), (now.at(-1)?.n ?? 0) + 1), failed: false, ...(replyTo ? { replyTo } : {}) }
   if (!putUnsent(owner, e)) mem.set(e.clientId, e)
   touched()
   return true
@@ -101,7 +101,7 @@ async function loop(signal: AbortSignal) {
       continue
     }
     try {
-      const m = await sendMessage(next.chatId, next.clientId, next.content)
+      const m = await sendMessage(next.chatId, next.clientId, next.content, next.replyTo)
       removeUnsent(next.clientId)
       failures = 0
       setRetrying(false)

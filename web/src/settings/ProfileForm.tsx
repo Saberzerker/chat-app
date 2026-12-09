@@ -4,6 +4,7 @@ import { t } from '../lang/i18n'
 import type { Me } from '../session/session'
 import { isLocked } from '../setup/setupState'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { GithubIcon } from '../shared/icons'
 import { LoadAlert } from '../shared/LoadAlert'
@@ -45,8 +46,8 @@ export function ProfileForm({ me, onSaved, onCancel }: { me: Me; onSaved: (me: M
   return (
     <form className="set-form" onSubmit={save} noValidate>
       <div className="set-who">
-        <Avatar name={name || me.display_name} size={80} />
-        <bdi className="mono setup-username">{me.username}</bdi>
+        <Avatar name={name || me.display_name} src={me.avatar_path} size={80} />
+        <Handle user={me} className="mono setup-username" />
       </div>
       <label className="field">
         <span className="field-label">{t('nameLabel')}</span>

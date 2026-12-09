@@ -237,6 +237,16 @@ Make a token that can see nothing private:
 
 When it expires or is revoked GitHub answers 401; the server logs "GitHub rejected GITHUB_TOKEN" and the viewer says "try later" until you replace it.
 
+### 10. Files (Storage, stage 4)
+
+Attachments live in one **private** Storage bucket named `attachments`. The migration `20261209020000_attachments.sql` (applied by step 3's `db push`) makes the table and the bucket (private, 50 MiB per file, only the allowed types) and adds no policy on `storage.objects`, so browsers cannot list, read or write it: they only use short links the server makes with the secret key. Nothing more to set on the server. Docs: https://supabase.com/docs/guides/storage.
+
+1. Do step 3 again so `db push` applies the new migration.
+2. Check the bucket: **Storage** in the dashboard lists `attachments` as **Private**. If it does not, `db push` ran before Storage existed on the project: create it by hand (private, file size limit 50 MiB) or run the `insert into storage.buckets ...` part of the migration in the SQL editor.
+3. **Project Settings > Storage > Global file size limit** must be at least 50 MiB (the free plan's own maximum is 50 MiB; 50 MiB is also the bucket's limit). Never make the bucket public and never add a policy on `storage.objects`.
+4. The Content Security Policy in `web/vercel.json` must list the project address in `img-src` and `media-src` (file previews, audio, video) and in `connect-src` (uploads, downloads), as `https://<project-ref>.supabase.co`. The Supabase `wss://` entry stays.
+5. A server that is running keeps working with Storage off: only uploads and file views fail (503).
+
 ### Upgrading the live site (from stage 1)
 
 Do these in order. Pushing `main` before the server is upgraded breaks the live site, because the new website calls login and chat routes that the old server does not have.
@@ -273,3 +283,53 @@ The live site is on stage 2. This replaces the shared accounts, and deletes them
 | `SUPABASE_SECRET_KEY` | Project Settings > API Keys > Secret keys |
 | `SITE_URL` | Your Vercel project's production address |
 | GitHub and Google client ID and secret | GitHub OAuth App and Google Cloud client (step 7); pasted into Supabase only |
+
+## Part 4: Kafka (stage 4)
+
+Kafka carries background events (push notifications later) and is optional: chat saves to Postgres first and works the same with Kafka off, stopped or crashed. Every new message, edit, delete and membership change also writes a row to the `outbox_events` table in the same transaction (migration `20261208070000_outbox_events.sql`, applied by step 3 above). The server's publisher sends the rows to the topic `chat.events`, keyed by chat id so one chat's events stay in order.
+
+**Without Kafka** (the default): leave `KAFKA_BOOTSTRAP_SERVERS` empty or unset and run `docker compose up -d` as before. Unsent rows wait in the table and are deleted after 7 days.
+
+**With Kafka**: it is a compose service in the profile `kafka`, so plain `docker compose up` does not start it.
+1. In `.env` set `KAFKA_BOOTSTRAP_SERVERS=kafka:9092`. This is an address, not a secret; there is no key to get.
+2. `docker compose --profile kafka up -d` (starts both; add `--build server` if the server image changed). To stop only Kafka: `docker compose stop kafka`; the server keeps working and the backlog drains when it returns.
+3. Memory: the broker runs with a 256 MB Java heap and the container is capped at 640 MB. Measure it with `docker stats --no-stream`.
+4. From the host (to look at events) it listens on `127.0.0.1:9094` only.
+
+Settings (all optional, server environment): `app.outbox.poll-ms` 500, `app.outbox.batch` 100, `app.outbox.keep-sent-hours` 24 (sent rows are deleted after this), `app.outbox.max-age-hours` 168 (unsent rows older than this are dropped with a warning; chat is unaffected, but a push for them is never sent), `app.kafka.topic` chat.events.
+
+Test with a real Kafka: `scripts/kafka-e2e.sh` (starts a throwaway Kafka on port 19094, stops and restarts it mid-test, removes it). Run it on its own. The normal server tests use a fake Kafka and need no Docker.
+
+## Part 5: Push notifications through Firebase (stage 4)
+
+A push goes only to a person who allowed notifications (their browser or phone registered with `POST /api/v1/devices`), is offline (no open app for two minutes), and has not set do-not-disturb. It carries the sender's name and a count, never message text. Messages from one person in one chat are grouped: the first goes at once, then at most one push per five minutes ("Alice sent 3 messages"). Push is optional: with no key, chat works the same, people can still allow notifications, but nothing is sent (the register call answers `push_available: false`).
+
+You need a Google account. Firebase's free plan (Spark) covers Cloud Messaging; no card is needed.
+
+1. Open https://console.firebase.google.com and click **Create a project** (or **Add project**). Name it, for example, `chat-app`. Turn Google Analytics off. Click **Create project**, then **Continue**.
+2. Click the gear next to **Project Overview**, then **Project settings**, then the **Service accounts** tab. Click **Generate new private key**, then **Generate key**. A `.json` file downloads. This file is a secret: keep it outside the repo, never commit it, never paste it in a chat.
+3. Turn the file into one line of base64. In PowerShell, from the folder holding the file (replace the file name):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("chat-app-firebase-adminsdk.json")) | Set-Clipboard`
+4. Open `.env` in the repo root and add one line, pasting from the clipboard: `FIREBASE_CREDENTIALS_BASE64=` followed by the pasted text. (The name is already in `.env.example`.) Then delete the downloaded `.json` file, or keep it somewhere private.
+5. Restart the server: `docker compose up -d --build server`. If the key is wrong, the server log says "FIREBASE_CREDENTIALS_BASE64 is set but not a usable service account key; push is off" and chat is unaffected.
+6. Still in Project settings, **General** tab, scroll to **Your apps**, click the web icon `</>`, name the app, leave Firebase Hosting off, click **Register app**. Copy these four values from the `firebaseConfig` shown (they are public, not secret) for the website's notification prompt (task S4-12; nothing reads them yet): `apiKey`, `projectId`, `messagingSenderId`, `appId`.
+7. Same page, **Cloud Messaging** tab, **Web configuration**, **Web Push certificates**, click **Generate key pair**. Copy the **Key pair** (public) value.
+8. For S4-12, these go into `web/.env.local` and the Vercel project's Environment Variables, under the names `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_VAPID_KEY`. The CSP in `web/vercel.json` will need Firebase's addresses added by S4-12.
+
+Needs Kafka (Part 4): pushes are triggered by the events on `chat.events`. With `KAFKA_BOOTSTRAP_SERVERS` empty no push is ever sent.
+
+When Firebase is down or its free limit is reached, or it refuses the key, waiting pushes are retried every minute for up to an hour, then dropped; chat is unaffected. A device Firebase reports as dead (logged out, app removed) is switched off. Settings (optional): `app.push.group-seconds` 300, `app.push.max-age-seconds` 3600, `app.push.retry-seconds` 60, `app.push.poll-ms` 5000.
+
+## Part 6: Redis hot copy of active chats (stage 4)
+
+When someone opens a chat, the server can answer from a Redis copy of the chat's newest 50 messages instead of asking Postgres. It is optional: with Redis off, stopped or broken, chat reads Postgres and works the same (a dead Redis costs one slow call, then the server leaves it alone for 30 seconds). Postgres is always saved first. Who may read is always checked in Postgres, never from Redis, and the copy is used only while the chat's `last_seq` and `change_seq` are unchanged, so an edit, delete, new message or removal never shows a stale page.
+
+**Without Redis** (the default): leave `REDIS_URL` empty.
+
+**With Redis**: a compose service in the profile `redis`.
+1. In `.env` set `REDIS_URL=redis://redis:6379` (an address, not a secret).
+2. `docker compose --profile redis up -d` (add `--build server` if the server image changed). Redis keeps data in memory only, capped at 48 MB (64 MB container); a restart just empties the cache.
+
+Settings (server environment, optional): `REDIS_TTL_SECONDS` 3600 (a copy expires after this long even if unchanged), `app.redis.pause-ms` 30000.
+
+Test with a real Redis: `scripts/redis-e2e.sh` (throwaway Redis on port 16379, stopped and restarted mid-test). The normal server tests use a fake store and need no Docker.

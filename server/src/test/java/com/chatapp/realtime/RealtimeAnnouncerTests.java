@@ -226,4 +226,18 @@ class RealtimeAnnouncerTests {
         assertThat(m.get("payload").get("conversation_id").asString()).isEqualTo(chat.toString());
         assertThat(m.get("payload").get("is_typing").asBoolean()).isTrue();
     }
+
+    @Test
+    void aFolderOrArchiveChangeGoesToThatPersonsOwnChannelOnly() throws Exception {
+        announcerFor(start(), 3);
+        UUID me = UUID.randomUUID(), chat = UUID.randomUUID();
+        announcer.on(new com.chatapp.folder.Organized(me, "archive.updated", java.util.Map.of("conversation_id", chat)));
+        until(() -> hits.size() == 1);
+        JsonNode msgs = JSON.readTree(hits.get(0).body()).get("messages");
+        assertThat(msgs).hasSize(1);
+        assertThat(msgs.get(0).get("topic").asString()).isEqualTo("user:" + me);
+        assertThat(msgs.get(0).get("event").asString()).isEqualTo("archive.updated");
+        assertThat(msgs.get(0).get("private").asBoolean()).isTrue();
+        assertThat(msgs.get(0).get("payload").get("conversation_id").asString()).isEqualTo(chat.toString());
+    }
 }

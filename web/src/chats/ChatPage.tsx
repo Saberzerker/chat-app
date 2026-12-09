@@ -1,30 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
-import { closeModal, openModal, useRoute } from '../app/route'
+import { closeModal, inArchive, openModal, useRoute } from '../app/route'
 import { GroupViews } from '../groups/GroupViews'
 import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
 import { Button } from '../shared/Button'
-import { BackIcon, InfoIcon, PanelIcon, Spinner } from '../shared/icons'
+import { BackIcon, InfoIcon, PanelIcon, SearchIcon, Spinner } from '../shared/icons'
 import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
+import { AttachMenu } from '../attach/AttachMenu'
+import { viewables } from '../attach/files'
+import { MediaViewer } from '../attach/MediaViewer'
+import { UploadTray } from '../attach/UploadTray'
+import { useUploads } from '../attach/useUploads'
 import { Composer } from './Composer'
 import { RepoRoom } from '../rooms/RepoRoom'
 import { RoomInvitation } from '../rooms/RoomInvitation'
 import { DeleteDialog } from './DeleteDialog'
+import { ForwardPicker } from './ForwardPicker'
 import { ellipsize, minutesLeft } from './messages'
 import { useNow } from './useNow'
 import { MessageList } from './MessageList'
-import { remember } from './people'
+import { nameOf, remember } from './people'
 import { useStatuses } from './presence'
 import { liveConfigured, onMemberReceipt, onUp } from './realtime'
-import { markRead } from './receipts'
+import { markRead as markSeen } from './receipts'
+import { previewOf, ReplyBar } from './RowParts'
 import { goneInfo } from './system'
+import { ThreadPanel } from './ThreadPanel'
+import { SearchPanel } from './SearchPanel'
+import { NotifyPrompt } from '../notify/NotifyPrompt'
+import { shouldAsk } from '../notify/push'
 import { cursorsOf, raiseSeen } from './ticks'
 import { useTypers, useTypingSender } from './typing'
 import { useChat } from './useChat'
+
+const SNIPPET = '```\n\n```'
 
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ok'; chat: Conversation }
 
@@ -36,6 +49,9 @@ export function ChatPage({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0)
   const stale = useRef(false) // the last refresh of a chat already showing failed
   const heading = useRef<HTMLHeadingElement>(null)
+  const [thread, setThread] = useState<{ root: string; target: string } | null>(null) // the open thread: its first message, and what the next reply answers
+  const [searching, setSearching] = useState(false)
+  const jumpTo = useRef<((m: Message) => Promise<void>) | null>(null)
   const infoBtn = useRef<HTMLButtonElement>(null)
   const panelOpen = useRoute().modal?.kind === 'group-info'
   const reload = () => setAttempt((n) => n + 1)
@@ -70,7 +86,7 @@ export function ChatPage({ id }: { id: string }) {
   useEffect(() => (opened ? markRead(opened) : undefined), [opened, markRead]) // opening a chat clears its unread count on this screen
 
   const back = !wide && (
-    <Link to="/" className="icon-link" aria-label={t('backToChats')}>
+    <Link to={inArchive(location.pathname) ? '/archived' : '/'} className="icon-link" aria-label={t('backToChats')}>
       <BackIcon size={22} />
     </Link>
   )
@@ -152,7 +168,7 @@ export function ChatPage({ id }: { id: string }) {
       <main className="chat-page">
         <header className="chat-head">
           {back}
-          <Avatar name={title} size={36} group={group} className="avatar-other" />
+          <Avatar name={title} src={group ? null : other.avatar_path} size={36} group={group} className="avatar-other" />
           <div className="chat-titles">
             <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
               {group ? (
@@ -165,24 +181,68 @@ export function ChatPage({ id }: { id: string }) {
             </h1>
             {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
           </div>
+          <button type="button" className="avatar avatar-40 btn-secondary icon-btn chat-head-btn" aria-label={t('searchOpen')} aria-expanded={searching} onClick={() => setSearching(!searching)}>
+            <SearchIcon size={19} />
+          </button>
           {group && !left && (
             <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
               <PanelIcon size={20} />
             </button>
           )}
         </header>
-        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} onThread={(root, target = root) => setThread({ root, target })} jumpTo={jumpTo} />
       </main>
       {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
+      {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+      {searching && (
+        <SearchPanel
+          chatId={state.chat.id}
+          meId={me.id}
+          wide={wide}
+          onClose={() => setSearching(false)}
+          onJump={(m) => {
+            if (!wide) setSearching(false)
+            void jumpTo.current?.(m)
+          }}
+        />
+      )}
     </div>
   )
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
-  const { state, pending, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
+function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, onGone, onSystem, onThread, jumpTo }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; admin: boolean; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void; onThread: (root: string, target?: string) => void; jumpTo: React.RefObject<((m: Message) => Promise<void>) | null> }) {
+  const { state, pending, accept, older, loadOlder, edit, remove, send, retryUnsent, deleteUnsent, retry, retryOlder, trim, detached, jump, latest } = useChat(id)
+  const [found, setFound] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    jumpTo.current = async (m) => {
+      if (await jump(m.seq)) setFound({ id: m.id })
+    }
+  })
+  const avatar = group ? null : members.find((m) => m.id !== meId)?.avatar_path
   const [text, setText] = useState('')
+  const [prompting, setPrompting] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
+  const uploads = useUploads(id, accept)
+  const choose = useRef<(() => void) | null>(null)
+  const [viewing, setViewing] = useState<string | null>(null)
+  const [replyTo, setReplyTo] = useState<Message | null>(null) // the message the next one answers (screen 410)
+  const [forwarding, setForwarding] = useState<string | null>(null) // id of the message in the forward picker
+  const { chats } = useApp()
+  const forwarded = forwarding ? state.messages.find((m) => m.id === forwarding) : undefined
+  const actions = {
+    // A reply to something already in a thread (depth 2 and more) is written in the thread.
+    reply: (mid: string) => {
+      const m = state.messages.find((x) => x.id === mid)
+      if (!m) return
+      if (m.thread_root_id) return onThread(m.thread_root_id, m.id)
+      setReplyTo(m)
+      box.current?.focus()
+    },
+    thread: (rootOrId: string) => onThread(rootOrId),
+    forward: setForwarding,
+  }
+  const media = useMemo(() => viewables(state.messages), [state.messages])
   // Editing a message uses the box, with its own text: the draft comes back when it ends.
   const [editing, setEditing] = useState<{ id: string; original: string; created: number } | null>(null)
   const [editText, setEditText] = useState('')
@@ -231,7 +291,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
   )
   const cursors = useMemo(() => cursorsOf(members, meId, seenBy), [members, meId, seenBy])
   const ok = state.status === 'ok'
-  const empty = ok && state.messages.length === 0 && pending.length === 0
+  const empty = ok && state.messages.length === 0 && pending.length === 0 && uploads.items.length === 0
   // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
   // a system message newer than what was there at load; older ones also appear while scrolling back.
   const known = useRef<number | null>(null)
@@ -262,7 +322,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
       )}
       {empty && (
         <div className="chat-body chat-start">
-          <Avatar name={title} size={wide ? 80 : 72} group={group} className="avatar-other" />
+          <Avatar name={title} src={avatar} size={wide ? 80 : 72} group={group} className="avatar-other" />
           <div className="chat-start-name">
             <bdi>{title}</bdi>
           </div>
@@ -281,13 +341,17 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markRead(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markSeen(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} admin={admin} onEdit={startEdit} onDeleteMessage={(messageId, content) => setDeleting({ id: messageId, content })} onView={setViewing} actions={actions} uploads={uploads.items} onCancelUpload={uploads.cancel} onRetryUpload={uploads.retry} found={found} detached={detached} onLatest={latest} />
       )}
+      <UploadTray notice={uploads.notice} onDismiss={uploads.dismiss} onChoose={() => choose.current?.()} />
+      {viewing && <MediaViewer items={media} startId={viewing} onClose={() => setViewing(null)} onForward={setForwarding} />}
+      {forwarded && <ForwardPicker message={forwarded} chats={chats} onClose={() => setForwarding(null)} onDone={() => setForwarding(null)} />}
       {deleting && <DeleteDialog content={deleting.content} onDelete={() => remove(deleting.id)} onClose={() => setDeleting(null)} />}
+      {prompting && <NotifyPrompt meId={meId} onDone={() => setPrompting(false)} />}
       {leftAt === null ? (
         <>
           {editing && <EditBar created={editing.created} error={editError} onCancel={endEdit} onSave={() => void box.current?.form?.requestSubmit()} />}
-          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} />
+          <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: ellipsize(title, NAME_MAX) })} value={editing ? editText : text} onChange={editing ? (v) => (setEditText(v), setEditError(null)) : (v) => (setText(v), v ? ping() : stop())} onSend={editing ? save : (v) => (stop(), send(v, replyTo?.id) && (setReplyTo(null), shouldAsk(meId) && setPrompting(true), true))} onBlur={stop} onEscape={editing ? endEdit : undefined} disabled={!ok} boxRef={box} bar={!editing && replyTo && <ReplyBar name={nameOf(replyTo.sender_id)} text={previewOf(replyTo)} onCancel={() => (setReplyTo(null), box.current?.focus())} />} attach={<AttachMenu onFiles={uploads.add} onSnippet={() => (setText((v) => `${v}${v && !v.endsWith('\n') ? '\n' : ''}${SNIPPET}`), box.current?.focus())} disabled={!ok || !!editing} chooseRef={choose} />} />
         </>
       ) : (
         <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />

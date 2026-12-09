@@ -4,6 +4,7 @@ import { useApp } from '../app/context'
 import { closeModal, openModal, replaceModal, useRoute } from '../app/route'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { CloseIcon, PlusIcon } from '../shared/icons'
 import { LoadAlert } from '../shared/LoadAlert'
@@ -12,6 +13,7 @@ import { useWide } from '../shared/useMedia'
 import { AddMembers } from './AddMembers'
 import { EditGroup } from './EditGroup'
 import { isAdmin } from './isAdmin'
+import { GroupDetails } from './GroupDetails'
 
 /** Everything a group chat opens from its header: info (a side panel on desktop, a sheet on phones), edit, add members, leave. */
 export function GroupViews({ chat, title, reload, returnTo }: { chat: Conversation; title: string; reload: () => void; returnTo: React.RefObject<HTMLElement | null> }) {
@@ -29,12 +31,14 @@ export function GroupViews({ chat, title, reload, returnTo }: { chat: Conversati
       left={left}
       onAdd={() => replaceModal({ kind: 'group-add' })}
       onEdit={() => replaceModal({ kind: 'group-edit' })}
+      onDetails={() => replaceModal({ kind: 'group-details', id: chat.id })}
       onLeave={() => setLeaving(true)}
     />
   )
   return (
     <>
       {kind === 'group-info' && (wide ? <Panel returnTo={returnTo}>{info}</Panel> : <Modal variant="sheet" tall title={t('groupInfo')} onClose={closeModal}>{info}</Modal>)}
+      {kind === 'group-details' && <GroupDetails id={chat.id} />}
       {kind === 'group-edit' && <EditGroup chat={chat} reload={reload} />}
       {kind === 'group-add' && <AddMembers chat={chat} reload={reload} />}
       {leaving && (
@@ -80,7 +84,7 @@ function Panel({ children, returnTo }: { children: React.ReactNode; returnTo: Re
   )
 }
 
-function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onLeave }: { chat: Conversation; title: string; admin: boolean; left: boolean; onAdd: () => void; onEdit: () => void; onLeave: () => void }) {
+function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onDetails, onLeave }: { chat: Conversation; title: string; admin: boolean; left: boolean; onAdd: () => void; onEdit: () => void; onDetails: () => void; onLeave: () => void }) {
   const { me } = useApp()
   const people = [...chat.members.filter((m) => m.id === me.id), ...chat.members.filter((m) => m.id !== me.id)]
   return (
@@ -106,10 +110,10 @@ function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onLeave }: { chat:
           {people.map((m) => (
             <li key={m.id} className="gi-item">
               <button type="button" className="gi-row gi-open" onClick={() => openModal({ kind: 'profile', id: m.id })}>
-                <Avatar name={m.display_name} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
+                <Avatar name={m.display_name} src={m.avatar_path} size={38} className={m.id === me.id ? '' : 'avatar-other'} />
                 <span className="gi-who">
                   <bdi className="gi-person">{m.id === me.id ? t('you') : m.display_name}</bdi>
-                  <bdi className="nc-user mono">{m.username}</bdi>
+                  <Handle user={m} className="nc-user mono" />
                 </span>
               </button>
               {m.role === 'admin' && <span className="gi-badge">{t('adminBadge')}</span>}
@@ -119,6 +123,9 @@ function GroupInfo({ chat, title, admin, left, onAdd, onEdit, onLeave }: { chat:
       </div>
       {!left && (
         <div className="gi-foot">
+          <Button variant="secondary" size="md" className="gi-edit" onClick={onDetails}>
+            {t('groupDetails')}
+          </Button>
           {admin && (
             <Button variant="secondary" size="md" className="gi-edit" onClick={onEdit}>
               {t('editGroup')}

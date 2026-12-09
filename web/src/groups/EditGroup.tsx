@@ -84,7 +84,7 @@ export function EditGroup({ chat, reload }: { chat: Conversation; reload: () => 
           <h3 className="nc-heading">{t('membersAndAdmins')}</h3>
           <ul className="ge-list">
             <li className="ge-row">
-              <Avatar name={me.display_name} size={34} />
+              <Avatar name={me.display_name} src={me.avatar_path} size={34} />
               <bdi className="ge-name">{me.display_name}</bdi>
               <span className="ge-you">{mine?.role === 'admin' ? t('youAdmin') : t('you')}</span>
             </li>
@@ -92,7 +92,7 @@ export function EditGroup({ chat, reload }: { chat: Conversation; reload: () => 
               const isAdmin = draft.roles[m.id] === 'admin'
               return (
                 <li key={m.id} className="ge-row">
-                  <Avatar name={m.display_name} size={34} className="avatar-other" />
+                  <Avatar name={m.display_name} src={m.avatar_path} size={34} className="avatar-other" />
                   <bdi className="ge-name">{m.display_name}</bdi>
                   <button type="button" className="ge-pill" onClick={() => setDraft({ ...draft, roles: { ...draft.roles, [m.id]: isAdmin ? 'member' : 'admin' } })}>
                     {isAdmin ? t('removeAdmin') : t('makeAdmin')}

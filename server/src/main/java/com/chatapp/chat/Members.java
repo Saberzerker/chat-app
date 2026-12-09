@@ -120,8 +120,17 @@ class Members {
      * FANOUT_MAX people the list is empty: big groups fetch instead.
      */
     List<UUID> recipients(UUID chat, long seq) {
+        return recipients(chat, seq, false);
+    }
+
+    /** Edits carry new text, so people who left must not receive them. Deletes still use {@link #recipients}. */
+    List<UUID> activeRecipients(UUID chat, long seq) {
+        return recipients(chat, seq, true);
+    }
+
+    private List<UUID> recipients(UUID chat, long seq, boolean activeOnly) {
         List<UUID> ids = db.sql("select m.user_id from public.conversation_members m where m.conversation_id = :c and " + sees(":seq", "m")
-                        + " limit " + (GroupService.FANOUT_MAX + 1))
+                        + (activeOnly ? " and m.left_at_seq is null" : "") + " limit " + (GroupService.FANOUT_MAX + 1))
                 .param("c", chat).param("seq", seq).query(UUID.class).list();
         return ids.size() > GroupService.FANOUT_MAX ? List.of() : ids;
     }

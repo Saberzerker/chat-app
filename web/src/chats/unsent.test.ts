@@ -89,6 +89,15 @@ describe('per person and per message', () => {
   })
 })
 
+describe('a reply keeps what it answers', () => {
+  test('replyTo survives storage when it is an id, and a value that is not an id is refused', () => {
+    putUnsent('u', { ...entry(1), replyTo: id(7) })
+    expect(readUnsent('u')![0].replyTo).toBe(id(7))
+    localStorage.setItem(`chat.unsent.u.${id(2)}`, JSON.stringify({ ...entry(2), replyTo: '<script>' }))
+    expect(readUnsent('u')!.map((e) => e.clientId)).toEqual([id(1)])
+  })
+})
+
 describe('what a failed send means', () => {
   test.each([400, 403, 404, 409, 413, 422])('%i can never succeed: failed, with Retry and Delete', (s) => expect(verdict(s)).toBe('failed'))
   test.each([0, 401, 408, 429, 500, 502, 503, 504])('%i is worth another try later', (s) => expect(verdict(s)).toBe('retry'))

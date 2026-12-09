@@ -36,14 +36,14 @@ class ChatController {
 
     /**
      * type "direct" needs user_id; type "group" needs name and user_ids (up to MAX_ADD others; may be empty), history_open is optional.
-     * type "repo" needs repo_url (a github.com link to a public repo); history_open is optional.
+     * type "repo" needs repo_url (a github.com link to a public repo); history_open is optional. description and photo_id are optional for a group.
      */
-    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen, String repoUrl) {
+    record StartRequest(String type, UUID userId, String name, List<UUID> userIds, Boolean historyOpen, String repoUrl, String description, UUID photoId) {
         @AssertTrue
         boolean isUsable() {
             return switch (type == null ? "" : type) {
                 case "direct" -> userId != null;
-                case "group" -> Text.usable(name, GroupService.MAX_NAME) && userIds != null && (userIds.isEmpty() || validIds(userIds));
+                case "group" -> Text.usable(name, GroupService.MAX_NAME) && descriptionOk(description) && userIds != null && (userIds.isEmpty() || validIds(userIds));
                 case "repo" -> repoUrl != null && !repoUrl.isBlank() && repoUrl.length() <= 2048;
                 default -> false;
             };
@@ -54,11 +54,18 @@ class ChatController {
         return ids != null && !ids.isEmpty() && ids.size() <= GroupService.MAX_ADD && !ids.contains(null);
     }
 
-    /** At least one of the two. A name, when given, is checked like any text. */
-    record UpdateRequest(String name, Boolean historyOpen) {
+    static final int MAX_DESCRIPTION = 200;
+
+    static boolean descriptionOk(String d) {
+        return d == null || Text.clean(d) && d.codePointCount(0, d.length()) <= MAX_DESCRIPTION;
+    }
+
+    /** At least one field. A name, when given, is checked like any text; description "" clears it; photo_id (from POST /group-photos) or remove_photo, not both. */
+    record UpdateRequest(String name, Boolean historyOpen, String description, UUID photoId, Boolean removePhoto) {
         @AssertTrue
         boolean isUsable() {
-            return (name != null || historyOpen != null) && (name == null || Text.usable(name, GroupService.MAX_NAME));
+            return (name != null || historyOpen != null || description != null || photoId != null || removePhoto != null)
+                    && (name == null || Text.usable(name, GroupService.MAX_NAME)) && descriptionOk(description) && !(photoId != null && removePhoto != null);
         }
     }
 
@@ -76,10 +83,12 @@ class ChatController {
         }
     }
 
-    record SendRequest(@NotNull UUID clientId, String content) {
+    /** Text, or files (attachment_ids from POST /uploads, text then optional as a caption), or both. reply_to_id: quote that message. */
+    record SendRequest(@NotNull UUID clientId, String content, List<UUID> attachmentIds, UUID replyToId) {
         @AssertTrue
         boolean isContentUsable() {
-            return Text.usable(content, MessageService.MAX_TEXT);
+            boolean files = attachmentIds != null && !attachmentIds.isEmpty();
+            return files && content == null || Text.usable(content, MessageService.MAX_TEXT);
         }
     }
 
@@ -93,15 +102,22 @@ class ChatController {
 
     record TypingRequest(@NotNull Boolean isTyping) {}
 
+    /** limit defaults to 50 (max 50), offset to 0. */
+    record SearchRequest(String query, Integer limit, Integer offset) {}
+
     private final TypingService typing;
     private final ConversationService conversations;
     private final MessageService messages;
     private final GroupService groups;
+    private final SearchService search;
+    private final GroupPhotoService photos;
     private final ReceiptService receipts;
     private final RepoRoomService repoRooms;
 
     ChatController(ConversationService conversations, MessageService messages, GroupService groups, ReceiptService receipts, TypingService typing,
-            RepoRoomService repoRooms) {
+            GroupPhotoService photos, SearchService search, RepoRoomService repoRooms) {
+        this.search = search;
+        this.photos = photos;
         this.typing = typing;
         this.receipts = receipts;
         this.repoRooms = repoRooms;
@@ -111,16 +127,17 @@ class ChatController {
     }
 
     @GetMapping
-    List<ListItem> list(@AuthenticationPrincipal Jwt jwt) {
-        return conversations.list(me(jwt));
+    List<ListItem> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String folder, @RequestParam(required = false) Boolean archived) {
+        return conversations.list(me(jwt), folder, archived);
     }
 
     /** A 1-1: 201 for a new chat, 200 when it already existed. A group or a repo room: always 201 and always a new one. */
     @PostMapping
     ResponseEntity<Conversation> start(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody StartRequest body) {
         if ("group".equals(body.type())) {
+            String photo = body.photoId() == null ? null : photos.verify(me(jwt), body.photoId());
             return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen())));
+                    .body(groups.create(me(jwt), body.name(), body.userIds(), Boolean.TRUE.equals(body.historyOpen()), body.description(), photo));
         }
         if ("repo".equals(body.type())) {
             return ResponseEntity.status(HttpStatus.CREATED).body(repoRooms.create(me(jwt), body.repoUrl(), Boolean.TRUE.equals(body.historyOpen())));
@@ -137,7 +154,8 @@ class ChatController {
     /** Admin only. Same values change nothing. */
     @PatchMapping("/{id}")
     Conversation update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody UpdateRequest body) {
-        return groups.update(me(jwt), id, body.name(), body.historyOpen());
+        String photo = body.photoId() == null ? null : photos.verify(me(jwt), body.photoId());
+        return groups.update(me(jwt), id, body.name(), body.historyOpen(), body.description(), photo, Boolean.TRUE.equals(body.removePhoto()));
     }
 
     /** Admin only. People already in are skipped; answers with the chat as it is now. */
@@ -161,17 +179,18 @@ class ChatController {
 
     @GetMapping("/{id}/messages")
     Page messages(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
-            @RequestParam(required = false) @Min(0) Long before, @RequestParam(required = false) @Min(0) Long after) {
-        if (before != null && after != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use before or after, not both");
+            @RequestParam(required = false) @Min(0) Long before, @RequestParam(required = false) @Min(0) Long after,
+            @RequestParam(required = false) @Min(0) Long around) {
+        if ((before != null ? 1 : 0) + (after != null ? 1 : 0) + (around != null ? 1 : 0) > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use only one of before, after, around");
         }
-        return messages.page(me(jwt), id, before, after);
+        return messages.page(me(jwt), id, before, after, around);
     }
 
     /** 201 when saved now, 200 when this client_id was already saved (the original message is returned). */
     @PostMapping("/{id}/messages")
     ResponseEntity<Message> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody SendRequest body) {
-        Sent s = messages.send(me(jwt), id, body.clientId(), body.content());
+        Sent s = messages.send(me(jwt), id, body.clientId(), body.content(), body.attachmentIds(), body.replyToId());
         return ResponseEntity.status(s.created() ? HttpStatus.CREATED : HttpStatus.OK).body(s.message());
     }
 
@@ -186,6 +205,12 @@ class ChatController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void typing(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody TypingRequest body) {
         typing.typing(me(jwt), id, body.isTyping());
+    }
+
+    /** Words are prefixes, newest first. 400 empty or too long, 404 not a member, 504 busy or too slow. A left member searches what they could see. */
+    @PostMapping("/{id}/search")
+    Api.SearchResult search(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SearchRequest body) {
+        return search.search(me(jwt), id, body.query(), body.limit() == null ? SearchService.MAX_LIMIT : body.limit(), body.offset() == null ? 0 : body.offset());
     }
 
     private static UUID me(Jwt jwt) {

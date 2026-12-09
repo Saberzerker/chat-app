@@ -9,7 +9,7 @@ import { minutesLeft } from './messages'
 import { placeMenu } from './placeMenu'
 
 /** The message a menu is opened for, and where (window coordinates; a sheet on a phone ignores them). */
-export type MenuTarget = { id: string; content: string; created: number; mine: boolean; x: number; y: number }
+export type MenuTarget = { id: string; content: string; created: number; mine: boolean; /** false for a message with files: only text can be edited */ text?: boolean; x: number; y: number }
 
 /**
  * Phone: a copy of the pressed message sits above the scrim, where the original is (nudged up if the sheet would cover it).
@@ -43,7 +43,7 @@ function Lifted({ id }: { id: string }) {
 export function MessageMenu({ target, canDelete, onEdit, onDelete, onClose }: { target: MenuTarget; canDelete: boolean; onEdit: (t: MenuTarget) => void; onDelete: (t: MenuTarget) => void; onClose: () => void }) {
   const wide = useWide()
   const spot = useRef<HTMLDivElement>(null)
-  const left = target.mine ? minutesLeft(target.created, Date.now()) : 0
+  const left = target.mine && target.text !== false ? minutesLeft(target.created, Date.now()) : 0
   const done = (fn?: (t: MenuTarget) => void) => () => {
     onClose()
     fn?.(target)

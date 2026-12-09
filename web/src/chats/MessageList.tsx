@@ -1,13 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Member, Message } from '../api/api'
+import type { Attachment, Member, Message } from '../api/api'
 import { openModal } from '../app/route'
+import { Files } from '../attach/AttachmentFiles'
+import { formatSize, percent } from '../attach/files'
+import type { Upload } from '../attach/uploadsState'
 import { badge, t, useLanguage } from '../lang/i18n'
 import { Button } from '../shared/Button'
 import { Avatar } from '../shared/Avatar'
-import { AlertIcon, ClockIcon, EditIcon, MoreIcon, Spinner, TickIcon } from '../shared/icons'
+import { AlertIcon, ClockIcon, CloseIcon, EditIcon, MoreIcon, Spinner, ThreadIcon, TickIcon } from '../shared/icons'
 import { MessageBody } from '../format/MessageBody'
 import { LinkCard } from '../links/LinkCard'
-import { buildItems, type RowState } from './items'
+import { buildItems, type Item, type RowState } from './items'
+import { MessageBubbleExtras, RowActions, type Actions } from './RowParts'
 import { MessageMenu, type MenuTarget } from './MessageMenu'
 import { EDIT_MS, MAX_KEPT, type Pending } from './messages'
 import { nameOf } from './people'
@@ -15,16 +19,19 @@ import { isAtBottom, scrollTopAfterPrepend } from './scroll'
 import { systemText } from './system'
 import { type Cursor, type Tick, tickOf } from './ticks'
 
+const none: Upload[] = [] // a stable default, so the memo below holds
+
 const tickLabel = { sent: 'tickSent', delivered: 'tickDelivered', read: 'tickRead' } as const
 
 type Open = (t: MenuTarget) => void
 const LONG_PRESS_MS = 500
 const MOVED_PX = 10
 
-const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine, gap, time, tick, sender, senderId, you, state, onRetry, onDelete, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; nav: boolean; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
-  const named = Array.from(content).slice(0, 40).join('')
+const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
+  const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
-  const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, x, y })
+  const moved = useRef(false) // a finger that moved away: Android still sends a contextmenu, which must not open the menu
+  const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, text, x, y })
   const at = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
     return target(mine ? r.right - 220 : r.left, r.bottom)
@@ -37,15 +44,23 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
   const onContext = (e: MouseEvent<HTMLElement>) => {
     if (!nav) return
     e.preventDefault()
-    onOpen(e.clientX === 0 && e.clientY === 0 ? at(e.currentTarget) : target(e.clientX, e.clientY))
+    const key = e.clientX === 0 && e.clientY === 0
+    if (moved.current && !key) return
+    onOpen(key ? at(e.currentTarget) : target(e.clientX, e.clientY))
   }
   // A long press with a finger (iOS never sends "contextmenu"); moving or lifting first is a scroll or a tap.
   const onDown = (e: PointerEvent<HTMLElement>) => {
+    moved.current = false
     if (!nav || e.pointerType === 'mouse') return
     const { clientX: x, clientY: y } = e
     press.current = { x, y, timer: setTimeout(() => ((press.current = null), onOpen(target(x, y))), LONG_PRESS_MS) }
   }
-  const onMove = (e: PointerEvent<HTMLElement>) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX && stop()
+  const onMove = (e: PointerEvent<HTMLElement>) => {
+    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX) {
+      moved.current = true
+      stop()
+    }
+  }
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || e.key !== 'Enter') return
     e.preventDefault() // else the same Enter would press the menu's first item, which takes focus
@@ -56,10 +71,44 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
     const t = target(r.left, r.bottom)
     return edit ? onEdit(t) : onOpen(t)
   }
+  // Everything above the text in the first bubble: sender, quote, files and upload cards (MessageBody puts it there).
+  const head = sender || saved || (files && files.length > 0) || upload ? (
+    <>
+      {sender && (
+        <button type="button" className="msg-sender" onClick={() => openModal({ kind: 'profile', id: senderId! })}>
+          <bdi>{sender}</bdi>
+        </button>
+      )}
+      {saved && <MessageBubbleExtras forwarded={saved.forwarded} quote={saved.quote} />}
+      {files && files.length > 0 && <Files files={files} onView={onView} />}
+      {upload?.failed && (
+        <div className="upload-card">
+          <div className="upload-info">
+            <bdi className="upload-name">{upload.name}</bdi>
+            <span className="upload-meta">{formatSize(upload.size)}</span>
+          </div>
+        </div>
+      )}
+      {upload && !upload.failed && (
+        <div className="upload-card">
+          <div className="upload-info">
+            <bdi className="upload-name">{upload.name}</bdi>
+            <span className="upload-meta" role="progressbar" aria-label={t('uploading', { name: upload.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload.loaded, upload.size)}>
+              {t('uploadProgress', { pct: String(percent(upload.loaded, upload.size)), size: formatSize(upload.size) })}
+            </span>
+          </div>
+          <button type="button" className="avatar avatar-30 icon-btn" aria-label={t('uploadCancel', { name: upload.name })} onClick={() => onCancel?.(upload.id)}>
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      )}
+    </>
+  ) : null
   return (
     <li
-      className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}`}
+      className={`msg ${mine ? 'msg--out' : 'msg--in'}${gap ? ' msg--gap' : ''}${lit ? ' is-found' : ''}`}
       data-nav={nav || undefined}
+      data-mid={saved?.id}
       data-key={k}
       data-id={id}
       tabIndex={nav ? (tab ? 0 : -1) : undefined}
@@ -75,20 +124,14 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
       <MessageBody
         content={content}
         bubble={`bubble ${mine ? 'bubble-out' : 'bubble-in'} msg-bubble${state === 'sending' ? ' is-pending' : ''}${state === 'failed' ? ' is-failed' : ''}`}
-        lead={
-          sender && (
-            <button type="button" className="msg-sender" onClick={() => openModal({ kind: 'profile', id: senderId! })}>
-              <bdi>{sender}</bdi>
-            </button>
-          )
-        }
+        lead={head}
         tail={edited && <span className="msg-edited"> {t('edited')}</span>}
       />
       <LinkCard content={content} />
       {nav && (
         // Desktop with a mouse only (CSS). Keyboard and touch use the menu, so these buttons stay out of the tab order.
         <div className="msg-tools" role="toolbar" aria-label={t('messageActions')}>
-          {mine && Date.now() - created! < EDIT_MS && (
+          {mine && text && Date.now() - created! < EDIT_MS && (
             <button type="button" tabIndex={-1} className="msg-tool" aria-label={t('edit')} onClick={(e) => tools(e, true)}>
               <EditIcon size={17} />
             </button>
@@ -98,13 +141,14 @@ const Row = memo(function Row({ k, tab, id, created, edited, nav, content, mine,
           </button>
         </div>
       )}
+      {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} />}
       {time && (
         <div className="msg-meta">
           {time}
           {tick && <TickIcon status={tick} label={t(tickLabel[tick])} />}
         </div>
       )}
-      {state === 'sending' && (
+      {state === 'sending' && !upload && (
         <div className="msg-meta">
           <ClockIcon size={14} />
           {t('sending')}
@@ -151,13 +195,23 @@ type Props = {
   admin?: boolean
   onEdit: (id: string, content: string, created: number) => void
   onDeleteMessage: (id: string, content: string) => void
+  onView: (fileId: string) => void
+  actions: Actions
+  /** Files still going up: shown as the sender's own bubbles after the pending text. */
+  uploads?: Upload[]
+  onCancelUpload?: (id: string) => void
+  onRetryUpload?: (id: string) => void
+  /** A search result to scroll to and mark, and a window in the past that needs Latest. */
+  found?: { id: string } | null
+  detached?: boolean
+  onLatest?: () => void
 }
 
 /**
  * The scrolling list. It follows new messages only while the reader is at the bottom (otherwise a "latest" button shows),
  * keeps the view still when older messages are added above, and asks for the next older page when the top comes near.
  */
-export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage }: Props) {
+export function MessageList({ messages, pending, hasMore, older, meId, name, group, members, cursors, typers, onSeen, onOlder, onRetryOlder, onRetryUnsent, onDeleteUnsent, onTrim, admin = false, onEdit, onDeleteMessage, onView, actions, uploads = none, onCancelUpload, onRetryUpload, found, detached = false, onLatest }: Props) {
   const lang = useLanguage()
   const box = useRef<HTMLDivElement>(null)
   const topRow = useRef<HTMLLIElement>(null)
@@ -169,15 +223,29 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
   const [heard, setHeard] = useState('')
   const [menu, setMenu] = useState<MenuTarget | null>(null)
   const [cur, setCur] = useState<string | null>(null) // the message the arrow keys are on (one tab stop for the whole list)
+  const [lit, setLit] = useState<string | null>(null)
+  useEffect(() => {
+    if (!found) return
+    const el = [...box.current!.querySelectorAll<HTMLElement>('[data-mid]')].find((e) => e.dataset.mid === found.id)
+    if (!el) return
+    stick.current = false
+    setAway(true)
+    el.scrollIntoView?.({ block: 'center' })
+    el.focus({ preventScroll: true })
+    setLit(found.id)
+    const timer = setTimeout(() => setLit(null), 3000)
+    return () => clearTimeout(timer)
+  }, [found])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the language changes how dates read
-  const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf, (m) => (m.kind === 'text' ? tickOf(Date.parse(m.created_at), m.seq, cursors) : null)), [messages, pending, meId, group, members, cursors, lang])
+  const items = useMemo(() => buildItems(messages, pending, meId, group, (m) => systemText(m, meId), nameOf, uploads, (m) => (m.kind === 'text' || m.kind === 'media' ? tickOf(Date.parse(m.created_at), m.seq, cursors) : null)), [messages, pending, uploads, meId, group, members, cursors, lang])
   const first = messages[0]?.seq
   const last = messages.at(-1)?.seq ?? 0
 
   useLayoutEffect(() => {
     const el = box.current!
     const before = seen.current
-    seen.current = { last, pending: pending.length }
+    const unsent = pending.length + uploads.length
+    seen.current = { last, pending: unsent }
     if (snap.current) {
       el.scrollTop = scrollTopAfterPrepend(snap.current, el.scrollHeight)
       snap.current = null
@@ -186,7 +254,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
     const added = before && last > before.last ? messages.filter((m) => m.seq > before.last && m.sender_id !== meId && m.kind === 'text') : []
     const news = before && last > before.last ? messages.findLast((m) => m.seq > before.last && (m.kind === 'system' || added.includes(m))) : undefined
     if (news) setHeard(news.kind === 'system' ? (systemText(news, meId) ?? '') : `${group ? nameOf(news.sender_id) : name}: ${news.content}`)
-    if (!before || stick.current || pending.length > before.pending) {
+    if (!before || stick.current || unsent > before.pending) {
       el.scrollTop = el.scrollHeight
       stick.current = true
       setAway(false)
@@ -195,7 +263,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
       setUnseen((n) => n + added.length)
     }
     if (stick.current && messages.length > MAX_KEPT) onTrim()
-  }, [first, last, pending.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
+  }, [first, last, pending.length, uploads.length]) // eslint-disable-line react-hooks/exhaustive-deps -- only when the list changes at either end
 
   // Read: the newest message is in view (the reader is at the bottom of a visible page). Checked again when the page comes back.
   useEffect(() => {
@@ -290,19 +358,27 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
               <li key={it.key} className="msg-day msg-system">
                 {it.system}
               </li>
+            ) : 'notice' in it ? (
+              <li key={it.key} className="msg-day msg-system msg-notice">
+                <ThreadIcon size={15} />
+                <span>{t('repliedInThread', { name: it.notice })}</span>
+                <button type="button" className="msg-notice-link" onClick={() => actions.thread(it.root)}>
+                  {t('viewThread')}
+                </button>
+              </li>
             ) : (
-              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} nav={!!it.id && !it.state} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} onRetry={() => act(onRetryUnsent, it.clientId)} onDelete={() => act(onDeleteUnsent, it.clientId)} tick={it.tick} onOpen={open} onEdit={edit} />
+              <Row key={it.key} k={it.key} tab={it.key === tabKey} id={it.id} created={it.created} edited={!!it.edited} text={it.text} nav={!!it.id && !it.state} lit={!!it.saved && it.saved.id === lit} saved={it.saved} actions={actions} files={it.files} upload={it.upload} onCancel={onCancelUpload} onView={onView} content={it.content} mine={it.mine} gap={it.gap} time={it.time} sender={it.sender} senderId={it.senderId} you={group && it.mine && it.gap} state={it.state} tick={it.tick} onOpen={open} onEdit={edit} onRetry={() => (it.upload ? act(onRetryUpload!, it.upload.id) : act(onRetryUnsent, it.clientId))} onDelete={() => (it.upload ? act(onCancelUpload!, it.upload.id) : act(onDeleteUnsent, it.clientId))} />
             ),
           )}
         </ul>
       </div>
       {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
-      {typers.length > 0 && <Typing ids={typers} group={group} name={name} />}
-      {away && (
+      {typers.length > 0 && <Typing ids={typers} group={group} name={name} members={members} />}
+      {(away || detached) && (
         <button
           type="button"
           className="chip btn-secondary jump"
-          onClick={() => box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+          onClick={() => detached ? onLatest?.() : box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
         >
           {t('jumpToLatest')}
           {unseen > 0 && (
@@ -321,7 +397,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
 }
 
 /** The dots under the messages: one bubble in a 1-1, in a group their initials and who they are (up to 3 named). */
-function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: string }) {
+function Typing({ ids, group, name, members }: { ids: string[]; group: boolean; name: string; members: Member[] }) {
   const names = ids.map((id) => (group ? nameOf(id) : name))
   const text = names.length === 1 ? t('typingOne', { a: names[0] }) : names.length === 2 ? t('typingTwo', { a: names[0], b: names[1] }) : t('typingMany', { a: names[0], b: names[1], n: names.length - 2 })
   const dots = (
@@ -336,7 +412,7 @@ function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: str
       {group && (
         <span className="typing-faces" aria-hidden="true">
           {names.slice(0, 3).map((n, i) => (
-            <Avatar key={ids[i]} name={n} size={24} className="typing-face" />
+            <Avatar key={ids[i]} name={n} src={members.find((m) => m.id === ids[i])?.avatar_path} size={24} className="typing-face" />
           ))}
         </span>
       )}

@@ -1,0 +1,11 @@
+# A throwaway Redis for the one end-to-end cache test (scripts/redis-e2e.sh). Own project name and port 16379, so it never
+# touches the live compose project.
+name: chat-app-redis-e2e
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:16379:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "allkeys-lru"]

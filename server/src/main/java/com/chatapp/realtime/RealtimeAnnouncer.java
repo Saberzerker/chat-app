@@ -8,6 +8,7 @@ import com.chatapp.chat.ReceiptsChanged;
 import com.chatapp.chat.RepoActivityChanged;
 import com.chatapp.chat.TypingChanged;
 import com.chatapp.config.AppProperties;
+import com.chatapp.folder.Organized;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -139,6 +140,12 @@ public class RealtimeAnnouncer {
     void on(TypingChanged e) {
         queue(List.of(Map.of("topic", "chat:" + e.conversationId(), "event", TYPING_EVENT, "private", true,
                 "payload", Map.of("conversation_id", e.conversationId(), "user_id", e.userId(), "is_typing", e.typing()))));
+    }
+
+    /** A folder or archive change goes to that person's own devices only. */
+    @EventListener
+    void on(Organized e) {
+        queue(List.of(entry(e.userId(), e.event(), e.payload())));
     }
 
     private static Map<String, Object> entry(UUID user, String event, Object payload) {

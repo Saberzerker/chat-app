@@ -1,18 +1,35 @@
+import { useState } from 'react'
+import type { Folder } from '../api/api'
 import { useApp } from '../app/context'
 import { ProfileMenu } from '../app/ProfileMenu'
-import { closeModal, openModal, useRoute } from '../app/route'
+import { closeModal, inArchive, openModal, useRoute } from '../app/route'
 import { t } from '../lang/i18n'
 import { NewMenuItems } from '../newchat/NewMenu'
 import { openNewChat, openNewMenu } from '../newchat/open'
 import { Button } from '../shared/Button'
 import { Popover } from '../shared/Menu'
+import { ArchivedPane } from '../folders/ArchivedPane'
+import { applyFilter, type Filter } from '../folders/filter'
+import { FilterChips } from '../folders/FilterChips'
+import { FolderMenu } from '../folders/FolderMenu'
+import { NewFolder } from '../folders/NewFolder'
+import { useFolders } from '../folders/useFolders'
+import { Link } from '../shared/Link'
 import { ChatRows } from './ChatRows'
 
 /** The chat list column: title, New, and the chats (screens 12, 13 and 14). */
 export function ChatsPane({ wide }: { wide: boolean }) {
-  const { me, chats } = useApp()
+  const { me, chats, reloadChats } = useApp()
   const route = useRoute()
   const menuOpen = route.modal?.kind === 'new-menu'
+  const archivedView = inArchive(route.path)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Folder | null>(null)
+  const folders = useFolders(archivedView)
+  const shown = filter === 'all' || filter === 'unread' || filter === 'groups' || folders.own.some((f) => f.id === filter) ? filter : 'all' // a folder that is gone
+  if (archivedView) return <ArchivedPane wide={wide} onChanged={folders.load} />
+  const rows = applyFilter(chats, shown)
   return (
     <section aria-label={t('chats')} className="chats-pane">
       <div className="chats-head">
@@ -29,8 +46,46 @@ export function ChatsPane({ wide }: { wide: boolean }) {
           </Popover>
         )}
       </div>
-      {chats.length === 0 ? <EmptyChats /> : <ChatRows wide={wide} />}
+      {chats.length > 0 && <FilterChips chats={chats} own={folders.own} filter={shown} onPick={setFilter} onNew={() => setCreating(true)} onOptions={setEditing} />}
+      {folders.archived > 0 && (
+        <Link to="/archived" className="archived-link">
+          {t('archivedLink', { n: folders.archived })}
+        </Link>
+      )}
+      {chats.length === 0 ? <EmptyChats /> : rows.length === 0 ? <EmptyFilter filter={shown} /> : <ChatRows wide={wide} items={rows} own={folders.own} onChanged={folders.load} />}
+      {editing && (
+        <FolderMenu
+          folder={editing}
+          onClose={() => setEditing(null)}
+          onChanged={(deleted) => {
+            if (deleted) setFilter('all')
+            folders.load()
+          }}
+        />
+      )}
+      {creating && (
+        <NewFolder
+          chats={chats}
+          onClose={() => setCreating(false)}
+          onDone={(id) => {
+            setCreating(false)
+            setFilter(id)
+            folders.load()
+            reloadChats()
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+function EmptyFilter({ filter }: { filter: Filter }) {
+  const unread = filter === 'unread'
+  return (
+    <div className="empty-filter">
+      <h2 className="empty-filter-title">{unread ? t('noUnread') : t('folderEmpty')}</h2>
+      {!unread && <p className="muted">{t('folderEmptyHelp')}</p>}
+    </div>
   )
 }
 

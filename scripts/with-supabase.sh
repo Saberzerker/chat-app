@@ -31,11 +31,17 @@ if [ -n "$sid" ]; then
     { cmp -s "$cfg" "$cfg.new" && rm -f "$cfg.new" || mv "$cfg.new" "$cfg"; } || exit 1
 fi
 
+# A dead holder, or a directory left before its PID was written.
+stale_lock() {
+  pid=$(cat "$1/pid" 2>/dev/null || true)
+  { [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; } ||
+    { [ -z "$pid" ] && [ -z "$(find "$1" -maxdepth 0 -mmin -1 -print 2>/dev/null)" ]; }
+}
+
 # Takes a mkdir lock, removing it if its holder was killed.
 take() {
   until mkdir "$1" 2>/dev/null; do
-    pid=$(cat "$1/pid" 2>/dev/null)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$1"; continue; fi
+    if stale_lock "$1"; then rm -rf "$1"; continue; fi
     sleep 1
   done
   echo $$ > "$1/pid"
@@ -82,8 +88,7 @@ while :; do
     break
   else
     # supabase.lock is held by an old copy of the script, or it is stale.
-    pid=$(cat "$lock/pid" 2>/dev/null)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$lock"; rm -rf "$mutex"; continue; fi
+    if stale_lock "$lock"; then rm -rf "$lock"; rm -rf "$mutex"; continue; fi
   fi
   rm -rf "$mutex"
   [ -n "$waited" ] || echo "Waiting for other test runs to finish with the local Supabase..." >&2

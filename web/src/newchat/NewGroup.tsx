@@ -90,9 +90,9 @@ export function NewGroup() {
           </label>
           <h3 className="nc-heading">{t('groupMembers', { n: picked.length + 1 })}</h3>
           <ul className="ng-people">
-            {[{ id: me.id, display_name: t('you') }, ...picked].map((u) => (
+            {[{ id: me.id, display_name: t('you'), avatar_path: me.avatar_path }, ...picked].map((u) => (
               <li key={u.id} className="ng-person">
-                <Avatar name={u.id === me.id ? me.display_name : u.display_name} size={40} className={u.id === me.id ? '' : 'avatar-other'} />
+                <Avatar name={u.id === me.id ? me.display_name : u.display_name} src={u.avatar_path} size={40} className={u.id === me.id ? '' : 'avatar-other'} />
                 <bdi className="ng-person-name">{u.display_name}</bdi>
               </li>
             ))}
