@@ -24,13 +24,11 @@ kbd{font-family:var(--font-mono);font-size:var(--font-size-12);padding-block:var
 @keyframes pop-in{from{opacity:0;transform:scale(var(--scale-enter))}to{opacity:1;transform:none}}
 [data-opened-by="keyboard"]{animation:none}
 .visually-hidden{position:absolute;width:var(--size-1);height:var(--size-1);overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-[dir="rtl"] .mirror-rtl{transform:scaleX(-1)}
 .code-inline{font-family:var(--font-mono);font-size:var(--font-size-code)}
 .mono{font-family:var(--font-mono)}
 .label{font-size:var(--font-size-12p5);color:var(--color-muted)}
 /* transform-origin has no logical keywords, so right to left gets its own rule */
 .pop{transform-origin:top right}
-[dir="rtl"] .pop{transform-origin:top left}
 .btn-primary{background:var(--color-text);color:var(--color-ground);font-weight:var(--font-weight-600)}
 .chip{border-radius:var(--radius-pill)}
 .input{border:0;color:var(--color-text);font:inherit;outline:none}

@@ -140,20 +140,25 @@ const Row = memo(function Row({ autoTranslate, k, tab, id, created, edited, text
         }
       />
       <LinkCard content={content} />
-      {nav && (
-        // Desktop with a mouse only (CSS). Keyboard and touch use the menu, so these buttons stay out of the tab order.
-        <div className="msg-tools" role="toolbar" aria-label={t('messageActions')}>
-          {mine && text && Date.now() - created! < EDIT_MS && (
-            <button type="button" tabIndex={-1} className="msg-tool" aria-label={t('edit')} onClick={(e) => tools(e, true)}>
-              <EditIcon size={17} />
-            </button>
+      {/* With a mouse: one hover bar over the bubble's top corner, growing toward the middle of the chat. On touch: the actions under the bubble. */}
+      {(saved || nav) && (
+        <div className="msg-hover">
+          {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} received={received} />}
+          {nav && (
+            // Desktop with a mouse only (CSS). Keyboard and touch use the menu, so these buttons stay out of the tab order.
+            <div className="msg-tools" role="toolbar" aria-label={t('messageActions')}>
+              {mine && text && Date.now() - created! < EDIT_MS && (
+                <button type="button" tabIndex={-1} className="msg-tool" aria-label={t('edit')} onClick={(e) => tools(e, true)}>
+                  <EditIcon size={17} />
+                </button>
+              )}
+              <button type="button" tabIndex={-1} className="msg-tool" aria-label={t('more')} onClick={(e) => tools(e, false)}>
+                <MoreIcon size={17} />
+              </button>
+            </div>
           )}
-          <button type="button" tabIndex={-1} className="msg-tool" aria-label={t('more')} onClick={(e) => tools(e, false)}>
-            <MoreIcon size={17} />
-          </button>
         </div>
       )}
-      {saved && <RowActions id={saved.id} root={saved.root} name={named} actions={actions} received={received} />}
       {time && (
         <div className="msg-meta">
           {time}

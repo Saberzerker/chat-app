@@ -209,3 +209,26 @@ test('wide: the room details panel lists the members and, for admins, the join r
   await user.click(screen.getByRole('button', { name: 'Close room details' }))
   expect(screen.getByText('the room chat')).toBeInTheDocument()
 })
+
+test('the room name opens the details from the keyboard, and closing returns to it', async () => {
+  const user = userEvent.setup()
+  mount()
+  const nameBtn = screen.getByRole('button', { name: 'acme/router' })
+  nameBtn.focus()
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('complementary', { name: 'Room details' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Close room details' })).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(screen.queryByRole('complementary', { name: 'Room details' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'acme/router' })).toHaveFocus()
+})
+
+test('phone: the details cover the room while the chat stays mounted', async () => {
+  const user = userEvent.setup()
+  mount(undefined, true)
+  await user.click(screen.getByRole('button', { name: 'acme/router' }))
+  expect(screen.getByRole('complementary', { name: 'Room details' })).toBeInTheDocument()
+  expect(screen.getByText('the room chat', { selector: 'div' })).not.toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Close room details' }))
+  expect(screen.getByRole('button', { name: 'acme/router' })).toHaveFocus()
+})

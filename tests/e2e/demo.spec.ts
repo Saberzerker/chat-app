@@ -257,7 +257,7 @@ test('the demo note and share button show on demo accounts only, never the hidde
   await expect(page.getByText('Demo data is deleted after 24 hours without use.')).toBeVisible()
   expect(await page.getByRole('menu').locator('xpath=..').innerText()).not.toMatch(/sb-/)
   await page.getByRole('menuitemradio', { name: 'العربية' }).click()
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar') // the layout never mirrors (P-16)
   await expect(page.getByRole('heading', { name: 'المحادثات', level: 1 })).toBeVisible()
   expect(saved).toEqual([])
 

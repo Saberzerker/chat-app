@@ -22,7 +22,7 @@ test('first visit: language step, then sign in; the choice is remembered', async
   expect(screen.getByRole('heading', { name: en.languageTitle })).toBeInTheDocument()
   expect(screen.getByRole('radio', { name: /English/ })).toBeChecked()
   await userEvent.click(screen.getByRole('radio', { name: /العربية/ }))
-  await waitFor(() => expect(document.documentElement.dir).toBe('rtl')) // the Arabic file loads asynchronously
+  await waitFor(() => expect(document.documentElement.lang).toBe('ar')) // the Arabic file loads asynchronously
   await userEvent.click(screen.getByRole('button'))
   expect(localStorage.getItem('chat.language')).toBe('ar')
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()

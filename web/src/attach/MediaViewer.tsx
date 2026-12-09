@@ -32,8 +32,8 @@ export function MediaViewer({ items, startId, onClose, onForward }: { items: Vie
       <div
         className="viewer"
         onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft') step(document.dir === 'rtl' ? 1 : -1)
-          else if (e.key === 'ArrowRight') step(document.dir === 'rtl' ? -1 : 1)
+          if (e.key === 'ArrowLeft') step(-1)
+          else if (e.key === 'ArrowRight') step(1)
         }}
       >
         <div className="viewer-head">

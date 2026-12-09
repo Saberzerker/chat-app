@@ -5,7 +5,10 @@ body{min-height:100dvh;background:var(--color-ground);color:var(--color-text);fo
 #root{min-height:100dvh}
 h1,p{margin:0}
 /* Devices' own font for other scripts; negative tracking would break Arabic letter joins */
-[dir="rtl"] .title{letter-spacing:normal}
+:lang(ar) .title{letter-spacing:normal}
+/* The layout never mirrors (P-16), so the base direction is ltr. In Arabic, each piece of text takes its direction from its own
+   first letter instead, so punctuation lands on the right side. Text elements only: flex and grid order is set by direction, which this leaves alone. */
+:lang(ar) :is(p,h1,h2,h3,h4,label,legend,button,a,span,small,strong,em,input,textarea):not([dir]){unicode-bidi:plaintext}
 :focus:not(:focus-visible){outline:none}
 [tabindex="-1"]:focus{outline:none}
 .mono{font-family:var(--font-mono)}
@@ -128,12 +131,15 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .app{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--color-ground)}
 .chats-pane{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
 .chats-head{position:relative;display:flex;align-items:center;gap:var(--space-10);padding-block:calc(var(--space-14) + env(safe-area-inset-top, 0px)) var(--space-8);padding-inline:var(--space-14)}
-.chats-title{flex:1;min-width:0;margin:0;font-weight:var(--font-weight-600);font-size:var(--font-size-22);letter-spacing:var(--tracking-n0p02)}
-[dir="rtl"] .chats-title{letter-spacing:normal}
+.chats-title{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:var(--font-weight-600);font-size:var(--font-size-22);letter-spacing:var(--tracking-n0p02)}
+:lang(ar) .chats-title{letter-spacing:normal}
 .new-btn{height:var(--size-36);padding-block:0;padding-inline:var(--space-16);font-size:var(--font-size-14)}
 .profile-wrap{position:relative;display:flex}
 .avatar-btn{border-radius:var(--radius-full);flex:none;display:flex}
-.avatar-btn--phone .avatar{width:var(--size-34);height:var(--size-34);font-size:var(--font-size-14)}
+.avatar-btn--phone .avatar{width:var(--size-40);height:var(--size-40);font-size:var(--font-size-16)}
+/* the phone's profile button must read as a button: a ring around the photo, brighter while pressed (the scale comes from components.css) */
+.avatar-btn--phone{box-shadow:0 0 0 var(--size-1) var(--color-control-line);transition:box-shadow var(--duration-press) var(--ease-out)}
+.avatar-btn--phone:active{box-shadow:0 0 0 var(--space-2) var(--color-text)}
 .avatar-btn .avatar{font-size:var(--font-size-14)}
 
 /* Tab bar (phone): the design has four tabs; Notes and Search do not exist yet, so two */
@@ -248,7 +254,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .empty-bubble--a{width:var(--size-44);border-end-start-radius:var(--radius-5)}
 .empty-bubble--b{width:var(--size-64);background:var(--color-raised);margin-block-start:var(--space-18);border-end-end-radius:var(--radius-5)}
 .empty-title{margin-block:var(--space-8) 0;margin-inline:0;font-weight:var(--font-weight-400);font-size:var(--font-size-28);line-height:var(--leading-1p1);letter-spacing:var(--tracking-n0p03)}
-[dir="rtl"] .empty-title{letter-spacing:normal}
+:lang(ar) .empty-title{letter-spacing:normal}
 .empty-text{margin:0;color:var(--color-muted);text-wrap:pretty}
 .empty-actions{display:flex;gap:var(--space-8);flex-wrap:wrap;margin-block-start:var(--space-6)}
 .btn--pill{padding-block:var(--space-8);padding-inline:var(--space-18);border-radius:var(--radius-23)}
@@ -273,6 +279,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .icon-link{width:var(--size-44);height:var(--size-44);border-radius:var(--radius-12);display:flex;align-items:center;justify-content:center;flex:none;margin-inline-start:calc(var(--space-8) * -1)}
 .chat-body{flex:1;min-height:0;padding:var(--space-16)}
 .chat-start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-8);padding-block:0;padding-inline:var(--space-32);text-align:center}
+.chat-wait{display:flex;align-items:center;justify-content:center} /* the loading line sits in the middle of the chat area */
 .chat-start-name{margin-block-start:var(--space-6);font-weight:var(--font-weight-600);font-size:var(--font-size-19);overflow-wrap:anywhere}
 .chat-start-text{margin-block:var(--space-8) 0;margin-inline:0;color:var(--color-muted);max-width:var(--size-420);text-wrap:pretty}
 .chat-start-hi{margin-block-start:var(--space-10);min-height:var(--size-40);padding-block:0;padding-inline:var(--space-16);border-radius:var(--radius-20);font-size:var(--font-size-14)}
@@ -302,6 +309,11 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .conn-hint{color:var(--color-muted)}
 .app-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .app-panes{flex:1;min-height:0;display:flex}
+/* Drag handle between two panes (shared/PaneResizer): an 8 px strip centred on the seam, taking no room; a line shows on hover and while dragging. */
+.pane-resizer{flex:none;position:relative;z-index:1;width:var(--size-8);margin-inline:calc(var(--space-4) * -1);cursor:col-resize;touch-action:none}
+.pane-resizer::after{content:"";position:absolute;inset-block:0;inset-inline-start:var(--space-3);width:var(--space-2);background:transparent;transition:background-color var(--duration-press) var(--ease-out)}
+.pane-resizer:hover::after,.pane-resizer:active::after{background:var(--color-line)}
+.pane-resizer:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:calc(var(--size-focus-ring) * -1)}
 .msg-sender{display:block;font-size:var(--font-size-12p5);font-weight:var(--font-weight-600);color:var(--color-accent);margin-block-end:var(--space-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg-system{max-width:100%;text-align:center;text-wrap:balance;margin-block:var(--space-8)}
 .msg-day{align-self:center;margin-block:var(--space-14) var(--space-8);font-size:var(--font-size-12);color:var(--color-muted)}
@@ -326,7 +338,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .stage--over[data-step="started"] .brand{margin-block-end:var(--space-40)}
 .setup-form{display:flex;flex-direction:column;gap:var(--space-12);flex:1;min-width:0}
 .title--started{font-size:var(--font-size-38);letter-spacing:var(--tracking-n0p04)}
-[dir="rtl"] .title--started{letter-spacing:normal}
+:lang(ar) .title--started{letter-spacing:normal}
 .lede--tight{margin-block-end:var(--space-14)}
 .setup-who{display:flex;align-items:center;gap:var(--space-16);min-width:0}
 .setup-username{font-size:var(--font-size-14);color:var(--color-muted);overflow-wrap:anywhere}
@@ -360,7 +372,7 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
   .app{flex-direction:row;transition:filter var(--duration-sheet) var(--ease-out)}
   .app[data-blur="profile"]{filter:blur(var(--blur-10))}
   .app[data-blur="started"]{filter:blur(var(--blur-4))}
-  .chats-pane{flex:none;width:var(--size-340);box-shadow:var(--shadow-divider-end)}
+  .chats-pane{flex:none;width:var(--list-w,var(--size-340));box-shadow:var(--shadow-divider-end)}
   .chats-head{padding-block:var(--space-16) var(--space-10)}
   .new-btn{height:var(--size-34);font-size:var(--font-size-13p5)}
   .empty-chats{justify-content:flex-start;padding-block:var(--space-40);padding-inline:var(--space-22);gap:var(--space-10)}
@@ -510,12 +522,6 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .msg-actions{display:flex;gap:var(--space-2);margin-block-start:var(--space-2);font-size:var(--font-size-12p5)}
 .msg-actions button{min-height:var(--size-44);padding-inline:var(--space-8);color:var(--color-muted);border-radius:var(--radius-8)}
 .msg-actions button:focus-visible{color:var(--color-text)}
-@media (hover:hover) and (pointer:fine){
-  .msg-actions{position:absolute;inset-block-start:calc(var(--space-10) * -1);inset-inline-end:var(--space-8);margin:0;gap:0;visibility:hidden;background:var(--color-surface);border-radius:var(--radius-8);box-shadow:var(--shadow-ring-line);z-index:1}
-  .msg-actions button{min-height:var(--size-26);padding-inline:var(--space-8)}
-  .msg:hover .msg-actions,.msg:focus-within .msg-actions{visibility:visible}
-  .msg-actions button:hover{color:var(--color-text);background:var(--color-raised)}
-}
 .reply-bar{display:flex;align-items:center;gap:var(--space-8);padding-block:var(--space-6) var(--space-2);border-block-end:1px solid var(--color-hairline)}
 .reply-bar-text{flex:1;min-width:0;display:flex;flex-direction:column;border-inline-start:var(--space-3) solid var(--color-accent);padding-inline:var(--space-8);font-size:var(--font-size-13)}
 .reply-bar-who{font-weight:var(--font-weight-600)}
@@ -616,12 +622,23 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .menu-danger{color:var(--color-danger)}
 .msg:focus-visible{outline:var(--space-2) solid var(--color-accent);outline-offset:var(--space-2);border-radius:var(--radius-14)}
 .msg-edited{font-size:var(--font-size-12);color:var(--color-muted);white-space:nowrap}
-.msg-tools{display:none;position:absolute;z-index:3;inset-block-start:calc(var(--size-34) * -0.75);gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
-.msg--out .msg-tools{inset-inline-end:var(--space-8)}
-.msg--in .msg-tools{inset-inline-start:var(--space-8)}
+/* Hover bar (308): Reply/Thread/Forward/Translate and Edit/More in one box over the bubble's top corner (own: end, others': start).
+   It is anchored inside the row and grows toward the middle of the chat, never beside the row, so the scroll list cannot clip it. */
+.msg-hover{display:contents}
+.msg-tools{display:none;gap:var(--space-2)}
 .msg-tool{width:var(--size-34);height:var(--size-34);border-radius:var(--radius-8);display:flex;align-items:center;justify-content:center;color:var(--color-text)}
+@media (hover:hover) and (pointer:fine){
+  .msgs{container-type:inline-size}
+  .msg:hover,.msg:focus-within{z-index:3} /* the hovered row (and its bar) paints over its neighbours */
+  .msg-hover{display:none;position:absolute;inset-block-start:calc(var(--size-34) * -0.75);align-items:center;flex-wrap:wrap;max-inline-size:calc(100cqi - var(--space-40));inline-size:max-content;padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
+  .msg--out .msg-hover{inset-inline-end:var(--space-8)}
+  .msg--in .msg-hover{inset-inline-start:var(--space-8)}
+  .msg:hover .msg-hover,.msg:focus-within .msg-hover,.msg:hover .msg-tools,.msg:focus-within .msg-tools{display:flex}
+  .msg-actions{margin:0;gap:0;white-space:nowrap}
+  .msg-actions button{min-height:var(--size-34);padding-inline:var(--space-8)}
+  .msg-actions button:hover{color:var(--color-text);background:var(--color-line)}
+}
 .msg-tool:hover{background:var(--color-line)}
-@media (hover:hover) and (pointer:fine){.msg:hover .msg-tools,.msg:focus-within .msg-tools{display:flex}}
 @media (pointer:coarse){.msg-bubble{-webkit-touch-callout:none;user-select:none}}
 .edit-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);padding-block:var(--space-8);padding-inline:var(--space-14);border-block-start:var(--space-1) solid var(--color-line);font-size:var(--font-size-13)}
 .edit-text{flex:1;min-width:0;color:var(--color-muted)}
@@ -714,9 +731,3 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .share-link{width:100%;box-sizing:border-box;min-height:var(--size-44);padding-inline:var(--space-10);border:var(--size-1) solid var(--color-line);border-radius:var(--radius-14);background:transparent;color:var(--color-text);font-size:var(--font-size-13)}
 .profile-note{padding-block:var(--space-8);padding-inline:var(--space-10);text-align:start}
 
-/* Merge of S3 (message tools) and S4 (reply/thread/forward bar): both float over the bubble's top corner, so they take opposite sides. */
-@media (hover:hover) and (pointer:fine){
-  .msg-actions{white-space:nowrap;inset-block-start:50%;translate:0 -50%}
-  .msg--out .msg-actions{inset-inline-start:auto;inset-inline-end:calc(100% + var(--space-8))}
-  .msg--in .msg-actions{inset-inline-end:auto;inset-inline-start:calc(100% + var(--space-8))}
-}
