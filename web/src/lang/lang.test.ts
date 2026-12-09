@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ar } from './ar'
 import { en } from './en'
-import { rich, setLanguage, t } from './i18n'
+import { LANGUAGES, rich, setLanguage, t } from './i18n'
 
 // A plural form like "one" may spell the number out, so compare the set across all forms.
 const placeholders = (label: unknown) =>
@@ -22,18 +22,27 @@ test('every label the code asks for exists in English', () => {
   expect(missing).toEqual([])
 })
 
-test('Arabic only has labels English has, with the same placeholders', () => {
-  for (const [key, label] of Object.entries(ar)) {
+// Every translated file (web/src/lang/<code>.ts, made by scripts/translate-labels.mjs or by hand), with the code it exports.
+const languages = Object.entries(
+  import.meta.glob<Record<string, Record<string, unknown>>>(['./*.ts', '!./en.ts', '!./i18n.ts', '!./*.test.ts'], { eager: true }),
+).map(([file, mod]) => [file.slice(2, -3), mod[file.slice(2, -3)]] as const)
+
+test('every language file is offered, and every language offered has a file', () => {
+  expect(languages.map(([code]) => code).sort()).toEqual(LANGUAGES.map((l) => l.code).filter((c) => c !== 'en').sort())
+})
+
+test.each(languages)('%s only has labels English has, with the same placeholders', (_, strings) => {
+  for (const [key, label] of Object.entries(strings)) {
     expect(key in en, `${key} is not an English label`).toBe(true)
     expect(placeholders(label), key).toBe(placeholders(en[key as keyof typeof en]))
   }
 })
 
-test('plural labels in Arabic have every form Arabic needs', () => {
-  const forms = new Intl.PluralRules('ar').resolvedOptions().pluralCategories
-  for (const [key, label] of Object.entries(ar)) {
+test.each(languages)('plural labels in %s have every form the language needs', (code, strings) => {
+  const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories
+  for (const [key, label] of Object.entries(strings)) {
     if (typeof label === 'string') continue
-    expect(Object.keys(label).sort(), key).toEqual([...forms].sort())
+    expect(Object.keys(label as object).sort(), key).toEqual([...forms].sort())
   }
 })
 

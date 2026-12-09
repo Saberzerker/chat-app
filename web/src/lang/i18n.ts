@@ -8,13 +8,25 @@ type Strings = Partial<Record<LabelKey, Label>>
 export const LANGUAGES = [
   { code: 'en', name: 'English', dir: 'ltr' },
   { code: 'ar', name: 'العربية', dir: 'rtl' },
+  { code: 'es', name: 'Español', dir: 'ltr' },
+  { code: 'fr', name: 'Français', dir: 'ltr' },
+  { code: 'de', name: 'Deutsch', dir: 'ltr' },
+  { code: 'pt', name: 'Português', dir: 'ltr' },
+  { code: 'it', name: 'Italiano', dir: 'ltr' },
+  { code: 'hi', name: 'हिन्दी', dir: 'ltr' },
+  { code: 'ja', name: '日本語', dir: 'ltr' },
+  { code: 'zh', name: '中文', dir: 'ltr' },
+  { code: 'ko', name: '한국어', dir: 'ltr' },
+  { code: 'ru', name: 'Русский', dir: 'ltr' },
+  { code: 'tr', name: 'Türkçe', dir: 'ltr' },
+  { code: 'id', name: 'Bahasa Indonesia', dir: 'ltr' },
 ] as const
 export type LanguageCode = (typeof LANGUAGES)[number]['code']
 
-const loaders: Record<LanguageCode, () => Promise<Strings>> = {
-  en: async () => en,
-  ar: () => import('./ar').then((m) => m.ar),
-}
+// Each language file is its own chunk, fetched only when chosen. Files are web/src/lang/<code>.ts exporting const <code>.
+const files = import.meta.glob<Record<string, Strings>>(['./*.ts', '!./en.ts', '!./i18n.ts', '!./*.test.ts'])
+const load = (code: LanguageCode): Promise<Strings> =>
+  code === 'en' ? Promise.resolve(en) : files[`./${code}.ts`]().then((m) => m[code])
 const STORAGE_KEY = 'chat.language'
 
 let current: { code: LanguageCode; strings: Strings } = { code: 'en', strings: en }
@@ -54,7 +66,7 @@ export function deviceLanguage(): LanguageCode {
 export async function setLanguage(code: LanguageCode): Promise<boolean> {
   let strings: Strings
   try {
-    strings = await loaders[code]()
+    strings = await load(code)
   } catch {
     return false
   }
