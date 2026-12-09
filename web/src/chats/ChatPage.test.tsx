@@ -128,3 +128,13 @@ test('Delete asks first: Keep does nothing, Delete removes the message', async (
   expect(deleteMessage).toHaveBeenCalledWith('id-2')
   await waitFor(() => expect(screen.queryByText('message 2')).toBeNull())
 })
+
+test('a reconnect fetches the chat again for receipt cursors only: group info and the draft stay', async () => {
+  await openWithDraft()
+  const before = vi.mocked(getConversation).mock.calls.length
+  vi.mocked(getConversation).mockResolvedValue({ ...group('Renamed elsewhere'), members: [person('me'), { ...person('bob'), delivered_seq: 2, read_seq: 2 }] })
+  await act(async () => live.up.forEach((f) => f()))
+  await waitFor(() => expect(getConversation).toHaveBeenCalledTimes(before + 1))
+  expect(screen.getByRole('heading', { name: 'Crew' })).toBeInTheDocument()
+  expect(box()).toHaveValue('my draft')
+})

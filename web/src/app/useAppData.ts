@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getConversation, listConversations, type ListItem, type Message } from '../api/api'
-import { applyMessage, mergeList } from '../chats/listState'
+import { applyChange, applyMessage, mergeList } from '../chats/listState'
 import { isKnown, remember } from '../chats/people'
 import { deliverUnread, markDelivered } from '../chats/receipts'
+import type { Change } from '../chats/messages'
 import type { OwnReceipt } from '../chats/realtime'
 import { loadMe, type Me } from '../session/session'
 import { createCatchUp } from '../chats/recover'
@@ -92,6 +93,16 @@ export function useAppData() {
     },
     [put, reloadChats],
   )
+  /** A message was edited or erased: the row's preview follows when it was the last one (an erase then asks for the message before it). */
+  const onEdit = useCallback(
+    (c: Change & { conversation_id: string }) => {
+      const next = applyChange(chatsRef.current, c)
+      if (next === chatsRef.current) return
+      put(next)
+      if (c.deleted_at) reloadChats()
+    },
+    [put, reloadChats],
+  )
   /** My cursors moved on some device (this one or another): the server's unread count for that chat. Not for the open chat, which this screen keeps at 0 until the reader scrolls. */
   const onReceipt = useCallback(
     (r: OwnReceipt, openId: string | null) => {
@@ -110,5 +121,5 @@ export function useAppData() {
     },
     [put],
   )
-  return { data, load, reloadChats, setMe, onMessage, onReceipt, markRead }
+  return { data, load, reloadChats, setMe, onMessage, onReceipt, onEdit, markRead }
 }

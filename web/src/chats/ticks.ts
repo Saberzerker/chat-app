@@ -30,3 +30,16 @@ export function cursorsOf(members: Member[], meId: string, live: ReadonlyMap<str
       return { delivered: Math.max(m.delivered_seq ?? 0, l?.delivered ?? 0), read: Math.max(m.read_seq ?? 0, l?.read ?? 0), joinedAt: m.joined_at ? Date.parse(m.joined_at) : 0 }
     })
 }
+
+type Seen = ReadonlyMap<string, { delivered: number; read: number }>
+/** Live cursors raised to at least these (cursors only go up); the same map when nothing rises. */
+export function raiseSeen(seen: Seen, got: { id: string; delivered: number; read: number }[]): Seen {
+  let out: Map<string, { delivered: number; read: number }> | null = null
+  for (const g of got) {
+    const o = (out ?? seen).get(g.id)
+    if (o && o.delivered >= g.delivered && o.read >= g.read) continue
+    out ??= new Map(seen)
+    out.set(g.id, { delivered: Math.max(o?.delivered ?? 0, g.delivered), read: Math.max(o?.read ?? 0, g.read) })
+  }
+  return out ?? seen
+}

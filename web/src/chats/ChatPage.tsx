@@ -20,7 +20,7 @@ import { useStatuses } from './presence'
 import { liveConfigured, onMemberReceipt, onUp } from './realtime'
 import { markRead } from './receipts'
 import { goneInfo } from './system'
-import { cursorsOf } from './ticks'
+import { cursorsOf, raiseSeen } from './ticks'
 import { useTypers, useTypingSender } from './typing'
 import { useChat } from './useChat'
 
@@ -188,10 +188,18 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
     () =>
       onMemberReceipt((r) => {
         if (r.conversation_id !== id) return
-        setSeenBy((m) => {
-          const o = m.get(r.user_id)
-          return o && o.delivered >= r.delivered_seq && o.read >= r.read_seq ? m : new Map(m).set(r.user_id, { delivered: Math.max(o?.delivered ?? 0, r.delivered_seq), read: Math.max(o?.read ?? 0, r.read_seq) })
-        })
+        setSeenBy((m) => raiseSeen(m, [{ id: r.user_id, delivered: r.delivered_seq, read: r.read_seq }]))
+      }),
+    [id],
+  )
+  // After a reconnect: cursors missed while offline. Only the cursors are taken, so group info and the draft stay as they are.
+  useEffect(
+    () =>
+      onUp(() => {
+        getConversation(id).then(
+          (c) => setSeenBy((m) => raiseSeen(m, c.members.map((x) => ({ id: x.id, delivered: x.delivered_seq ?? 0, read: x.read_seq ?? 0 })))),
+          () => {}, // the next live receipt or reconnect fixes it
+        )
       }),
     [id],
   )
