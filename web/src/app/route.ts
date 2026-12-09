@@ -9,6 +9,7 @@ export type Modal =
   | { kind: 'new-repo-room' }
   | { kind: 'invite-link'; id: string; name: string }
   | { kind: 'open-invite' }
+  | { kind: 'join-requests'; id: string; repo: string }
 export type Route = { path: string; modal: Modal | null }
 
 // history.back() answers later (popstate). Until then a second close must do nothing, and anything else asked in

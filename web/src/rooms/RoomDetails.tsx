@@ -1,0 +1,54 @@
+import { useApp } from '../app/context'
+import { openModal } from '../app/route'
+import { t } from '../lang/i18n'
+import type { Conversation } from '../api/api'
+import { Avatar } from '../shared/Avatar'
+import { CloseIcon } from '../shared/icons'
+import './rooms.css'
+
+/** The room details panel (desktop): the repo, who is in the room, and (admins) the join requests. */
+export function RoomDetails({ room, waiting, onClose }: { room: Conversation; waiting: number; onClose: () => void }) {
+  const { me } = useApp()
+  const repo = room.repo!
+  const name = `${repo.owner}/${repo.name}`
+  const admin = room.members.some((m) => m.id === me.id && m.role === 'admin')
+  return (
+    <aside className="room-details" aria-label={t('roomDetails')}>
+      <header className="chat-head">
+        <h2 className="chat-name">{t('roomDetails')}</h2>
+        <button type="button" aria-label={t('roomDetailsClose')} className="avatar avatar-36 icon-btn" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </header>
+      <div className="room-details-body">
+        <div className="room-details-name mono" dir="ltr">{name}</div>
+        {admin && (
+          <button type="button" className="row room-row" onClick={() => openModal({ kind: 'join-requests', id: room.id, repo: name })}>
+            <span className="room-row-title">{t('joinRequests')}</span>
+            {waiting > 0 && (
+              <span className="badge">
+                <span aria-hidden="true">{waiting}</span>
+                <span className="visually-hidden">{t('joinRequestsBadge', { n: waiting })}</span>
+              </span>
+            )}
+          </button>
+        )}
+        <h3 className="room-heading">{t('roomMembersTitle', { n: room.members.length })}</h3>
+        <ul className="room-list">
+          {room.members.map((m) => (
+            <li key={m.id} className="row room-row">
+              <Avatar name={m.display_name} size={36} className="avatar-other" />
+              <span className="room-row-main">
+                <span className="room-row-title">
+                  <bdi>{m.display_name}</bdi>
+                  {m.id === me.id && ` (${t('roomYou')})`}
+                </span>
+                {m.role === 'admin' && <span className="room-row-sub">{t('roomAdmin')}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+  )
+}

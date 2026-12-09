@@ -79,3 +79,18 @@
 .room-cannot{display:flex;flex-direction:column;gap:var(--space-10);align-items:flex-start}
 .room-ext{display:inline-flex;align-items:center;text-decoration:none}
 @media (hover:hover) and (pointer:fine){.room-tab:hover{color:var(--color-text)}}
+
+/* Join requests, invitation, details panel */
+.room-actions--start{justify-content:flex-start}
+.room-invite{padding-block:var(--space-24);padding-inline:var(--space-16);align-items:center;overflow-y:auto}
+.room-invite-card{width:min(var(--size-460),100%);display:flex;flex-direction:column;gap:var(--space-12)}
+.room-invite-name{margin:0;font-size:var(--font-size-20);overflow-wrap:anywhere}
+.room-requests{gap:var(--space-6)}
+.room-requests .room-row{flex-wrap:wrap}
+.room-request-actions{display:flex;gap:var(--space-6);margin-inline-start:auto}
+.room-requests-chip{display:flex;align-items:center;gap:var(--space-6);padding-block:var(--space-6);padding-inline:var(--space-12);background:var(--color-raised);font-size:var(--font-size-13p5);flex:none}
+.room-details{flex:1;min-height:0;display:flex;flex-direction:column}
+.room-details-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:var(--space-8);padding-block:var(--space-12);padding-inline:var(--space-14)}
+.room-details-name{font-weight:var(--font-weight-600);overflow-wrap:anywhere}
+.room-details-btn{flex:none;width:var(--size-40);height:var(--size-40);border-radius:var(--radius-12);display:flex;align-items:center;justify-content:center;color:var(--color-muted)}
+@media (hover:hover) and (pointer:fine){.room-details-btn:hover{background:var(--color-raised);color:var(--color-text)}}

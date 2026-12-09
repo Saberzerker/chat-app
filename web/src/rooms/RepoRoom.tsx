@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Conversation } from '../api/api'
+import { useApp } from '../app/context'
+import { openModal } from '../app/route'
 import { t } from '../lang/i18n'
-import { RepoIcon } from '../shared/icons'
+import { GroupIcon as MembersIcon, RepoIcon } from '../shared/icons'
 import { Menu, MenuItem, Popover } from '../shared/Menu'
 import { useMedia } from '../shared/useMedia'
 import { Activity } from './Activity'
 import { Files } from './Files'
 import { Issues, Pulls } from './Lists'
 import { Overview } from './Overview'
+import { RoomDetails } from './RoomDetails'
+import { useJoinRequests } from './useJoinRequests'
 import { lastTab, OTHER_TABS, saveTab, TAB_LABEL, TABS, thirdTab, type RepoTab } from './tabs'
 import './rooms.css'
 
@@ -21,6 +25,11 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
   const [tab, setTab] = useState<RepoTab>(lastTab)
   const [onChat, setOnChat] = useState(true) // a small screen opens a room on its chat
   const [menu, setMenu] = useState(false)
+  const [details, setDetails] = useState(false)
+  const { me } = useApp()
+  const admin = room.members.some((m) => m.id === me.id && m.role === 'admin')
+  const requests = useJoinRequests(room.id, admin)
+  const waiting = requests.state.status === 'ok' ? requests.state.items.length : 0
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus({ preventScroll: true }), [room.id])
 
@@ -80,6 +89,15 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
             </h1>
             <span className="room-head-sub">{t('roomMembers', { n: room.members.length })}</span>
           </div>
+          {admin && waiting > 0 && (
+            <button type="button" className="chip room-requests-chip" onClick={() => openModal({ kind: 'join-requests', id: room.id, repo: name })}>
+              {t('joinRequests')}
+              <span className="badge">
+                <span aria-hidden="true">{waiting}</span>
+                <span className="visually-hidden">{t('joinRequestsBadge', { n: waiting })}</span>
+              </span>
+            </button>
+          )}
         </header>
         <div className="room-tabs" role="tablist" aria-label={t('roomViews')}>
           {tabs}
@@ -100,7 +118,19 @@ export function RepoRoom({ room, back, chat }: { room: Conversation; back: React
       </section>
       {split && (
         <section className="room-chat" aria-label={t('roomChat')}>
-          {chat}
+          {details ? (
+            <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
+          ) : (
+            <>
+              <header className="chat-head">
+                <h2 className="chat-name">{t('roomChatTitle')}</h2>
+                <button type="button" aria-label={t('roomDetails')} className="room-details-btn" onClick={() => setDetails(true)}>
+                  <MembersIcon />
+                </button>
+              </header>
+              {chat}
+            </>
+          )}
         </section>
       )}
     </main>

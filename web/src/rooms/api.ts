@@ -1,4 +1,5 @@
-import { call, json, type Conversation } from '../api/api'
+import { ApiError, call, json, type Conversation, type Repo } from '../api/api'
+import { authFetch } from '../session/session'
 
 /** What every repo viewer call wraps its data in. `stale` means GitHub could not be asked: `data` is a saved copy `age_seconds` old. */
 export type GitHubResult<T> = { data: T; fetched_at: string; age_seconds: number; stale: boolean }
@@ -51,3 +52,28 @@ export const getActivity = (chatId: string, before: string | null, signal?: Abor
   call<Activity>(`/api/v1/conversations/${enc(chatId)}/activity${before ? `?before=${enc(before)}` : ''}`, { signal })
 /** "Check GitHub now": at most once a minute per room (the answer says so). */
 export const refreshRoom = (chatId: string) => call<{ refreshed: boolean; new_events: number; retry_after_seconds: number | null; unavailable: boolean; checked_at: string | null }>(`/api/v1/conversations/${enc(chatId)}/refresh`, { method: 'POST' })
+
+// ---- asking to join, and deciding ----
+export type PublicUser = { id: string; username: string; display_name: string }
+/** What anyone logged in may learn about a room: its repo and their own standing. */
+export type RoomPreview = { id: string; type: string; repo: Repo; is_member: boolean; request_status: 'none' | 'pending' | 'declined'; request_id?: string; can_ask_again_at?: string }
+export type JoinRequest = { id: string; conversation_id: string; user: PublicUser; status: string; created_at: string; decided_at: string | null }
+
+const room = (id: string) => `/api/v1/conversations/${enc(id)}`
+export const getRoomPreview = (id: string, signal?: AbortSignal) => call<RoomPreview>(`${room(id)}/preview`, { signal })
+/** 201 new, 200 the one already open; 409 you are already in; 429 too many requests or asked again too soon. */
+export const askToJoin = (id: string) => call<JoinRequest>(`${room(id)}/join-requests`, { method: 'POST' })
+/** Admins only. */
+export const listJoinRequests = (id: string, signal?: AbortSignal) => call<{ items: JoinRequest[] }>(`${room(id)}/join-requests`, { signal })
+export const decideJoinRequest = (id: string, requestId: string, status: 'approved' | 'declined') =>
+  call<JoinRequest>(`${room(id)}/join-requests/${enc(requestId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+/** The asker takes their request back (204, also when there was nothing to take back). */
+export async function withdrawJoinRequest(id: string, requestId: string): Promise<void> {
+  let r: Response
+  try {
+    r = await authFetch(`${room(id)}/join-requests/${enc(requestId)}`, { method: 'DELETE' })
+  } catch {
+    throw new ApiError(0)
+  }
+  if (!r.ok) throw new ApiError(r.status)
+}

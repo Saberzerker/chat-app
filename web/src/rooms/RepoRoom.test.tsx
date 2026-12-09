@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   vi.mocked(api.getOverview).mockResolvedValue(wrap(overview))
+  vi.mocked(api.listJoinRequests).mockResolvedValue({ items: [] })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -159,4 +160,37 @@ test('phone: Chat, Overview and the last-used tab; the menu changes and remember
   expect(localStorage.getItem('chat.roomTab')).toBe('activity')
   await user.click(screen.getByRole('tab', { name: 'Chat' }))
   expect(screen.getByText('the room chat')).toBeVisible()
+})
+
+const waiting = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `q${i}`, conversation_id: 'room1', user: { id: `u${i}`, username: `u${i}`, display_name: `U${i}` }, status: 'pending', created_at: '2026-12-09T10:00:00Z', decided_at: null })) })
+
+test('an admin sees how many are waiting to join; a plain member sees nothing of it', async () => {
+  vi.mocked(api.listJoinRequests).mockResolvedValue(waiting(3))
+  const first = mount()
+  expect(await screen.findByRole('button', { name: /Join requests/ })).toHaveTextContent('3')
+  first.unmount()
+  vi.mocked(api.listJoinRequests).mockClear()
+  const asMember = { ...room, members: [{ ...room.members[0], role: 'member' }] } as Conversation
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('760') || q.includes('1100'), addEventListener() {}, removeEventListener() {} }))
+  render(
+    <AppCtx.Provider value={{ me: { id: 'me' }, chats: [], reloadChats: () => {}, markRead: () => {} } as never}>
+      <RepoRoom room={asMember} back={null} chat={<div>the room chat</div>} />
+    </AppCtx.Provider>,
+  )
+  await screen.findByText('A router.')
+  expect(screen.queryByRole('button', { name: /Join requests/ })).toBeNull()
+  expect(api.listJoinRequests).not.toHaveBeenCalled()
+})
+
+test('wide: the room details panel lists the members and, for admins, the join requests', async () => {
+  vi.mocked(api.listJoinRequests).mockResolvedValue(waiting(2))
+  const user = userEvent.setup()
+  mount()
+  await user.click(screen.getByRole('button', { name: 'Room details' }))
+  const panel = screen.getByRole('complementary', { name: 'Room details' })
+  expect(within(panel).getByText('Members · 1')).toBeInTheDocument()
+  expect(within(panel).getByText('Admin')).toBeInTheDocument()
+  expect(await within(panel).findByRole('button', { name: /Join requests/ })).toHaveTextContent('2')
+  await user.click(screen.getByRole('button', { name: 'Close room details' }))
+  expect(screen.getByText('the room chat')).toBeInTheDocument()
 })

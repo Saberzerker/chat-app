@@ -14,6 +14,10 @@ const upFns = new Set<() => void>()
 const add = <T>(set: Set<T>, fn: T) => (set.add(fn), () => void set.delete(fn))
 /** Every live message, for every chat of this person. */
 export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
+/** A join request of a repo room changed (status pending, approved, declined or withdrawn). Admins hear about requests, the asker about the decision. */
+export type JoinEvent = { request_id: string; conversation_id: string; user_id: string; status: string }
+const joinFns = new Set<(e: JoinEvent) => void>()
+export const onJoinRequest = (fn: (e: JoinEvent) => void) => add(joinFns, fn)
 /** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
 export const onUp = (fn: () => void) => add(upFns, fn)
 
@@ -45,6 +49,10 @@ export function connectLive(userId: string): () => void {
     if (stopped) return
     const ch = client.channel(`user:${userId}`, { config: { private: true } })
     ch.on('broadcast', { event: 'message.created' }, (e) => isMessage(e.payload) && messageFns.forEach((f) => f(e.payload as Message)))
+    ch.on('broadcast', { event: 'join_request.updated' }, (e) => {
+      const p = e.payload as JoinEvent | null
+      if (p && typeof p.conversation_id === 'string') joinFns.forEach((f) => f(p))
+    })
     channel = ch
     ch.subscribe((status) => {
       if (stopped || ch !== channel) return
