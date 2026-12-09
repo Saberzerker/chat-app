@@ -240,12 +240,12 @@ class RepoRoomService {
         wall.require(me, db.sql("select created_by from public.conversations where id = :c").param("c", chat).query(UUID.class).single());
     }
 
-    private static final String REQUEST = "select r.id, r.conversation_id, r.status, r.created_at, r.decided_at, p.id as pid, p.username, p.display_name, p.avatar_path, p.github_username"
+    private static final String REQUEST = "select r.id, r.conversation_id, r.status, r.created_at, r.decided_at, p.id as pid, p.username, p.display_name, p.avatar_path, p.github_username, p.sandbox_id is not null as demo"
             + " from public.join_requests r join public.profiles p on p.id = r.user_id";
 
     private static JoinRequest mapRequest(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new JoinRequest(rs.getObject("id", UUID.class), rs.getObject("conversation_id", UUID.class),
-                new PublicProfile(rs.getObject("pid", UUID.class), rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username")),
+                new PublicProfile(rs.getObject("pid", UUID.class), rs.getString("username"), rs.getString("display_name"), rs.getString("avatar_path"), rs.getString("github_username"), rs.getBoolean("demo")),
                 rs.getString("status"), ConversationService.instant(rs, "created_at"), ConversationService.instant(rs, "decided_at"));
     }
 

@@ -141,10 +141,15 @@ export function ChatPage({ id }: { id: string }) {
   if (state.chat.type === 'repo' && state.chat.repo) {
     // A repo room: the repo's views beside the chat (a group chat underneath, named after the repo).
     const name = `${state.chat.repo.owner}/${state.chat.repo.name}`
-    const thread = (
-      <Thread id={state.chat.id} title={name} group members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
+    const chatView = (
+      <Thread id={state.chat.id} title={name} group members={state.chat.members} typers={typers} meId={me.id} admin={state.chat.members.some((m) => m.id === me.id && m.role === 'admin')} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} onThread={(root, target = root) => setThread({ root, target })} jumpTo={jumpTo} />
     )
-    return <RepoRoom room={state.chat} back={back} chat={thread} />
+    return (
+      <>
+        <RepoRoom room={state.chat} back={back} chat={chatView} />
+        {thread && <ThreadPanel key={thread.root} chatId={state.chat.id} root={thread.root} target={thread.target} meId={me.id} wide={wide} onTarget={(target) => setThread({ root: thread.root, target })} onClose={() => setThread(null)} />}
+      </>
+    )
   }
   const title = (group ? state.chat.name : other.display_name) || t('someone')
   const status = statuses.get(other.id)

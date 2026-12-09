@@ -437,9 +437,6 @@ export const en = {
   privacyDemoHead: 'Demo data',
   privacyDemo: 'Everything made in a demo account is deleted when you log out, or after 24 hours without use. To limit how many demos one address can start, we keep a scrambled form of your IP address for about an hour.',
 
-  logout: 'Log out',
-  loggingOut: 'Logging out…',
-  logoutFailed: 'We couldn’t log you out. Check your connection and try again.',
   // Repo rooms (stage 5)
   repoLink: 'Repo link',
   repoLinkPlaceholder: 'github.com/owner/repo',

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // The address and the open dialog, kept in the browser's history so Back closes a dialog and a reload keeps the page.
-export type SoonTopic = 'inviteLink' | 'startRepoRoom' | 'newRepoRoom' | 'repoRooms'
+export type SoonTopic = 'repoRooms'
 export type SettingsSection = 'profile' | 'language' | 'appearance' | 'notifications'
 export type Modal =
   | { kind: 'new-chat' }
