@@ -46,7 +46,7 @@ test('the refresh cookie is stored on localhost, hidden from JavaScript, and sen
     // only keys we allow, and no refresh token (any value it has had) and no access token anywhere in storage.
     await expect.poll(() => page.evaluate(() => localStorage.getItem('chat.account'))).not.toBeNull()
     const stash = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))
-    const allowed = /^chat\.(account|language|pending-login|setup-done\..+)$/
+    const allowed = /^chat\.(account|language|pending-login|setup-done\..+|tour-done\..+)$/
     for (const key of [...Object.keys(stash.local), ...Object.keys(stash.session)]) expect(key).toMatch(allowed)
     const text = JSON.stringify(stash)
     for (const secret of [session.refreshToken, stored.value, renewed.value, second.body.access_token]) expect(text).not.toContain(secret)
