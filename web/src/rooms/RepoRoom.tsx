@@ -1,0 +1,138 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Conversation } from '../api/api'
+import { useApp } from '../app/context'
+import { openModal } from '../app/route'
+import { t } from '../lang/i18n'
+import { GroupIcon as MembersIcon, RepoIcon } from '../shared/icons'
+import { Menu, MenuItem, Popover } from '../shared/Menu'
+import { useMedia } from '../shared/useMedia'
+import { Activity } from './Activity'
+import { Files } from './Files'
+import { Issues, Pulls } from './Lists'
+import { Overview } from './Overview'
+import { RoomDetails } from './RoomDetails'
+import { useJoinRequests } from './useJoinRequests'
+import { lastTab, OTHER_TABS, saveTab, TAB_LABEL, TABS, thirdTab, type RepoTab } from './tabs'
+import './rooms.css'
+
+/** From this width the repo views and the chat sit side by side; below it they are tabs (the phone's Chat, Overview and a third tab). */
+export const useSplit = () => useMedia('(min-width: 1100px)')
+
+/** A repo room (screens 505-509, 514): the repo's views beside the room chat. `chat` is the chat itself, made by the page. */
+export function RepoRoom({ room, back, chat }: { room: Conversation; back: ReactNode; chat: ReactNode }) {
+  const repo = room.repo!
+  const split = useSplit()
+  const [tab, setTab] = useState<RepoTab>(lastTab)
+  const [onChat, setOnChat] = useState(true) // a small screen opens a room on its chat
+  const [menu, setMenu] = useState(false)
+  const [details, setDetails] = useState(false)
+  const { me } = useApp()
+  const admin = room.members.some((m) => m.id === me.id && m.role === 'admin')
+  const requests = useJoinRequests(room.id, admin)
+  const waiting = requests.state.status === 'ok' ? requests.state.items.length : 0
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [room.id])
+
+  const pick = (x: RepoTab) => {
+    setTab(x)
+    saveTab(x)
+    setOnChat(false)
+    setMenu(false)
+  }
+  const chatShown = !split && onChat
+  const label = (x: RepoTab) => t(TAB_LABEL[x])
+  const third = thirdTab(tab)
+  const name = `${repo.owner}/${repo.name}`
+
+  const tabButton = (x: RepoTab) => (
+    <button key={x} type="button" role="tab" aria-selected={!chatShown && tab === x} className="room-tab" onClick={() => pick(x)}>
+      {label(x)}
+    </button>
+  )
+  const tabs = split ? (
+    TABS.map(tabButton)
+  ) : (
+    <>
+      <button type="button" role="tab" aria-selected={chatShown} className="room-tab" onClick={() => setOnChat(true)}>
+        {t('roomChat')}
+      </button>
+      {tabButton('overview')}
+      <span className="room-tab-wrap">
+        {tabButton(third)}
+        <button type="button" data-popover-trigger aria-label={t('roomMoreViews')} aria-haspopup="menu" aria-expanded={menu} className="room-tab room-tab--more" onClick={() => setMenu(!menu)}>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {menu && (
+          <Popover className="room-popover" onClose={() => setMenu(false)}>
+            <Menu label={t('roomMoreViews')}>
+              {OTHER_TABS.map((o) => (
+                <MenuItem key={o} title={label(o)} role="menuitemradio" checked={o === third} onSelect={() => pick(o)} />
+              ))}
+            </Menu>
+          </Popover>
+        )}
+      </span>
+    </>
+  )
+
+  return (
+    <main className="chat-page room-page">
+      <section className="room-main" aria-label={name}>
+        <header className="chat-head">
+          {!split && back}
+          <span className="room-head-icon" aria-hidden="true">
+            <RepoIcon size={20} />
+          </span>
+          <div className="room-head-who">
+            <h1 ref={heading} tabIndex={-1} className="chat-name mono" dir="ltr" title={name}>
+              {name}
+            </h1>
+            <span className="room-head-sub">{t('roomMembers', { n: room.members.length })}</span>
+          </div>
+          {admin && waiting > 0 && (
+            <button type="button" className="chip room-requests-chip" onClick={() => openModal({ kind: 'join-requests', id: room.id, repo: name })}>
+              {t('joinRequests')}
+              <span className="badge">
+                <span aria-hidden="true">{waiting}</span>
+                <span className="visually-hidden">{t('joinRequestsBadge', { n: waiting })}</span>
+              </span>
+            </button>
+          )}
+        </header>
+        <div className="room-tabs" role="tablist" aria-label={t('roomViews')}>
+          {tabs}
+        </div>
+        <div className="room-body" role="tabpanel" hidden={chatShown}>
+          {tab === 'overview' && <Overview repo={repo} />}
+          {tab === 'files' && <Files repo={repo} />}
+          {tab === 'pulls' && <Pulls repo={repo} />}
+          {tab === 'issues' && <Issues repo={repo} />}
+          {tab === 'activity' && <Activity chatId={room.id} />}
+        </div>
+        {/* on a small screen the chat lives here, kept mounted so a half-written message survives a look at the files */}
+        {!split && (
+          <div className="room-chat" role="tabpanel" aria-label={t('roomChat')} hidden={!chatShown}>
+            {chat}
+          </div>
+        )}
+      </section>
+      {split && (
+        <section className="room-chat" aria-label={t('roomChat')}>
+          {details ? (
+            <RoomDetails room={room} waiting={waiting} onClose={() => setDetails(false)} />
+          ) : (
+            <>
+              <header className="chat-head">
+                <h2 className="chat-name">{t('roomChatTitle')}</h2>
+                <button type="button" aria-label={t('roomDetails')} className="room-details-btn" onClick={() => setDetails(true)}>
+                  <MembersIcon />
+                </button>
+              </header>
+              {chat}
+            </>
+          )}
+        </section>
+      )}
+    </main>
+  )
+}

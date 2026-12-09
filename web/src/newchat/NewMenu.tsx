@@ -8,7 +8,7 @@ import { Modal } from '../shared/Modal'
 export function NewMenuItems() {
   const chat = () => replaceModal({ kind: 'new-chat' })
   const group = () => replaceModal({ kind: 'soon', topic: 'newGroup' })
-  const repo = () => replaceModal({ kind: 'soon', topic: 'newRepoRoom' })
+  const repo = () => replaceModal({ kind: 'new-repo-room' })
   return (
     <Menu label={t('menuNew')} shortcuts={{ [t('keyNewChat').toLowerCase()]: chat, [t('keyNewGroup').toLowerCase()]: group, [t('keyNewRepo').toLowerCase()]: repo }}>
       <MenuItem icon={<ChatIcon size={19} />} title={t('newChat')} help={t('newChatHelp')} shortcut={t('keyNewChat')} onSelect={chat} />

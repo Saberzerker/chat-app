@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, patchMe } from '../api/api'
 import { APP_NAME } from '../app-name'
-import { openModal, type SoonTopic } from '../app/route'
+import { openModal, type Modal } from '../app/route'
 import { openNewChat } from '../newchat/open'
 import { t, useLanguage } from '../lang/i18n'
 import type { Me } from '../session/session'
@@ -112,7 +112,10 @@ function GetStarted({ me, onFinish }: { me: Me; onFinish: () => void }) {
     markSetupDone(me.id)
     onFinish()
   }
-  const soon = (topic: SoonTopic) => () => openModal({ kind: 'soon', topic })
+  const then = (modal: Modal) => () => {
+    finish()
+    openModal(modal)
+  }
   return (
     <section aria-labelledby="started-title" className="setup-form">
       <h1 id="started-title" ref={heading} tabIndex={-1} className="title title--started">
@@ -138,7 +141,7 @@ function GetStarted({ me, onFinish }: { me: Me; onFinish: () => void }) {
           <span className="option-help">{t('messageSomeoneHelp')}</span>
         </span>
       </button>
-      <button type="button" className="row option" onClick={soon('inviteLink')}>
+      <button type="button" className="row option" onClick={then({ kind: 'open-invite' })}>
         <span className="option-icon">
           <LinkIcon />
         </span>
@@ -147,7 +150,7 @@ function GetStarted({ me, onFinish }: { me: Me; onFinish: () => void }) {
           <span className="option-help">{t('inviteHelp')}</span>
         </span>
       </button>
-      <button type="button" className="row option" onClick={soon('startRepoRoom')}>
+      <button type="button" className="row option" onClick={then({ kind: 'new-repo-room' })}>
         <span className="option-icon">
           <RepoIcon />
         </span>

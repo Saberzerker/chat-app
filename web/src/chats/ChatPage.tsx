@@ -9,6 +9,8 @@ import { Link } from '../shared/Link'
 import { LoadAlert } from '../shared/LoadAlert'
 import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
+import { RepoRoom } from '../rooms/RepoRoom'
+import { RoomInvitation } from '../rooms/RoomInvitation'
 import { MessageList } from './MessageList'
 import { useChat } from './useChat'
 
@@ -41,6 +43,22 @@ export function ChatPage({ id }: { id: string }) {
     </Link>
   )
 
+  const missingPage = (
+    <main className="chat-page">
+      <header className="chat-head">{back}</header>
+      <div className="chat-body">
+        <LoadAlert text={t('chatMissing')} />
+      </div>
+    </main>
+  )
+  if (state.status === 'missing') {
+    // Not your chat: if it is a repo room (a link someone shared) you see its invitation, else the chat is not there.
+    const reload = () => {
+      setState({ status: 'loading' })
+      setAttempt((n) => n + 1)
+    }
+    return <RoomInvitation id={id} back={back} onMember={reload} missing={missingPage} />
+  }
   if (state.status !== 'ok') {
     return (
       <main className="chat-page" aria-busy={state.status === 'loading'}>
@@ -54,7 +72,7 @@ export function ChatPage({ id }: { id: string }) {
           )}
           {state.status !== 'loading' && (
             <LoadAlert
-              text={state.status === 'missing' ? t('chatMissing') : t('chatLoadFailed')}
+              text={t('chatLoadFailed')}
               onRetry={
                 state.status === 'error'
                   ? () => {
@@ -70,6 +88,11 @@ export function ChatPage({ id }: { id: string }) {
     )
   }
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
+  if (state.chat.type === 'repo' && state.chat.repo) {
+    // A repo room: the repo's views beside the chat. The room's chat is named after the repo.
+    const room = { ...other, display_name: `${state.chat.repo.owner}/${state.chat.repo.name}` }
+    return <RepoRoom room={state.chat} back={back} chat={<Thread id={state.chat.id} other={room} meId={me.id} wide={wide} />} />
+  }
   return (
     <main className="chat-page">
       <header className="chat-head">

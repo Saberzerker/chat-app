@@ -7,6 +7,10 @@ import { ReconnectingBanner } from '../connection/ReconnectingBanner'
 import { t } from '../lang/i18n'
 import { NewChat } from '../newchat/NewChat'
 import { NewMenuSheet } from '../newchat/NewMenu'
+import { InviteLink } from '../rooms/InviteLink'
+import { JoinRequests } from '../rooms/JoinRequests'
+import { NewRepoRoom } from '../rooms/NewRepoRoom'
+import { OpenInvite } from '../rooms/OpenInvite'
 import { Setup } from '../setup/Setup'
 import { useSetupStep } from '../setup/useSetupStep'
 import { ComingSoon } from '../shared/ComingSoon'
@@ -108,6 +112,10 @@ export function Frame() {
       {modal?.kind === 'new-chat' && <NewChat />}
       {modal?.kind === 'new-menu' && !wide && <NewMenuSheet />}
       {modal?.kind === 'soon' && <ComingSoon topic={modal.topic} />}
+      {modal?.kind === 'new-repo-room' && <NewRepoRoom />}
+      {modal?.kind === 'invite-link' && <InviteLink id={modal.id} name={modal.name} />}
+      {modal?.kind === 'open-invite' && <OpenInvite />}
+      {modal?.kind === 'join-requests' && <JoinRequests id={modal.id} repo={modal.repo} />}
     </AppCtx.Provider>
   )
 }

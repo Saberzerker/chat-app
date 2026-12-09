@@ -23,7 +23,7 @@ export function ChatRows({ wide }: { wide: boolean }) {
 }
 
 function ChatRow({ chat, meId, current, size }: { chat: ListItem; meId: string; current: boolean; size: 38 | 40 }) {
-  const name = chat.other_user?.display_name || t('someone')
+  const name = chat.name || chat.other_user?.display_name || t('someone')
   const last = chat.last_message?.kind === 'text' ? chat.last_message : null
   const unread = chat.unread_count
   return (
