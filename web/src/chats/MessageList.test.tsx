@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {} }
+const props = { pending: [], hasMore: true, older: 'idle' as const, meId: 'me', name: 'Bob', group: false, members: [], cursors: [], typers: [] as string[], onSeen: () => {}, onOlder: () => {}, onRetryOlder: () => {}, onRetryUnsent: () => {}, onDeleteUnsent: () => {}, onTrim: () => {} }
 const box = () => screen.getByRole('region', { name: 'Messages' })
 
 test('opens at the newest message', () => {
@@ -62,4 +62,21 @@ test('a failed message shows Not sent with Retry and Delete, each by name, and t
   await userEvent.click(screen.getByRole('button', { name: /Delete unsent message: Pushed a fix/ }))
   expect(retry).toHaveBeenCalledWith('c1')
   expect(del).toHaveBeenCalledWith('c1')
+})
+
+test('the time of my last message carries a tick that follows the other person\'s cursors', () => {
+  const mine = { ...range(1, 1)[0], sender_id: 'me' }
+  const view = render(<MessageList {...props} hasMore={false} messages={[mine]} cursors={[{ delivered: 0, read: 0, joinedAt: 0 }]} />)
+  expect(screen.getByRole('img', { name: 'Sent' })).toBeInTheDocument()
+  view.rerender(<MessageList {...props} hasMore={false} messages={[mine]} cursors={[{ delivered: 1, read: 0, joinedAt: 0 }]} />)
+  expect(screen.getByRole('img', { name: 'Delivered' })).toBeInTheDocument()
+  view.rerender(<MessageList {...props} hasMore={false} messages={[mine]} cursors={[{ delivered: 1, read: 1, joinedAt: 0 }]} />)
+  expect(screen.getByRole('img', { name: 'Read' })).toBeInTheDocument()
+})
+
+test('says who is typing, and tells the server the newest message was seen', () => {
+  const seen = vi.fn()
+  render(<MessageList {...props} hasMore={false} messages={range(1, 3)} typers={['x']} onSeen={seen} />)
+  expect(screen.getByText('Bob is typing…')).toBeInTheDocument()
+  expect(seen).toHaveBeenCalledWith(3)
 })

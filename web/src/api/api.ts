@@ -10,7 +10,8 @@ export class ApiError extends Error {
   }
 }
 export type User = { id: string; username: string; display_name: string }
-export type Member = User & { role: string }
+/** The cursors and joined_at are what the ticks of your own messages are worked out from. */
+export type Member = User & { role: string; delivered_seq?: number; read_seq?: number; joined_at?: string }
 /** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
 export type Conversation = { id: string; type: string; members: Member[]; name: string | null; history_open?: boolean | null; left_at_seq?: number | null }
 /** A saved text message. `seq` is the order inside its chat; time never decides order. */
@@ -61,3 +62,9 @@ export const addMembers = (id: string, userIds: string[]) => call<Conversation>(
 export const setRole = (id: string, userId: string, role: 'admin' | 'member') => call<Conversation>(`${members(id)}/${encodeURIComponent(userId)}`, patch({ role }))
 /** Leave (your own id) or, as an admin, remove someone. 204 also when they were already gone. */
 export const removeMember = (id: string, userId: string) => call<void>(`${members(id)}/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+
+const chat = (id: string) => `/api/v1/conversations/${encodeURIComponent(id)}`
+/** Raise your delivered and/or read cursor (they only go up). 403 once you left. */
+export const putReceipts = (id: string, body: { delivered_seq?: number; read_seq?: number }) => call<{ delivered_seq: number; read_seq: number }>(`${chat(id)}/receipts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+/** Tell the chat's other members you are typing (or stopped). A hint: the server may drop it. */
+export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(id)}/typing`, json({ is_typing: isTyping }))

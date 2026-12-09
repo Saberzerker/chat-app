@@ -17,7 +17,37 @@ export const onMessage = (fn: (m: Message) => void) => add(messageFns, fn)
 /** Each time the connection is up, the first time and after every reconnect: fetch what was missed. */
 export const onUp = (fn: () => void) => add(upFns, fn)
 
-export type Live = 'connecting' | 'up' | 'down'
+export type OwnReceipt = { conversation_id: string; delivered_seq: number; read_seq: number; unread_count: number }
+export type MemberReceipt = { conversation_id: string; user_id: string; delivered_seq: number; read_seq: number }
+const ownFns = new Set<(r: OwnReceipt) => void>()
+const memberFns = new Set<(r: MemberReceipt) => void>()
+/** My own cursors moved (on any of my devices), with my new unread count for that chat. */
+export const onOwnReceipt = (fn: (r: OwnReceipt) => void) => add(ownFns, fn)
+/** Someone moved their cursors in a chat where I have sent messages: my ticks may change. */
+export const onMemberReceipt = (fn: (r: MemberReceipt) => void) => add(memberFns, fn)
+
+// The open connection, for the channels that belong to one screen (typing, presence). Null until it exists and after logout.
+let current: SupabaseClient | null = null
+/** Joins a private channel on the live connection and leaves it again with the returned function. `setup` adds the listeners, calls `subscribe`, and may return its own cleanup. Does nothing without a connection. */
+export function joinChannel(topic: string, setup: (ch: RealtimeChannel) => void | (() => void)): () => void {
+  const client = current
+  if (!client) return () => {}
+  let ch: RealtimeChannel | null = null
+  let off: void | (() => void)
+  let gone = false
+  void client.realtime.setAuth().then(() => {
+    if (gone || current !== client) return
+    ch = client.channel(topic, { config: { private: true } })
+    off = setup(ch) // the library rejoins by itself after a reconnect
+  })
+  return () => {
+    gone = true
+    if (typeof off === 'function') off()
+    if (ch) void client.removeChannel(ch)
+  }
+}
+
+export type Live ='connecting' | 'up' | 'down'
 let live: Live = 'connecting'
 const liveFns = new Set<() => void>()
 export const getLive = () => live
@@ -45,6 +75,8 @@ export function connectLive(userId: string): () => void {
     if (stopped) return
     const ch = client.channel(`user:${userId}`, { config: { private: true } })
     ch.on('broadcast', { event: 'message.created' }, (e) => isMessage(e.payload) && messageFns.forEach((f) => f(e.payload as Message)))
+    ch.on('broadcast', { event: 'receipt.updated' }, (e) => ownFns.forEach((f) => f(e.payload as OwnReceipt)))
+    ch.on('broadcast', { event: 'receipt.member_updated' }, (e) => memberFns.forEach((f) => f(e.payload as MemberReceipt)))
     channel = ch
     ch.subscribe((status) => {
       if (stopped || ch !== channel) return
@@ -68,6 +100,7 @@ export function connectLive(userId: string): () => void {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       accessToken: async () => getToken(), // our own session is the only login; never a second one inside supabase-js
     })
+    current = client
     void join()
   })
 
@@ -94,7 +127,7 @@ export function connectLive(userId: string): () => void {
     setLive('connecting')
     unSession()
     const c = client
-    client = null
+    client = current = null
     void c?.removeAllChannels().then(() => c.realtime.disconnect()) // logout does not close the socket by itself
   }
 }

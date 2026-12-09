@@ -8,7 +8,7 @@ import { cleanText, lengthOf, MAX_TEXT } from './messages'
  * except on a touchscreen, where Enter is a new line and the Send button sends (the keyboard has no Shift).
  * `value` lives in the chat, so "Say hi" can fill it.
  */
-export function Composer({ placeholder, value, onChange, onSend, disabled, boxRef }: { placeholder: string; value: string; onChange: (v: string) => void; onSend: (text: string) => boolean; disabled: boolean; boxRef: React.RefObject<HTMLTextAreaElement | null> }) {
+export function Composer({ placeholder, value, onChange, onSend, disabled, boxRef, onBlur }: { placeholder: string; value: string; onChange: (v: string) => void; onSend: (text: string) => boolean; disabled: boolean; boxRef: React.RefObject<HTMLTextAreaElement | null>; onBlur?: () => void }) {
   const [full, setFull] = useState(false)
   const touch = useMedia('(pointer: coarse)')
   const over = lengthOf(value) - MAX_TEXT
@@ -52,6 +52,7 @@ export function Composer({ placeholder, value, onChange, onSend, disabled, boxRe
           aria-invalid={over > 0 || undefined}
           aria-describedby={over > 0 ? 'composer-warn' : undefined}
           dir="auto"
+          onBlur={onBlur}
           onChange={(e) => (setFull(false), onChange(e.target.value))}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey || touch || e.nativeEvent.isComposing) return // composing: Enter picks the word

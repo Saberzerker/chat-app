@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, getConversation, type Conversation, type Member, type Message } from '../api/api'
 import { useApp } from '../app/context'
 import { closeModal, openModal, useRoute } from '../app/route'
@@ -13,8 +13,12 @@ import { useWide } from '../shared/useMedia'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { remember } from './people'
-import { onUp } from './realtime'
+import { useStatuses } from './presence'
+import { liveConfigured, onMemberReceipt, onUp } from './realtime'
+import { markRead } from './receipts'
 import { goneInfo } from './system'
+import { cursorsOf } from './ticks'
+import { useTypers, useTypingSender } from './typing'
 import { useChat } from './useChat'
 
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'error' } | { status: 'ok'; chat: Conversation }
@@ -53,6 +57,10 @@ export function ChatPage({ id }: { id: string }) {
   useEffect(() => onUp(() => stale.current && setAttempt((n) => n + 1)), [])
 
   const opened = state.status === 'ok' ? state.chat.id : null
+  const live = state.status === 'ok' && state.chat.left_at_seq == null
+  const typers = useTypers(live ? opened : null, me.id)
+  const others = state.status === 'ok' ? state.chat.members.filter((m) => m.id !== me.id).map((m) => m.id) : []
+  const statuses = useStatuses(live ? others : [])
   useEffect(() => heading.current?.focus({ preventScroll: true }), [opened]) // a new page: tell screen readers
   useEffect(() => (opened ? markRead(opened) : undefined), [opened, markRead]) // opening a chat clears its unread count on this screen
 
@@ -94,6 +102,22 @@ export function ChatPage({ id }: { id: string }) {
   const left = state.chat.left_at_seq != null
   const other = state.chat.members.find((m) => m.id !== me.id) ?? state.chat.members[0]
   const title = (group ? state.chat.name : other.display_name) || t('someone')
+  const status = statuses.get(other.id)
+  const heard = others.length > 0 && others.every((id) => statuses.has(id)) // an online count only once everyone has answered
+  const members = t('groupMembers', { n: state.chat.members.length })
+  const sub = group
+    ? left
+      ? t(selfLeft ? 'leftSub' : 'removedSub')
+      : heard
+        ? t('groupOnline', { members, n: 1 + others.filter((id) => statuses.get(id) === 'online').length })
+        : members
+    : typers.length > 0
+      ? t('typing')
+      : status
+        ? t(status)
+        : liveConfigured
+          ? '\u00a0' // keeps the line, so the header does not grow when the status arrives
+          : null
   return (
     <div className="chat-split">
       <main className="chat-page">
@@ -104,7 +128,7 @@ export function ChatPage({ id }: { id: string }) {
             <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
               <bdi>{title}</bdi>
             </h1>
-            {group && <p className="chat-sub">{left ? t(selfLeft ? 'leftSub' : 'removedSub') : t('groupMembers', { n: state.chat.members.length })}</p>}
+            {sub !== null && <p className={`chat-sub${!group && typers.length > 0 ? ' is-typing' : ''}`}>{sub}</p>}
           </div>
           {group && !left && (
             <button ref={infoBtn} type="button" className="icon-link chat-info" aria-label={t('groupInfo')} aria-expanded={wide ? panelOpen : undefined} onClick={() => (panelOpen ? closeModal() : openModal({ kind: 'group-info' }))}>
@@ -112,7 +136,7 @@ export function ChatPage({ id }: { id: string }) {
             </button>
           )}
         </header>
-        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} meId={me.id} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
+        <Thread id={state.chat.id} title={title} group={group} members={state.chat.members} typers={typers} meId={me.id} wide={wide} leftAt={state.chat.left_at_seq ?? null} onGone={setSelfLeft} onSystem={reload} />
       </main>
       {group && <GroupViews chat={state.chat} title={title} reload={reload} returnTo={infoBtn} />}
     </div>
@@ -120,10 +144,25 @@ export function ChatPage({ id }: { id: string }) {
 }
 
 /** The messages and the box to write in. Mounted once the chat itself is known. */
-function Thread({ id, title, group, members, meId, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; meId: string; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
+function Thread({ id, title, group, members, typers, meId, wide, leftAt, onGone, onSystem }: { id: string; title: string; group: boolean; members: Member[]; typers: string[]; meId: string; wide: boolean; leftAt: number | null; onGone: (left: boolean) => void; onSystem: () => void }) {
   const { state, pending, older, loadOlder, send, retryUnsent, deleteUnsent, retry, retryOlder, trim } = useChat(id)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
+  const [seenBy, setSeenBy] = useState<ReadonlyMap<string, { delivered: number; read: number }>>(new Map())
+  const { ping, stop } = useTypingSender(id, leftAt === null)
+  // Cursors that came live; the member list holds those from when the chat was fetched, and the higher one counts.
+  useEffect(
+    () =>
+      onMemberReceipt((r) => {
+        if (r.conversation_id !== id) return
+        setSeenBy((m) => {
+          const o = m.get(r.user_id)
+          return o && o.delivered >= r.delivered_seq && o.read >= r.read_seq ? m : new Map(m).set(r.user_id, { delivered: Math.max(o?.delivered ?? 0, r.delivered_seq), read: Math.max(o?.read ?? 0, r.read_seq) })
+        })
+      }),
+    [id],
+  )
+  const cursors = useMemo(() => cursorsOf(members, meId, seenBy), [members, meId, seenBy])
   const ok = state.status === 'ok'
   const empty = ok && state.messages.length === 0 && pending.length === 0
   // A group changed (someone added, removed, renamed): ask for the chat again, which also teaches us new names. Only for
@@ -175,10 +214,10 @@ function Thread({ id, title, group, members, meId, wide, leftAt, onGone, onSyste
         </div>
       )}
       {ok && !empty && (
-        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
+        <MessageList messages={state.messages} pending={pending} hasMore={state.hasMore} older={older} meId={meId} name={title} group={group} members={members} cursors={cursors} typers={typers} onSeen={(seq) => markRead(id, seq)} onOlder={loadOlder} onRetryOlder={retryOlder} onRetryUnsent={retryUnsent} onDeleteUnsent={deleteUnsent} onTrim={trim} />
       )}
       {leftAt === null ? (
-        <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={setText} onSend={send} disabled={!ok} boxRef={box} />
+        <Composer placeholder={group ? t('messageGroup') : t('messagePlaceholder', { name: title })} value={text} onChange={(v) => (setText(v), v ? ping() : stop())} onSend={(v) => (stop(), send(v))} onBlur={stop} disabled={!ok} boxRef={box} />
       ) : (
         <ReadOnlyNotice messages={state.messages} leftAt={leftAt} />
       )}

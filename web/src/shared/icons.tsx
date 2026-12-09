@@ -91,6 +91,12 @@ export const BackIcon = (p: IconProps) => (
     </Svg>
   </span>
 )
+/** The tick under my message: one for sent, two for delivered, two in the accent color for read. */
+export const TickIcon = ({ status, label }: { status: 'sent' | 'delivered' | 'read'; label: string }) => (
+  <svg role="img" aria-label={label} className={status === 'read' ? 'icon-stroke-accent' : 'icon-stroke-muted'} fill="none" height="16" width="16" viewBox="0 0 24 24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d={status === 'sent' ? 'M5 12l4 4 10-10' : 'M2 13l4 4 8-9M10 16l1 1 8-9'} />
+  </svg>
+)
 export const ClockIcon = ({ size = 14 }: IconProps) => (
   <Svg size={size}>
     <circle cx="12" cy="12" r="8.5" />

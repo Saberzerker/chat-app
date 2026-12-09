@@ -455,3 +455,17 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
   .gi-name{font-size:var(--font-size-22)}
   .ro-notice{margin-block-end:var(--space-20);margin-inline:var(--space-20)}
 }
+/* S3-7: ticks, typing, online status */
+.chat-sub.is-typing{color:var(--color-accent)}
+.msg-meta svg{flex:none}
+.typing{flex:none;align-self:flex-start;display:flex;align-items:center;gap:var(--space-8);margin-block:var(--space-8);margin-inline:var(--space-16)}
+.typing-faces{display:flex;margin-inline-end:calc(var(--space-2) * -1)}
+.typing-face{width:var(--size-24);height:var(--size-24);font-size:var(--font-size-11);box-shadow:var(--shadow-cutout-ground)}
+.typing-face+.typing-face{margin-inline-start:calc(var(--space-8) * -1)}
+.typing-bubble{display:flex;align-items:center;gap:var(--space-6);padding-block:var(--space-13);padding-inline:var(--space-15);border-start-start-radius:var(--radius-20);border-end-start-radius:var(--radius-6)}
+.typing:has(.typing-text) .typing-bubble{padding-block:var(--space-10);padding-inline:var(--space-14)}
+.typing-dots{display:flex;gap:var(--space-5)}
+.typing .dot{width:var(--size-7);height:var(--size-7);border-radius:var(--radius-full);background:var(--color-muted)}
+.typing .dot:nth-child(2){animation-delay:160ms}
+.typing .dot:nth-child(3){animation-delay:320ms}
+.typing-text{font-size:var(--font-size-13);color:var(--color-muted);margin-inline-start:var(--space-6)}
