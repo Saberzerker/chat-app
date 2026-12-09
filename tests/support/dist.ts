@@ -12,7 +12,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 
 // vercel.json's connect-src lists only the LIVE Supabase, so the local Realtime socket is refused under the built site's
 // policy. The browser tests ignore that one address and nothing else; every other violation still fails.
-export const localRealtime = /127\.0\.0\.1:55321/
+export const localRealtime = new RegExp(`127\\.0\\.0\\.1:${process.env.E2E_API_PORT}`)
 
 export function cspFromVercelJson(): string {
   const cfg = JSON.parse(readFileSync(path.join(WEB, 'vercel.json'), 'utf8'))

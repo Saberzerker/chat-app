@@ -56,13 +56,16 @@ test('recovers when the server comes back and Try now is pressed with the keyboa
 })
 
 test('recovers by itself, without any click, when the server comes back', async ({ page }) => {
+  // The app's retry timer (12 seconds, web/src/session) runs on the page's clock: fast-forward it instead of waiting.
+  await page.clock.install()
   await startServer()
   await stopServer()
   await page.goto('/')
   await expect(offline(page)).toBeVisible()
 
   await startServer()
-  await expect(signIn(page)).toBeVisible({ timeout: 40_000 }) // it retries every 12 seconds
+  await page.clock.fastForward(13_000) // the next retry is due
+  await expect(signIn(page)).toBeVisible({ timeout: 15_000 })
 })
 
 test('a server that accepts the request but never answers also ends in the offline screen', async ({ page }) => {
