@@ -256,3 +256,23 @@ Kafka carries background events (push notifications later) and is optional: chat
 Settings (all optional, server environment): `app.outbox.poll-ms` 500, `app.outbox.batch` 100, `app.outbox.keep-sent-hours` 24 (sent rows are deleted after this), `app.outbox.max-age-hours` 168 (unsent rows older than this are dropped with a warning; chat is unaffected, but a push for them is never sent), `app.kafka.topic` chat.events.
 
 Test with a real Kafka: `scripts/kafka-e2e.sh` (starts a throwaway Kafka on port 19094, stops and restarts it mid-test, removes it). Run it on its own. The normal server tests use a fake Kafka and need no Docker.
+
+## Part 5: Push notifications through Firebase (stage 4)
+
+A push goes only to a person who allowed notifications (their browser or phone registered with `POST /api/v1/devices`), is offline (no open app for two minutes), and has not set do-not-disturb. It carries the sender's name and a count, never message text. Messages from one person in one chat are grouped: the first goes at once, then at most one push per five minutes ("Alice sent 3 messages"). Push is optional: with no key, chat works the same, people can still allow notifications, but nothing is sent (the register call answers `push_available: false`).
+
+You need a Google account. Firebase's free plan (Spark) covers Cloud Messaging; no card is needed.
+
+1. Open https://console.firebase.google.com and click **Create a project** (or **Add project**). Name it, for example, `chat-app`. Turn Google Analytics off. Click **Create project**, then **Continue**.
+2. Click the gear next to **Project Overview**, then **Project settings**, then the **Service accounts** tab. Click **Generate new private key**, then **Generate key**. A `.json` file downloads. This file is a secret: keep it outside the repo, never commit it, never paste it in a chat.
+3. Turn the file into one line of base64. In PowerShell, from the folder holding the file (replace the file name):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("chat-app-firebase-adminsdk.json")) | Set-Clipboard`
+4. Open `.env` in the repo root and add one line, pasting from the clipboard: `FIREBASE_CREDENTIALS_BASE64=` followed by the pasted text. (The name is already in `.env.example`.) Then delete the downloaded `.json` file, or keep it somewhere private.
+5. Restart the server: `docker compose up -d --build server`. If the key is wrong, the server log says "FIREBASE_CREDENTIALS_BASE64 is set but not a usable service account key; push is off" and chat is unaffected.
+6. Still in Project settings, **General** tab, scroll to **Your apps**, click the web icon `</>`, name the app, leave Firebase Hosting off, click **Register app**. Copy these four values from the `firebaseConfig` shown (they are public, not secret) for the website's notification prompt (task S4-12; nothing reads them yet): `apiKey`, `projectId`, `messagingSenderId`, `appId`.
+7. Same page, **Cloud Messaging** tab, **Web configuration**, **Web Push certificates**, click **Generate key pair**. Copy the **Key pair** (public) value.
+8. For S4-12, these go into `web/.env.local` and the Vercel project's Environment Variables, under the names `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_VAPID_KEY`. The CSP in `web/vercel.json` will need Firebase's addresses added by S4-12.
+
+Needs Kafka (Part 4): pushes are triggered by the events on `chat.events`. With `KAFKA_BOOTSTRAP_SERVERS` empty no push is ever sent.
+
+When Firebase is down or its free limit is reached, or it refuses the key, waiting pushes are retried every minute for up to an hour, then dropped; chat is unaffected. A device Firebase reports as dead (logged out, app removed) is switched off. Settings (optional): `app.push.group-seconds` 300, `app.push.max-age-seconds` 3600, `app.push.retry-seconds` 60, `app.push.poll-ms` 5000.
