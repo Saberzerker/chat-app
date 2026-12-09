@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Repo rooms: the preview anyone may open, and the join requests. Access is checked inside the service, from the login token. */
 @RestController
-@RequestMapping("/api/v1/conversations/{id}")
+@RequestMapping("/api/v1")
 class RepoRoomController {
 
     record DecisionRequest(String status) {
@@ -39,35 +39,44 @@ class RepoRoomController {
         this.rooms = rooms;
     }
 
-    @GetMapping("/preview")
+    @GetMapping("/conversations/{id}/preview")
     Preview preview(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return rooms.preview(me(jwt), id);
     }
 
     /** Ask to join. 201 for a new request, 200 for the one already open. */
-    @PostMapping("/join-requests")
+    @PostMapping("/conversations/{id}/join-requests")
     ResponseEntity<JoinRequest> ask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         Asked a = rooms.ask(me(jwt), id);
         return ResponseEntity.status(a.created() ? HttpStatus.CREATED : HttpStatus.OK).body(a.request());
     }
 
     /** Active admins only: the requests waiting. */
-    @GetMapping("/join-requests")
+    @GetMapping("/conversations/{id}/join-requests")
     JoinRequests list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return rooms.list(me(jwt), id);
     }
 
     /** Active admins only: {"status": "approved" | "declined"}. */
-    @PatchMapping("/join-requests/{requestId}")
+    @PatchMapping("/conversations/{id}/join-requests/{requestId}")
     JoinRequest decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID requestId, @Valid @RequestBody DecisionRequest body) {
         return rooms.decide(me(jwt), id, requestId, body.status());
     }
 
     /** The requester takes their own waiting request back. 204 also when there is nothing to take back. */
-    @DeleteMapping("/join-requests/{requestId}")
+    @DeleteMapping("/conversations/{id}/join-requests/{requestId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void withdraw(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID requestId) {
         rooms.withdraw(me(jwt), id, requestId);
+    }
+
+    record DeleteRoomRequest(String repoFullName) {}
+
+    /** Active admins only: deletes the room for everyone. The body must name the repo ("owner/name", exactly) as a typed confirmation. */
+    @DeleteMapping("/rooms/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteRoom(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DeleteRoomRequest body) {
+        rooms.delete(me(jwt), id, body.repoFullName());
     }
 
     private static UUID me(Jwt jwt) {

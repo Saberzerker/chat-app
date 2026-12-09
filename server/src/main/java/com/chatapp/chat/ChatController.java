@@ -170,6 +170,13 @@ class ChatController {
         return groups.setRole(me(jwt), id, userId, body.role());
     }
 
+    /** "Delete chat" for the caller only (a group or repo room is left first). 204, also when repeated; 404 not a member. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteForMe(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        groups.deleteForMe(me(jwt), id);
+    }
+
     /** Leave (your own id) or remove someone (admin). 204 also when they were already gone. */
     @DeleteMapping("/{id}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

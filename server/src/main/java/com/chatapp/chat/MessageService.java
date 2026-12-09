@@ -129,6 +129,9 @@ class MessageService {
     Message append(UUID chat, UUID sender, UUID clientId, String kind, String content, UUID replyTo, UUID root, UUID fromUser, UUID fromChat) {
         long seq = db.sql("update public.conversations set last_seq = last_seq + 1, last_message_at = clock_timestamp() where id = :c returning last_seq")
                 .param("c", chat).query(Long.class).single();
+        // A newer message brings a chat back for whoever deleted it (Members.sees still hides what they cleared). Not for people who left.
+        db.sql("update public.conversation_members set hidden_at = null where conversation_id = :c and hidden_at is not null and left_at_seq is null")
+                .param("c", chat).update();
         return db.sql("""
                 insert into public.messages (conversation_id, sender_id, seq, client_id, kind, content, created_at,
                     reply_to_id, thread_root_id, forwarded_from_user_id, forwarded_from_conversation_id)
@@ -204,7 +207,7 @@ class MessageService {
     private Page latest(UUID me, UUID chat) {
         Optional<long[]> counters = db.sql("select last_seq, change_seq from public.conversations where id = :c").param("c", chat)
                 .query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)}).optional();
-        Optional<long[]> window = db.sql("select history_from_seq, coalesce(left_at_seq, 9223372036854775807) from public.conversation_members where conversation_id = :c and user_id = :me")
+        Optional<long[]> window = db.sql("select greatest(history_from_seq, cleared_seq + 1), coalesce(left_at_seq, 9223372036854775807) from public.conversation_members where conversation_id = :c and user_id = :me")
                 .param("c", chat).param("me", me).query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)}).optional();
         if (counters.isEmpty() || window.isEmpty()) {
             return null; // the normal path answers 404

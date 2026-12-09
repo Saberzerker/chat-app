@@ -163,7 +163,7 @@ class GroupService {
             db.sql("""
                     insert into public.conversation_members (conversation_id, user_id, history_from_seq, read_seq, delivered_seq, joined_at)
                     values (:c, :u, case when :open then 1 else :s end, :s, :s, clock_timestamp())
-                    on conflict (conversation_id, user_id) do update set role = 'member', left_at_seq = null, joined_at = clock_timestamp(),
+                    on conflict (conversation_id, user_id) do update set role = 'member', left_at_seq = null, hidden_at = null, joined_at = clock_timestamp(),
                         read_seq = :s, delivered_seq = :s,
                         history_from_seq = case when :open then conversation_members.history_from_seq else :s end""")
                     .param("c", chat).param("u", u).param("open", l.historyOpen()).param("s", m.seq()).update();
@@ -204,36 +204,59 @@ class GroupService {
      */
     void remove(UUID me, UUID chat, UUID target) {
         run(events -> {
-            Locked l = members.lock(chat, me).group();
-            boolean leaving = me.equals(target);
-            if (leaving && l.leftAtSeq() != null) {
-                return null;
-            }
-            if (!leaving) {
-                l.requireAdmin();
-            }
-            var t = db.sql("select role, left_at_seq from public.conversation_members where conversation_id = :c and user_id = :u")
-                    .param("c", chat).param("u", target).query((rs, i) -> new Object[] {rs.getString(1), rs.getObject(2, Long.class)}).optional()
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            if (t[1] != null) {
-                return null;
-            }
-            Message gone = save(chat, me, leaving ? "left" : "removed", leaving ? Map.of("user_id", me) : Map.of("actor_id", me, "user_id", target));
-            db.sql("update public.conversation_members set left_at_seq = :s, role = 'member' where conversation_id = :c and user_id = :u")
-                    .param("s", gone.seq()).param("c", chat).param("u", target).update();
-            tell(events, gone);
-            Set<UUID> affected = new LinkedHashSet<>(ids(me, target));
-            if ("admin".equals(t[0]) && activeAdmins(chat, target) == 0) {
-                members.longestStandingMember(chat).ifPresent(next -> {
-                    db.sql("update public.conversation_members set role = 'admin' where conversation_id = :c and user_id = :u")
-                            .param("c", chat).param("u", next).update();
-                    post(events, chat, me, "made_admin", Map.of("actor_id", me, "user_id", next));
-                    affected.add(next);
-                });
-            }
-            changed(events, chat, leaving ? "left" : "removed", affected);
+            remove(events, me, chat, target, members.lock(chat, me).group());
             return null;
         });
+    }
+
+    /**
+     * "Delete chat", for the caller only. A group or repo room is left first (the usual leave, with its message and admin
+     * hand-over). Then everything up to now is cleared and the chat leaves their list; a 1-1 comes back with the next message.
+     */
+    void deleteForMe(UUID me, UUID chat) {
+        run(events -> {
+            Locked l = members.lock(chat, me);
+            if ("group".equals(l.type()) || "repo".equals(l.type())) {
+                remove(events, me, chat, me, l);
+            }
+            Long leftAt = db.sql("""
+                    update public.conversation_members m set cleared_seq = c.last_seq, hidden_at = now() from public.conversations c
+                    where c.id = m.conversation_id and m.conversation_id = :c and m.user_id = :u returning m.left_at_seq""")
+                    .param("c", chat).param("u", me).query(Long.class).list().get(0); // the lock above proved the row exists
+            // The caller's other devices drop it from their list.
+            events.add(new ChatChanged(Map.of(me, new ChatChanged.Update(chat, l.type(), "hidden", null, null, leftAt))));
+            return null;
+        });
+    }
+
+    private void remove(List<Object> events, UUID me, UUID chat, UUID target, Locked l) {
+        boolean leaving = me.equals(target);
+        if (leaving && l.leftAtSeq() != null) {
+            return;
+        }
+        if (!leaving) {
+            l.requireAdmin();
+        }
+        var t = db.sql("select role, left_at_seq from public.conversation_members where conversation_id = :c and user_id = :u")
+                .param("c", chat).param("u", target).query((rs, i) -> new Object[] {rs.getString(1), rs.getObject(2, Long.class)}).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (t[1] != null) {
+            return;
+        }
+        Message gone = save(chat, me, leaving ? "left" : "removed", leaving ? Map.of("user_id", me) : Map.of("actor_id", me, "user_id", target));
+        db.sql("update public.conversation_members set left_at_seq = :s, role = 'member' where conversation_id = :c and user_id = :u")
+                .param("s", gone.seq()).param("c", chat).param("u", target).update();
+        tell(events, gone);
+        Set<UUID> affected = new LinkedHashSet<>(ids(me, target));
+        if ("admin".equals(t[0]) && activeAdmins(chat, target) == 0) {
+            members.longestStandingMember(chat).ifPresent(next -> {
+                db.sql("update public.conversation_members set role = 'admin' where conversation_id = :c and user_id = :u")
+                        .param("c", chat).param("u", next).update();
+                post(events, chat, me, "made_admin", Map.of("actor_id", me, "user_id", next));
+                affected.add(next);
+            });
+        }
+        changed(events, chat, leaving ? "left" : "removed", affected);
     }
 
     private static Set<UUID> ids(UUID... ids) {

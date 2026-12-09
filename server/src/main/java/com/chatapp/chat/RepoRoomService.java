@@ -233,6 +233,31 @@ class RepoRoomService {
         return request(requestId);
     }
 
+    /**
+     * Deletes the room for everyone: the conversation row goes, and with it messages, members, requests and activity (cascades).
+     * Files are left to AttachmentService.sweepStrayFiles, which removes files no row names after a day.
+     * 404 not a member or not a repo room, 403 not an active admin, 400 the typed name is not the repo's "owner/name".
+     */
+    void delete(UUID me, UUID chat, String fullName) {
+        groups.run(events -> {
+            Locked l = members.lock(chat, me);
+            if (!"repo".equals(l.type())) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            }
+            l.requireAdmin();
+            String name = db.sql("select repo_owner || '/' || repo_name from public.repo_rooms where conversation_id = :c").param("c", chat).query(String.class).single();
+            if (!name.equals(fullName)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Type the repo's full name to delete the room");
+            }
+            Map<UUID, ChatChanged.Update> told = new java.util.LinkedHashMap<>();
+            db.sql("select user_id from public.conversation_members where conversation_id = :c and left_at_seq is null").param("c", chat).query(UUID.class).list()
+                    .forEach(u -> told.put(u, new ChatChanged.Update(chat, "repo", "deleted", null, null, null)));
+            db.sql("delete from public.conversations where id = :c").param("c", chat).update();
+            events.add(new ChatChanged(told));
+            return null;
+        });
+    }
+
     // ---- helpers ----
 
     /** A room belongs to its creator's side of the sandbox wall: anyone on the other side gets 404, as if there were no room. */

@@ -182,7 +182,7 @@ class ConversationService {
                     select count(*) as n from public.messages x
                     where x.conversation_id = c.id and x.seq > me.read_seq and """ + " " + Members.sees("x.seq", "me") + " " + """
                       and x.deleted_at is null and x.sender_id <> me.user_id and x.kind <> 'system') u on true
-                where me.user_id = :me and c.type in ('direct', 'group', 'repo')""" + (onlyArchived ? " and me.archived_at is not null" : " and me.archived_at is null") + filter + " " + """
+                where me.user_id = :me and me.hidden_at is null and c.type in ('direct', 'group', 'repo')""" + (onlyArchived ? " and me.archived_at is not null" : " and me.archived_at is null") + filter + " " + """
                 order by coalesce(lm.created_at, c.created_at) desc, c.id
                 limit :limit""")
                 .param("me", me).param("limit", LIST_LIMIT)

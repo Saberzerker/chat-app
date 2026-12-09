@@ -23,10 +23,11 @@ class Members {
 
     /**
      * SQL: message seq {@code seq} is visible to the member row aliased {@code m}. Messages from history_from_seq on, up
-     * to left_at_seq once the person left. Use it inside the same statement that reads the messages, never from a stale copy.
+     * to left_at_seq once the person left, and only past cleared_seq (what they deleted for themselves). Use it inside the same
+     * statement that reads the messages, never from a stale copy.
      */
     static String sees(String seq, String m) {
-        return seq + " >= " + m + ".history_from_seq and (" + m + ".left_at_seq is null or " + seq + " <= " + m + ".left_at_seq)";
+        return seq + " >= " + m + ".history_from_seq and " + seq + " > " + m + ".cleared_seq and (" + m + ".left_at_seq is null or " + seq + " <= " + m + ".left_at_seq)";
     }
 
     /** SQL: the chat's name as the member {@code me} (joined to chat {@code c}) may know it: frozen at the last message they could see. */
