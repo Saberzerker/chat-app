@@ -555,6 +555,20 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .pc-status{margin:0;color:var(--color-text);overflow-wrap:anywhere}
 .pc-bio{margin:0;color:var(--color-muted);overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
 .pc-message{margin-block-start:var(--space-12);min-width:var(--size-144)}
+.gh{width:100%;display:flex;flex-direction:column;align-items:center;gap:var(--space-8);margin-block-start:var(--space-16);padding-block-start:var(--space-16);box-shadow:var(--shadow-divider-top-faint)}
+.gh-title{margin:0;font-size:var(--font-size-15);font-weight:var(--font-weight-600)}
+.gh-sub{margin:0;font-size:var(--font-size-13);color:var(--color-muted)}
+.gh-follow{color:var(--color-text);text-decoration:none}
+.gh-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-4) var(--space-16);margin:0;padding:0;list-style:none;font-size:var(--font-size-13)}
+.gh-langs{display:flex;flex-direction:column;align-items:center;gap:var(--space-4)}
+/* contribution calendar: one column per week, Sunday on top; one hue (the accent) over the raised surface */
+.hm{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;grid-template-rows:repeat(7,auto);gap:var(--space-2);width:100%;direction:ltr}
+.hm i{aspect-ratio:1;border-radius:var(--radius-3);background:var(--color-raised)}
+.hm i.hm-pad{background:none}
+.hm i.hm-1{background:color-mix(in oklab,var(--color-accent) 30%,var(--color-raised))}
+.hm i.hm-2{background:color-mix(in oklab,var(--color-accent) 55%,var(--color-raised))}
+.hm i.hm-3{background:color-mix(in oklab,var(--color-accent) 78%,var(--color-raised))}
+.hm i.hm-4{background:var(--color-accent)}
 .person-link{display:inline;font:inherit;color:inherit;text-align:start;padding:0;border-radius:var(--radius-4);overflow-wrap:anywhere}
 .person-link:focus-visible,.msg-sender:focus-visible,.gi-open:focus-visible{outline:var(--size-focus-ring) solid var(--color-accent);outline-offset:var(--space-focus-offset)}
 @media (hover:hover) and (pointer:fine){.person-link:hover,.msg-sender:hover{text-decoration:underline}.gi-open:hover{background:var(--color-raised)}}

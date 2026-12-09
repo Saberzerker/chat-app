@@ -83,3 +83,12 @@ export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(
 /** What any signed-in person may see of another: never email or settings. */
 export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null }
 export const getUser = (id: string, signal?: AbortSignal) => call<UserCard>(`/api/v1/users/${encodeURIComponent(id)}`, { signal })
+
+/** GET /users/{id}/github: public GitHub numbers. 404 when they have no GitHub login; saved data with stale true when GitHub is busy. */
+export type GithubProfile = {
+  data: { login: string; html_url: string; created_at: string; followers: number; public_repos: number; contributions_total: number; days: { date: string; count: number }[]; languages: { name: string; percent: number }[] }
+  fetched_at: string
+  age_seconds: number
+  stale: boolean
+}
+export const getGithubProfile = (id: string, signal?: AbortSignal) => call<GithubProfile>(`/api/v1/users/${encodeURIComponent(id)}/github`, { signal })

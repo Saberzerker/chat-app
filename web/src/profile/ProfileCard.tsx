@@ -9,6 +9,7 @@ import { LoadAlert } from '../shared/LoadAlert'
 import { Modal } from '../shared/Modal'
 import { Spinner } from '../shared/icons'
 import { useWide } from '../shared/useMedia'
+import { GithubSection } from './GithubSection'
 
 /** Not drawn: built from the dialog / sheet, avatar and button. Opens from a chat header, a group member row or a sender name. */
 export function ProfileCard({ id }: { id: string }) {
@@ -68,6 +69,7 @@ export function ProfileCard({ id }: { id: string }) {
                 </Button>
               </>
             )}
+            {loaded.github_username && <GithubSection key={loaded.id} id={loaded.id} />}
           </>
         )}
       </div>
