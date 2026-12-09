@@ -28,6 +28,7 @@ const MOVED_PX = 10
 const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, content, files, upload, mine, gap, time, tick, sender, senderId, you, state, saved, actions, onRetry, onDelete, onView, onCancel, onOpen, onEdit }: { k: string; tab: boolean; id?: string; created?: number; edited: boolean; text?: boolean; nav: boolean; lit: boolean; upload?: Upload; onCancel?: (id: string) => void; saved?: NonNullable<Extract<Item, { content: string }>['saved']>; actions: Actions; files?: Attachment[]; onView: (id: string) => void; content: string; mine: boolean; gap: boolean; time: string | null; tick: Tick | null; sender: string | null; senderId: string | null; you: boolean; state?: RowState; onRetry?: () => void; onDelete?: () => void; onOpen: Open; onEdit: (t: MenuTarget) => void }) {
   const named = Array.from(upload?.name ?? content).slice(0, 40).join('')
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
+  const moved = useRef(false) // a finger that moved away: Android still sends a contextmenu, which must not open the menu
   const target = (x: number, y: number): MenuTarget => ({ id: id!, content, created: created!, mine, text, x, y })
   const at = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
@@ -41,15 +42,23 @@ const Row = memo(function Row({ k, tab, id, created, edited, text, nav, lit, con
   const onContext = (e: MouseEvent<HTMLElement>) => {
     if (!nav) return
     e.preventDefault()
-    onOpen(e.clientX === 0 && e.clientY === 0 ? at(e.currentTarget) : target(e.clientX, e.clientY))
+    const key = e.clientX === 0 && e.clientY === 0
+    if (moved.current && !key) return
+    onOpen(key ? at(e.currentTarget) : target(e.clientX, e.clientY))
   }
   // A long press with a finger (iOS never sends "contextmenu"); moving or lifting first is a scroll or a tap.
   const onDown = (e: PointerEvent<HTMLElement>) => {
+    moved.current = false
     if (!nav || e.pointerType === 'mouse') return
     const { clientX: x, clientY: y } = e
     press.current = { x, y, timer: setTimeout(() => ((press.current = null), onOpen(target(x, y))), LONG_PRESS_MS) }
   }
-  const onMove = (e: PointerEvent<HTMLElement>) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX && stop()
+  const onMove = (e: PointerEvent<HTMLElement>) => {
+    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED_PX) {
+      moved.current = true
+      stop()
+    }
+  }
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget || e.key !== 'Enter') return
     e.preventDefault() // else the same Enter would press the menu's first item, which takes focus
@@ -354,7 +363,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
         </ul>
       </div>
       {menu && <MessageMenu target={menu} canDelete={menu.mine || admin} onEdit={edit} onDelete={(t) => onDeleteMessage(t.id, t.content)} onClose={() => setMenu(null)} />}
-      {typers.length > 0 && <Typing ids={typers} group={group} name={name} />}
+      {typers.length > 0 && <Typing ids={typers} group={group} name={name} members={members} />}
       {(away || detached) && (
         <button
           type="button"
@@ -378,7 +387,7 @@ export function MessageList({ messages, pending, hasMore, older, meId, name, gro
 }
 
 /** The dots under the messages: one bubble in a 1-1, in a group their initials and who they are (up to 3 named). */
-function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: string }) {
+function Typing({ ids, group, name, members }: { ids: string[]; group: boolean; name: string; members: Member[] }) {
   const names = ids.map((id) => (group ? nameOf(id) : name))
   const text = names.length === 1 ? t('typingOne', { a: names[0] }) : names.length === 2 ? t('typingTwo', { a: names[0], b: names[1] }) : t('typingMany', { a: names[0], b: names[1], n: names.length - 2 })
   const dots = (
@@ -393,7 +402,7 @@ function Typing({ ids, group, name }: { ids: string[]; group: boolean; name: str
       {group && (
         <span className="typing-faces" aria-hidden="true">
           {names.slice(0, 3).map((n, i) => (
-            <Avatar key={ids[i]} name={n} size={24} className="typing-face" />
+            <Avatar key={ids[i]} name={n} src={members.find((m) => m.id === ids[i])?.avatar_path} size={24} className="typing-face" />
           ))}
         </span>
       )}

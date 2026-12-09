@@ -5,6 +5,7 @@ import { closeModal, navigate } from '../app/route'
 import { APP_NAME } from '../app-name'
 import { rich, t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { AlertIcon, CloseIcon, NoResultsIcon, SearchIcon, Spinner } from '../shared/icons'
 import { LoadAlert } from '../shared/LoadAlert'
@@ -161,10 +162,10 @@ export function NewChat() {
                   onMouseMove={() => i !== at && setActive(i)}
                   onClick={() => void begin(u)}
                 >
-                  <Avatar name={u.display_name} size={wide ? 38 : 42} className="avatar-other" />
+                  <Avatar name={u.display_name} src={u.avatar_path} size={wide ? 38 : 42} className="avatar-other" />
                   <span className="nc-who">
                     <bdi className="nc-name">{u.display_name}</bdi>
-                    <bdi className="nc-user mono">{u.username}</bdi>
+                    <Handle user={u} className="nc-user mono" />
                   </span>
                   {start.status === 'busy' && start.id === u.id ? (
                     <span className="nc-hint">

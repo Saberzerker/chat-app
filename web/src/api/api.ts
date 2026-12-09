@@ -9,7 +9,7 @@ export class ApiError extends Error {
     this.status = status
   }
 }
-export type User = { id: string; username: string; display_name: string }
+export type User = { id: string; username: string; display_name: string; avatar_path?: string | null; demo?: boolean }
 /** The cursors and joined_at are what the ticks of your own messages are worked out from. */
 export type Member = User & { role: string; delivered_seq?: number; read_seq?: number; joined_at?: string }
 /** `history_open` (new members see older messages) is null in a 1-1 and for someone who left; `left_at_seq` is set once you left or were removed. */
@@ -123,7 +123,7 @@ export const putReceipts = (id: string, body: { delivered_seq?: number; read_seq
 export const postTyping = (id: string, isTyping: boolean) => call<void>(`${chat(id)}/typing`, json({ is_typing: isTyping }))
 
 /** What any signed-in person may see of another: never email or settings. */
-export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null }
+export type UserCard = { id: string; username: string; display_name: string; avatar_path: string | null; github_username: string | null; bio: string | null; status: string | null; demo?: boolean }
 export const getUser = (id: string, signal?: AbortSignal) => call<UserCard>(`/api/v1/users/${encodeURIComponent(id)}`, { signal })
 
 /** Search inside one chat: newest first, words match as prefixes. `total_count` stops at 1000. 504 = busy or too slow. */

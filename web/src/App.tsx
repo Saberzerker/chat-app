@@ -14,8 +14,8 @@ export function App() {
   useLanguage() // re-render when the language changes
   const session = useSyncExternalStore(subscribe, getSession)
   const { path } = useRoute()
-  if (isLegalPath(path)) return <LegalPage key={path} path={path} /> // open without logging in
   const join = useJoinLink()
+  if (isLegalPath(path)) return <LegalPage key={path} path={path} /> // open without logging in
   // A share link asks first, whoever is signed in: nobody is logged in or out without a click.
   if (join && (session.status === 'in' || session.status === 'out')) return <JoinChoice key={join.token} token={join.token} signedIn={session.status === 'in'} />
   switch (session.status) {

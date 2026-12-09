@@ -4,6 +4,7 @@ import { useApp } from '../app/context'
 import { closeModal, navigate } from '../app/route'
 import { t } from '../lang/i18n'
 import { Avatar } from '../shared/Avatar'
+import { Handle } from '../shared/Handle'
 import { Button } from '../shared/Button'
 import { LoadAlert } from '../shared/LoadAlert'
 import { Modal } from '../shared/Modal'
@@ -47,9 +48,9 @@ export function ProfileCard({ id }: { id: string }) {
         {card === 'failed' && <LoadAlert text={t('profileLoadFailed')} onRetry={() => setTries((n) => n + 1)} />}
         {loaded && (
           <>
-            <Avatar name={loaded.display_name} size={80} />
+            <Avatar name={loaded.display_name} src={loaded.avatar_path} size={80} />
             <bdi className="pc-name">{loaded.display_name}</bdi>
-            <bdi className="mono pc-user">{loaded.username}</bdi>
+            <Handle user={loaded} className="mono pc-user" />
             {loaded.status && (
               <p className="pc-status" dir="auto">
                 {loaded.status}

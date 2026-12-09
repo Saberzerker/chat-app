@@ -53,7 +53,7 @@ function ChatRow({ chat, meId, current, size, archived }: { archived: boolean; c
   const unread = chat.unread_count
   return (
     <Link to={`/${archived ? 'archived' : 'chats'}/${encodeURIComponent(chat.id)}`} className="row chat-link" aria-current={current ? 'page' : undefined}>
-      <Avatar name={name} size={size} group={group} className="avatar-other" />
+      <Avatar name={name} src={group ? null : chat.other_user?.avatar_path} size={size} group={group} className="avatar-other" />
       <span className="chat-main">
         <span className="chat-line">
           <bdi className="chat-link-name">{name}</bdi>

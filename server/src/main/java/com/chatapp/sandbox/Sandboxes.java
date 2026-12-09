@@ -54,6 +54,8 @@ public class Sandboxes {
     }
 
     public static final int PER_IP_PER_HOUR = 20;
+    public static final int PER_MINUTE_ALL = 30;
+    public static final int PER_HOUR_ALL = 300;
     public static final int MAX_TOTAL = 500;
     static final int IDLE_HOURS = 24;
     /** The shape of a cookie key and a share token: 32 random bytes, base64url. */
@@ -181,6 +183,17 @@ public class Sandboxes {
             throw new Full();
         }
         db.sql("delete from public.demo_sandbox_starts where created_at < now() - interval '1 hour'").update();
+        // Every address together, from demo_sandbox_starts (it survives logout, unlike the live rows); a made-up X-Real-IP cannot dodge it.
+        var all = db.sql("""
+                select count(*) filter (where created_at > now() - interval '1 minute') as minute,
+                       count(*) as hour,
+                       coalesce(ceil(extract(epoch from min(created_at) filter (where created_at > now() - interval '1 minute') + interval '1 minute' - now())), 60)::int as minute_wait,
+                       coalesce(ceil(extract(epoch from min(created_at) + interval '1 hour' - now())), 60)::int as hour_wait
+                from public.demo_sandbox_starts""")
+                .query((rs, i) -> new long[] {rs.getLong("minute"), rs.getLong("hour"), rs.getInt("minute_wait"), rs.getInt("hour_wait")}).single();
+        if (all[0] >= PER_MINUTE_ALL || all[1] >= PER_HOUR_ALL) {
+            throw new RateLimited((int) Math.max(1, all[0] >= PER_MINUTE_ALL ? all[2] : all[3]));
+        }
         String h = ipHash(ip);
         var recent = db.sql("""
                 select count(*) as n, coalesce(greatest(1, ceil(extract(epoch from min(created_at) + interval '1 hour' - now()))), 60)::int as wait

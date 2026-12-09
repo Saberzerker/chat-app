@@ -142,7 +142,7 @@ export function ChatPage({ id }: { id: string }) {
       <main className="chat-page">
         <header className="chat-head">
           {back}
-          <Avatar name={title} size={36} group={group} className="avatar-other" />
+          <Avatar name={title} src={group ? null : other.avatar_path} size={36} group={group} className="avatar-other" />
           <div className="chat-titles">
             <h1 ref={heading} tabIndex={-1} className="chat-name" title={title}>
               {group ? (
@@ -193,6 +193,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
       if (await jump(m.seq)) setFound({ id: m.id })
     }
   })
+  const avatar = group ? null : members.find((m) => m.id !== meId)?.avatar_path
   const [text, setText] = useState('')
   const [prompting, setPrompting] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -295,7 +296,7 @@ function Thread({ id, title, group, members, typers, meId, admin, wide, leftAt, 
       )}
       {empty && (
         <div className="chat-body chat-start">
-          <Avatar name={title} size={wide ? 80 : 72} group={group} className="avatar-other" />
+          <Avatar name={title} src={avatar} size={wide ? 80 : 72} group={group} className="avatar-other" />
           <div className="chat-start-name">
             <bdi>{title}</bdi>
           </div>
