@@ -89,10 +89,10 @@ class ForwardService {
 
     /** The source as the caller may forward it. forShare: also holds the row so an erase waits for this copy (then keeps the shared file). */
     private Message checkSource(UUID me, UUID id, boolean forShare) {
-        Message m = db.sql("select x.*, c.type as chat_type from public.messages x join public.conversations c on c.id = x.conversation_id"
+        Message m = db.sql("select x.*, c.type as chat_type, me.left_at_seq is not null as left_chat from public.messages x join public.conversations c on c.id = x.conversation_id"
                         + " join public.conversation_members me on me.conversation_id = x.conversation_id and me.user_id = :me where x.id = :id and "
                         + Members.sees("x.seq", "me") + (forShare ? " for share of x" : ""))
-                .param("me", me).param("id", id).query((rs, i) -> rs.getString("chat_type").equals("secret") ? secret() : MessageService.message(rs, i)).optional()
+                .param("me", me).param("id", id).query((rs, i) -> rs.getBoolean("left_chat") ? left() : rs.getString("chat_type").equals("secret") ? secret() : MessageService.message(rs, i)).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if ("system".equals(m.kind())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cannot_forward");
@@ -101,6 +101,11 @@ class ForwardService {
             throw new ResponseStatusException(HttpStatus.GONE, "message_unavailable");
         }
         return m;
+    }
+
+    /** Someone who left (or was removed) forwards nothing from that chat, even what they saw before. */
+    private static Message left() {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You left this chat");
     }
 
     private static Message secret() {

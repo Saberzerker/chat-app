@@ -122,14 +122,15 @@ class ForwardTests extends AttachmentTestBase {
     }
 
     @Test
-    void someoneWhoLeftMayStillForwardWhatTheyCouldSee() throws Exception {
+    void someoneWhoLeftCannotForwardFromTheChatAnymore() throws Exception {
         User a = user(), b = user(), c = user();
         UUID chat = group(a, true, b, c), dest = startChat(c, user());
         UUID m = msg(a, chat, "kept");
         deleteAs(c, chatUrl(chat) + "/members/" + c.id()).andExpect(status().isNoContent());
         UUID later = msg(a, chat, "after they left");
-        first(forward(c, m, to(dest)), 201);
+        forward(c, m, to(dest)).andExpect(status().isForbidden()); // even what they saw before
         forward(c, later, to(dest)).andExpect(status().isNotFound());
+        assertThat(messageCount(dest)).isZero();
     }
 
     @Test
