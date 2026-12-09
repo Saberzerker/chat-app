@@ -12,7 +12,7 @@ import type { useLogin } from './useLogin'
 type Login = ReturnType<typeof useLogin>
 
 /** Screens 02, 03 and 04: sign in, waiting for the provider, and the notice after a login that did not finish. */
-export function SignIn({ login, failed }: { login: Login; failed: { provider: Provider | null } | null }) {
+export function SignIn({ login, failed, language }: { login: Login; failed: { provider: Provider | null } | null; language: React.ReactNode }) {
   const { waiting, demoBusy, problem } = login
   const heading = useFocusOnMount<HTMLHeadingElement>()
   const buttons = useRef<Partial<Record<Provider, HTMLButtonElement | null>>>({})
@@ -72,6 +72,7 @@ export function SignIn({ login, failed }: { login: Login; failed: { provider: Pr
         <WaitingNote provider={waiting} cancelRef={cancel} onCancel={login.cancel} />
       )}
       <p className="legal-links">
+        {language}
         <Link to="/terms">{t('termsLink')}</Link>
         <Link to="/privacy">{t('privacyLink')}</Link>
       </p>
