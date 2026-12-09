@@ -60,7 +60,7 @@ function ChatRow({ chat, meId, current, size, archived }: { archived: boolean; c
           {chat.last_message && <time className={unread ? 'chat-time is-unread' : 'chat-time'} dateTime={chat.last_message.created_at}>{rowTime(new Date(chat.last_message.created_at))}</time>}
         </span>
         <span className="chat-line">
-          <span className="chat-preview">
+          <span className="chat-preview" dir="auto">
             {!chat.last_message ? (
               t('noMessagesYet')
             ) : last ? (

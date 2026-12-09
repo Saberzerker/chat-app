@@ -5,7 +5,7 @@ body{min-height:100dvh;background:var(--color-ground);color:var(--color-text);fo
 #root{min-height:100dvh}
 h1,p{margin:0}
 /* Devices' own font for other scripts; negative tracking would break Arabic letter joins */
-[dir="rtl"] .title{letter-spacing:normal}
+:lang(ar) .title{letter-spacing:normal}
 :focus:not(:focus-visible){outline:none}
 [tabindex="-1"]:focus{outline:none}
 .mono{font-family:var(--font-mono)}

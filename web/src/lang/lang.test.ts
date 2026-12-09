@@ -40,7 +40,7 @@ test('plural labels in Arabic have every form Arabic needs', () => {
 test('English shows for a label a language leaves out, and plurals follow the language', async () => {
   await setLanguage('ar')
   expect(document.documentElement.lang).toBe('ar')
-  expect(document.documentElement.dir).toBe('rtl')
+  expect(document.documentElement.dir).not.toBe('rtl') // the layout never mirrors (P-16)
   expect(t('continue')).toBe(ar.continue)
   expect(t('retryIn', { n: 1 })).toBe('نعيد المحاولة بعد ثانية واحدة')
   expect(t('retryIn', { n: 2 })).toBe('نعيد المحاولة بعد ثانيتين')
@@ -50,7 +50,6 @@ test('English shows for a label a language leaves out, and plurals follow the la
   expect(t('cancel')).toBe(en.cancel)
 
   await setLanguage('en')
-  expect(document.documentElement.dir).toBe('ltr')
   expect(t('retryIn', { n: 1 })).toBe('Trying again in 1 second')
   expect(t('retryIn', { n: 12 })).toBe('Trying again in 12 seconds')
   expect(t('tryAs', { name: 'Alice' })).toBe('Try as Alice')
