@@ -511,12 +511,6 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .msg-actions{display:flex;gap:var(--space-2);margin-block-start:var(--space-2);font-size:var(--font-size-12p5)}
 .msg-actions button{min-height:var(--size-44);padding-inline:var(--space-8);color:var(--color-muted);border-radius:var(--radius-8)}
 .msg-actions button:focus-visible{color:var(--color-text)}
-@media (hover:hover) and (pointer:fine){
-  .msg-actions{position:absolute;inset-block-start:calc(var(--space-10) * -1);inset-inline-end:var(--space-8);margin:0;gap:0;visibility:hidden;background:var(--color-surface);border-radius:var(--radius-8);box-shadow:var(--shadow-ring-line);z-index:1}
-  .msg-actions button{min-height:var(--size-26);padding-inline:var(--space-8)}
-  .msg:hover .msg-actions,.msg:focus-within .msg-actions{visibility:visible}
-  .msg-actions button:hover{color:var(--color-text);background:var(--color-raised)}
-}
 .reply-bar{display:flex;align-items:center;gap:var(--space-8);padding-block:var(--space-6) var(--space-2);border-block-end:1px solid var(--color-hairline)}
 .reply-bar-text{flex:1;min-width:0;display:flex;flex-direction:column;border-inline-start:var(--space-3) solid var(--color-accent);padding-inline:var(--space-8);font-size:var(--font-size-13)}
 .reply-bar-who{font-weight:var(--font-weight-600)}
@@ -617,12 +611,23 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .menu-danger{color:var(--color-danger)}
 .msg:focus-visible{outline:var(--space-2) solid var(--color-accent);outline-offset:var(--space-2);border-radius:var(--radius-14)}
 .msg-edited{font-size:var(--font-size-12);color:var(--color-muted);white-space:nowrap}
-.msg-tools{display:none;position:absolute;z-index:3;inset-block-start:calc(var(--size-34) * -0.75);gap:var(--space-2);padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
-.msg--out .msg-tools{inset-inline-end:var(--space-8)}
-.msg--in .msg-tools{inset-inline-start:var(--space-8)}
+/* Hover bar (308): Reply/Thread/Forward/Translate and Edit/More in one box over the bubble's top corner (own: end, others': start).
+   It is anchored inside the row and grows toward the middle of the chat, never beside the row, so the scroll list cannot clip it. */
+.msg-hover{display:contents}
+.msg-tools{display:none;gap:var(--space-2)}
 .msg-tool{width:var(--size-34);height:var(--size-34);border-radius:var(--radius-8);display:flex;align-items:center;justify-content:center;color:var(--color-text)}
+@media (hover:hover) and (pointer:fine){
+  .msgs{container-type:inline-size}
+  .msg:hover,.msg:focus-within{z-index:3} /* the hovered row (and its bar) paints over its neighbours */
+  .msg-hover{display:none;position:absolute;inset-block-start:calc(var(--size-34) * -0.75);align-items:center;flex-wrap:wrap;max-inline-size:calc(100cqi - var(--space-40));inline-size:max-content;padding:var(--space-4);border-radius:var(--radius-12);background:var(--color-raised);box-shadow:var(--shadow-elevation-menu)}
+  .msg--out .msg-hover{inset-inline-end:var(--space-8)}
+  .msg--in .msg-hover{inset-inline-start:var(--space-8)}
+  .msg:hover .msg-hover,.msg:focus-within .msg-hover,.msg:hover .msg-tools,.msg:focus-within .msg-tools{display:flex}
+  .msg-actions{margin:0;gap:0;white-space:nowrap}
+  .msg-actions button{min-height:var(--size-34);padding-inline:var(--space-8)}
+  .msg-actions button:hover{color:var(--color-text);background:var(--color-line)}
+}
 .msg-tool:hover{background:var(--color-line)}
-@media (hover:hover) and (pointer:fine){.msg:hover .msg-tools,.msg:focus-within .msg-tools{display:flex}}
 @media (pointer:coarse){.msg-bubble{-webkit-touch-callout:none;user-select:none}}
 .edit-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);padding-block:var(--space-8);padding-inline:var(--space-14);border-block-start:var(--space-1) solid var(--color-line);font-size:var(--font-size-13)}
 .edit-text{flex:1;min-width:0;color:var(--color-muted)}
@@ -715,9 +720,3 @@ button,.tab,.rail-link{user-select:none;-webkit-user-select:none;-webkit-touch-c
 .share-link{width:100%;box-sizing:border-box;min-height:var(--size-44);padding-inline:var(--space-10);border:var(--size-1) solid var(--color-line);border-radius:var(--radius-14);background:transparent;color:var(--color-text);font-size:var(--font-size-13)}
 .profile-note{padding-block:var(--space-8);padding-inline:var(--space-10);text-align:start}
 
-/* Merge of S3 (message tools) and S4 (reply/thread/forward bar): both float over the bubble's top corner, so they take opposite sides. */
-@media (hover:hover) and (pointer:fine){
-  .msg-actions{white-space:nowrap;inset-block-start:50%;translate:0 -50%}
-  .msg--out .msg-actions{inset-inline-start:auto;inset-inline-end:calc(100% + var(--space-8))}
-  .msg--in .msg-actions{inset-inline-end:auto;inset-inline-start:calc(100% + var(--space-8))}
-}
