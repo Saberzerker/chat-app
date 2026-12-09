@@ -63,7 +63,7 @@ class MessageChangeService {
             long cs = bump(chat);
             Message saved = db.sql("update public.messages set content = :t, edited_at = clock_timestamp(), changed_seq = :cs where id = :id returning *")
                     .param("t", content).param("cs", cs).param("id", id).query(MessageService::message).single();
-            event[0] = new MessageChanged(chat, id, saved.seq(), false, content, saved.editedAt(), null, cs, members.recipients(chat, saved.seq()));
+            event[0] = new MessageChanged(chat, id, saved.seq(), false, content, saved.editedAt(), null, cs, members.activeRecipients(chat, saved.seq()));
             return saved;
         });
         if (event[0] != null) {
@@ -108,7 +108,8 @@ class MessageChangeService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         List<Message> rows = db.sql("select x.* from public.messages x join public.conversation_members me on me.conversation_id = x.conversation_id"
                         + " and me.user_id = :me where x.conversation_id = :c and x.changed_seq > :since and x.changed_seq <= :cs and "
-                        + Members.sees("x.seq", "me") + " order by x.changed_seq limit " + (PAGE + 1))
+                        + Members.sees("x.seq", "me") + " and (me.left_at_seq is null or x.deleted_at is not null)"
+                        + " order by x.changed_seq limit " + (PAGE + 1))
                 .param("me", me).param("c", chat).param("since", since).param("cs", cs).query(MessageService::message).list();
         boolean more = rows.size() > PAGE;
         List<Message> page = more ? rows.subList(0, PAGE) : rows;

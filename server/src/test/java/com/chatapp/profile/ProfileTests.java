@@ -120,9 +120,23 @@ class ProfileTests {
                 .andExpect(jsonPath("$.avatar_path").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         assertThat(LocalSupabase.JSON.readTree(json).propertyNames())
-                .containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username", "bio", "status");
+                .containsExactlyInAnyOrder("id", "username", "display_name", "avatar_path", "github_username", "bio", "status", "demo");
+        assertThat(LocalSupabase.JSON.readTree(json).get("demo").asBoolean()).isFalse();
         assertThat(json).doesNotContain("@").doesNotContain("secret");
         card(viewer.token(), UUID.randomUUID()).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publicCardMarksDemoProfilesWithoutExposingTheirSandbox() throws Exception {
+        User viewer = users.create("{}"), target = users.create("{}");
+        me(viewer).andExpect(status().isOk());
+        me(target).andExpect(status().isOk());
+        UUID sandbox = com.chatapp.support.Sandboxes.create();
+        com.chatapp.support.Sandboxes.join(sandbox, viewer.id());
+        com.chatapp.support.Sandboxes.join(sandbox, target.id());
+        String json = card(viewer.token(), target.id()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.demo").value(true)).andReturn().getResponse().getContentAsString();
+        assertThat(json).doesNotContain("sandbox_id");
     }
 
     @Test

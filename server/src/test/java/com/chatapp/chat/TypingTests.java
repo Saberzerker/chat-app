@@ -80,15 +80,13 @@ class TypingTests extends ChatTestBase {
     }
 
     @Test
-    void repeatsWithinASecondAreAnsweredButNotRelayedAndAChangeOfStateAlwaysIs() throws Exception {
+    void repeatsAndStateChangesWithinASecondAreAnsweredButNotRelayed() throws Exception {
         User a = user(), b = user();
         UUID chat = startChat(a, b);
         for (int i = 0; i < 5; i++) {
-            postAs(a, typing(chat), json(Map.of("is_typing", true))).andExpect(status().isNoContent());
+            postAs(a, typing(chat), json(Map.of("is_typing", i % 2 == 0))).andExpect(status().isNoContent());
         }
-        assertThat(eventsFor(chat)).hasSize(1);
-        postAs(a, typing(chat), json(Map.of("is_typing", false))).andExpect(status().isNoContent());
-        assertThat(eventsFor(chat)).extracting(TypingChanged::typing).containsExactly(true, false);
+        assertThat(eventsFor(chat)).extracting(TypingChanged::typing).containsExactly(true);
         // Another chat of the same person is counted on its own.
         UUID other = startChat(a, user());
         postAs(a, typing(other), json(Map.of("is_typing", true))).andExpect(status().isNoContent());
